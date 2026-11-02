@@ -14,7 +14,11 @@ dp = Dispatcher()
 business_router = Router(name="business_router")
 
 if settings.BOT_TOKEN:
-    bot = Bot(token=settings.BOT_TOKEN)
+    try:
+        bot = Bot(token=settings.BOT_TOKEN)
+    except Exception:
+        # Для тестового окружения с фиктивным токеном
+        bot = None
 
 
 # ---------------------------------------------------------
