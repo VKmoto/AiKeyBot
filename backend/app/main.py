@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
                 secret_token=settings.WEBHOOK_SECRET,
                 drop_pending_updates=True
             )
-        else:
+        elif settings.APP_ENV != "testing":
             logger.info("Development Mode: Launching background polling...")
             import asyncio
             asyncio.create_task(dp.start_polling(bot))

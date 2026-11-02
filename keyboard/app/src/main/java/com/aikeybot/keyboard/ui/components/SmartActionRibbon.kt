@@ -23,6 +23,7 @@ import com.aikeybot.keyboard.ui.theme.*
 fun SmartActionRibbon(
     clipboardSnippet: String?,
     isLoadingAi: Boolean,
+    isRecordingVoice: Boolean = false,
     onFixSpelling: () -> Unit,
     onVoiceClick: () -> Unit,
     onTranslateClick: () -> Unit,
@@ -89,11 +90,11 @@ fun SmartActionRibbon(
             )
         }
 
-        // Базовые действия тулбара
+        // Базовые действия тулбара (с индикацией активной записи звука)
         ActionChip(
-            icon = "🎙",
-            label = "Голос (Whisper)",
-            accentColor = AiAccentLight,
+            icon = if (isRecordingVoice) "⏹" else "🎙",
+            label = if (isRecordingVoice) "Запись... (стоп)" else "Голос (Whisper)",
+            accentColor = if (isRecordingVoice) RecordingRed else AiAccentLight,
             onClick = onVoiceClick,
             isDark = isDark
         )

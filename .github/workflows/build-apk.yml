@@ -39,25 +39,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: '8.7'
           cache-disabled: true
-
-      - name: Install Gradle Wrapper
-        working-directory: keyboard
-        run: |
-          gradle wrapper --gradle-version 8.7 --distribution-type bin
-
-      - name: Grant Execute Permission for Gradlew
-        working-directory: keyboard
-        run: |
-          gradle wrapper --gradle-version 8.7 --distribution-type bin
-
-      - name: Grant Execute Permission for Gradlew
-        working-directory: keyboard
-        run: chmod +x gradlew
 
       - name: Build Debug APK
         working-directory: keyboard
-        run: ./gradlew assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace
 
       - name: Rename APK for Release
         run: |

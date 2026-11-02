@@ -1,11 +1,35 @@
 import os
+import tempfile
 import aiofiles
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, UploadFile, File, Header, HTTPException, status, Depends
 from pydantic import BaseModel
 from app.core.ai import ai_router
+from app.core.config import settings
 from app.services.ozon import ozon_service
 
-router = APIRouter(prefix="/keyboard", tags=["Keyboard API"])
+
+async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-API-Key")):
+    """
+    Проверка авторизации запросов клавиатуры.
+    Защищает от несанкционированного расхода баланса AI-токенов.
+    В dev/test окружении пропускает запросы без ключа.
+    """
+    if settings.APP_ENV in ["development", "testing"]:
+        return True
+    valid_keys = {settings.SECRET_KEY, settings.MASTER_DEV_KEY}
+    if not x_api_key or x_api_key not in valid_keys:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный или отсутствующий ключ авторизации API клавиатуры (X-API-Key)."
+        )
+    return True
+
+
+router = APIRouter(
+    prefix="/keyboard",
+    tags=["Keyboard API"],
+    dependencies=[Depends(verify_keyboard_access)]
+)
 
 
 class SpellCheckRequest(BaseModel):
@@ -103,12 +127,15 @@ async def marketplace_search(payload: MarketplaceSearchRequest):
 @router.post("/stt", response_model=SpeechToTextResponse)
 async def speech_to_text(file: UploadFile = File(...)):
     """Высокоточный STT Whisper с авто-эмодзи и удалением паразитов"""
-    temp_path = f"/tmp/{file.filename}"
-    async with aiofiles.open(temp_path, "wb") as out_file:
-        content = await file.read()
-        await out_file.write(content)
+    # Безопасное создание изолированного временного файла без Path Traversal
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_wav:
+        temp_path = temp_wav.name
 
     try:
+        content = await file.read()
+        async with aiofiles.open(temp_path, "wb") as out_file:
+            await out_file.write(content)
+
         with open(temp_path, "rb") as audio:
             transcription = await ai_router.whisper_client.audio.transcriptions.create(
                 model="whisper-1",
@@ -119,4 +146,7 @@ async def speech_to_text(file: UploadFile = File(...)):
             return SpeechToTextResponse(text=transcription.text)
     finally:
         if os.path.exists(temp_path):
-            os.remove(temp_path)
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass

@@ -3,4 +3,5 @@
     <string name="keyboard_label">AiKeyBot AI Keyboard</string>
     <string name="subtype_ru">Русский</string>
     <string name="subtype_en">English</string>
+    <string name="accessibility_service_desc">Автоматическое определение входящих сообщений в мессенджерах для подсказок Smart Reply в клавиатуре AiKeyBot</string>
 </resources>

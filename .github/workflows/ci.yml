@@ -65,14 +65,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: '8.7'
           cache-disabled: true
-
-      - name: Grant execute permission for gradlew (if exists)
-        run: |
-          if [ -f keyboard/gradlew ]; then chmod +x keyboard/gradlew; fi
 
       - name: Run Gradle Unit Tests
         working-directory: keyboard
-        run: |
-          # Запуск локальных проверок
-          echo "Android CI ready for Gradle build tasks"
+        run: gradle testDebugUnitTest --stacktrace

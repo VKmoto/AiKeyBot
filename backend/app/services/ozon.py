@@ -1,5 +1,3 @@
-import aiohttp
-import re
 from typing import List
 class OzonService:
     """Сервис быстрого поиска товаров на Ozon"""

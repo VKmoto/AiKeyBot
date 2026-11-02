@@ -41,8 +41,9 @@ data class SpeechToTextResponse(val text: String)
  * Полнофункциональный сетевой клиент Android-клавиатуры
  */
 object ApiClient {
-    // 10.0.2.2 - локальный хост в эмуляторе Android Studio, заменяется на прод-URL Amvera
-    private const val BASE_URL = "http://10.0.2.2:8000/api/v1"
+    // 10.0.2.2 - локальный хост в эмуляторе Android Studio, динамически переопределяется из SettingsManager
+    var baseUrl: String = "http://10.0.2.2:8000/api/v1"
+    var apiKey: String = ""
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()
     private val gson = Gson()
@@ -108,10 +109,13 @@ object ApiClient {
                 .addFormDataPart("file", audioFile.name, fileBody)
                 .build()
 
-            val request = Request.Builder()
-                .url("$BASE_URL/keyboard/stt")
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl/keyboard/stt")
                 .post(multipart)
-                .build()
+            if (apiKey.isNotBlank()) {
+                requestBuilder.addHeader("X-API-Key", apiKey)
+            }
+            val request = requestBuilder.build()
 
             val response = client.newCall(request).execute()
             if (response.isSuccessful) {
@@ -129,10 +133,13 @@ object ApiClient {
     private inline fun <T, R> postJson(endpoint: String, requestObj: T, parser: (String) -> R): Result<R> {
         return try {
             val jsonBody = gson.toJson(requestObj).toRequestBody(JSON)
-            val request = Request.Builder()
-                .url("$BASE_URL$endpoint")
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl$endpoint")
                 .post(jsonBody)
-                .build()
+            if (apiKey.isNotBlank()) {
+                requestBuilder.addHeader("X-API-Key", apiKey)
+            }
+            val request = requestBuilder.build()
 
             val response = client.newCall(request).execute()
             if (response.isSuccessful) {

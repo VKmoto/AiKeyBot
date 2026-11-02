@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from collections import defaultdict, deque
 from aiogram import Bot, Dispatcher, Router, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -12,6 +13,9 @@ from app.services.payments import robokassa
 bot: Bot | None = None
 dp = Dispatcher()
 business_router = Router(name="business_router")
+
+# Буфер последних сообщений группы для реального саммари
+group_message_buffers = defaultdict(lambda: deque(maxlen=50))
 
 if settings.BOT_TOKEN:
     try:
@@ -137,112 +141,357 @@ async def handle_incoming_business_message(message: types.Message):
     if not bc_id or not bot:
         return
 
-    # Проверка активности владельца (Takeover Mode)
-    # Если пишет сам владелец аккаунта в чате с клиентом:
-    if message.from_user.id == message.chat.id:
-        # Владелец ответил лично -> включаем тихую паузу на 30 минут
-        async with async_session() as session:
-            res_bc = await session.execute(select(BusinessConnection).where(BusinessConnection.connection_id == bc_id))
-            bc = res_bc.scalar_one_or_none()
-            if bc:
-                bc.takeover_paused_until = datetime.utcnow() + timedelta(minutes=30)
-                await session.commit()
-                # Тихое служебное уведомление владельцу в ЛС
-                await bot.send_message(
-                    chat_id=bc.user_id,
-                    text="🤫 Вы ответили клиенту лично. Автоответчик приостановлен на 30 минут."
-                )
-        return
-
-    # Проверяем, не на паузе ли бот
     async with async_session() as session:
-        res_bc = await session.execute(select(BusinessConnection).where(BusinessConnection.connection_id == bc_id))
-        bc = res_bc.scalar_one_or_none()
-        if bc and bc.takeover_paused_until and bc.takeover_paused_until > datetime.utcnow():
+        res_bc = await session.execute(
+            select(BusinessConnection, User)
+            .join(User, BusinessConnection.user_id == User.id)
+            .where(BusinessConnection.connection_id == bc_id)
+        )
+        row = res_bc.first()
+        if not row:
+            return
+        bc, owner = row
+
+        # Если в чате с клиентом ответил сам владелец бизнес-аккаунта:
+        if message.from_user and message.from_user.id == owner.telegram_id:
+            bc.takeover_paused_until = datetime.utcnow() + timedelta(minutes=30)
+            await session.commit()
+            await bot.send_message(
+                chat_id=owner.telegram_id,
+                text="🤫 Вы ответили клиенту лично. Автоответчик приостановлен на 30 минут."
+            )
+            return
+
+        # Проверяем, не на паузе ли бот
+        if bc.takeover_paused_until and bc.takeover_paused_until > datetime.utcnow():
             return  # Бот молчит, владелец общается сам
 
-    user_text = (message.text or message.caption or "").lower()
+        user_text = (message.text or message.caption or "").lower()
 
-    # 1. Проверка шаблонов быстрых команд (/addr, /price)
-    if user_text.startswith("/addr"):
+        # 1. Проверка шаблонов быстрых команд (/addr, /price) с проверкой в FaqRule
+        if user_text.startswith("/addr"):
+            res_faq = await session.execute(
+                select(FaqRule).where(
+                    FaqRule.user_id == owner.id,
+                    FaqRule.trigger_keyword == "/addr"
+                )
+            )
+            faq = res_faq.scalar_one_or_none()
+            addr_text = faq.reply_text if faq else "📍 Наш адрес: г. Москва, ул. Тверская 12. Мы работаем ежедневно с 10:00 до 20:00. Ждем вас!"
+            await bot.send_message(
+                business_connection_id=bc_id,
+                chat_id=message.chat.id,
+                text=addr_text
+            )
+            return
+
+        if user_text.startswith("/price"):
+            res_faq = await session.execute(
+                select(FaqRule).where(
+                    FaqRule.user_id == owner.id,
+                    FaqRule.trigger_keyword == "/price"
+                )
+            )
+            faq = res_faq.scalar_one_or_none()
+            price_text = faq.reply_text if faq else (
+                "💼 **Наш актуальный прайс-лист:**\n"
+                "• Консультация (1 час): 3 000 ₽\n"
+                "• Полный аудит: 7 500 ₽\n"
+                "• Месячное сопровождение: 25 000 ₽"
+            )
+            kb = InlineKeyboardBuilder()
+            kb.button(text="📅 Записаться на услугу", callback_data=f"book_service_{owner.id}")
+            kb.button(text="💳 Оплатить (Робокасса)", callback_data=f"pay_service_{owner.id}")
+            kb.adjust(1, 1)
+            await bot.send_message(
+                business_connection_id=bc_id,
+                chat_id=message.chat.id,
+                text=price_text,
+                reply_markup=kb.as_markup(),
+                parse_mode="Markdown"
+            )
+            return
+
+        # 2. Интерактивная форма записи на услугу
+        if any(k in user_text for k in ["записаться", "запись", "свободное время", "окошки"]):
+            kb = InlineKeyboardBuilder()
+            kb.button(text="Пн 11:00", callback_data=f"slot_mon_11_{owner.id}")
+            kb.button(text="Пн 15:30", callback_data=f"slot_mon_15_{owner.id}")
+            kb.button(text="Вт 12:00", callback_data=f"slot_tue_12_{owner.id}")
+            kb.button(text="Вт 17:00", callback_data=f"slot_tue_17_{owner.id}")
+            kb.adjust(2, 2)
+
+            await bot.send_message(
+                business_connection_id=bc_id,
+                chat_id=message.chat.id,
+                text="Здравствуйте! Выберите удобный слот времени для записи на консультацию:",
+                reply_markup=kb.as_markup()
+            )
+            return
+
+        # 3. Интерактивная форма выставления счета через Робокассу (InvId строго int)
+        if any(k in user_text for k in ["оплата", "оплатить", "реквизиты", "купить"]):
+            inv_id_int = int(datetime.utcnow().timestamp()) % 1000000000
+            payment = Payment(
+                user_id=owner.id,
+                invoice_id=str(inv_id_int),
+                client_tg_id=message.from_user.id if message.from_user else message.chat.id,
+                amount=3000.0,
+                currency="RUB",
+                provider="robokassa",
+                status="pending"
+            )
+            session.add(payment)
+            await session.commit()
+
+            payment_link = robokassa.generate_payment_link(
+                invoice_id=str(inv_id_int),
+                amount=3000.0,
+                description="Оплата консультации специалиста"
+            )
+            kb = InlineKeyboardBuilder()
+            kb.button(text="💳 Оплатить онлайн (Робокасса / СБП)", url=payment_link)
+
+            await bot.send_message(
+                business_connection_id=bc_id,
+                chat_id=message.chat.id,
+                text="Счет на оплату сформирован (3 000 ₽). Нажмите кнопку ниже для безопасной оплаты картой или через СБП:",
+                reply_markup=kb.as_markup()
+            )
+            return
+
+        # 4. Базовый AI-ответ (если включен Pro-тариф)
+        system_prompt = (
+            "Ты — персональный секретарь специалиста в Telegram. "
+            "Отвечай вежливо, кратко, по делу от имени владельца. "
+            "Если клиент спрашивает о встрече или прайсе — предложи записаться или запросить прайс."
+        )
+        ai_answer = await ai_router.complete(prompt=message.text or "", system_prompt=system_prompt)
         await bot.send_message(
             business_connection_id=bc_id,
             chat_id=message.chat.id,
-            text="📍 Наш адрес: г. Москва, ул. Тверская 12. Мы работаем ежедневно с 10:00 до 20:00. Ждем вас!"
+            text=ai_answer
         )
-        return
 
-    if user_text.startswith("/price"):
-        kb = InlineKeyboardBuilder()
-        kb.button(text="📅 Записаться на услугу", callback_data=f"book_service_{message.from_user.id}")
-        kb.button(text="💳 Оплатить (Робокасса)", callback_data=f"pay_service_{message.from_user.id}")
-        await bot.send_message(
-            business_connection_id=bc_id,
-            chat_id=message.chat.id,
-            text="💼 **Наш актуальный прайс-лист:**\n• Консультация (1 час): 3 000 ₽\n• Полный аудит: 7 500 ₽\n• Месячное сопровождение: 25 000 ₽",
-            reply_markup=kb.as_markup(),
-            parse_mode="Markdown"
+
+# ---------------------------------------------------------
+# 4. Обработчики Callback Query (Inline-кнопки)
+# ---------------------------------------------------------
+
+@business_router.callback_query(F.data == "takeover_pause_30")
+async def cb_takeover_pause(callback: types.CallbackQuery):
+    """Пауза автоответчика на 30 минут по кнопке из ЛК владельца"""
+    async with async_session() as session:
+        res = await session.execute(
+            select(BusinessConnection)
+            .join(User, BusinessConnection.user_id == User.id)
+            .where(User.telegram_id == callback.from_user.id)
         )
-        return
+        bc = res.scalar_one_or_none()
+        if bc:
+            bc.takeover_paused_until = datetime.utcnow() + timedelta(minutes=30)
+            await session.commit()
+            await callback.answer("🤫 Автоответчик приостановлен на 30 минут.", show_alert=True)
+        else:
+            await callback.answer("Сначала привяжите бизнес-аккаунт в настройках Telegram.", show_alert=True)
 
-    # 2. Интерактивная форма записи на услугу
-    if any(k in user_text for k in ["записаться", "запись", "свободное время", "окошки"]):
-        kb = InlineKeyboardBuilder()
-        kb.button(text="Пн 11:00", callback_data="slot_mon_11")
-        kb.button(text="Пн 15:30", callback_data="slot_mon_15")
-        kb.button(text="Вт 12:00", callback_data="slot_tue_12")
-        kb.button(text="Вт 17:00", callback_data="slot_tue_17")
-        kb.adjust(2, 2)
 
-        await bot.send_message(
-            business_connection_id=bc_id,
-            chat_id=message.chat.id,
-            text="Здравствуйте! Выберите удобный слот времени для записи на консультацию:",
-            reply_markup=kb.as_markup()
+@business_router.callback_query(F.data == "show_faq_list")
+async def cb_show_faq_list(callback: types.CallbackQuery):
+    """Список шаблонов и FAQ владельца"""
+    async with async_session() as session:
+        res = await session.execute(
+            select(FaqRule)
+            .join(User, FaqRule.user_id == User.id)
+            .where(User.telegram_id == callback.from_user.id)
         )
-        return
+        rules = res.scalars().all()
+        if rules:
+            text = "📋 **Ваши шаблоны и FAQ:**\n\n" + "\n".join(
+                [f"• `{r.trigger_keyword}`: {r.reply_text[:60]}..." for r in rules]
+            )
+        else:
+            text = (
+                "📋 **Шаблоны команд по умолчанию:**\n\n"
+                "• `/addr` — Адрес и время работы студии/офиса\n"
+                "• `/price` — Прайс-лист и интерактивная запись\n\n"
+                "Вы можете переопределить их под свой бизнес."
+            )
+        await callback.message.answer(text, parse_mode="Markdown")
+        await callback.answer()
 
-    # 3. Интерактивная форма выставления счета через Робокассу
-    if any(k in user_text for k in ["оплата", "оплатить", "реквизиты", "купить"]):
-        payment_link = robokassa.generate_payment_link(
-            invoice_id=f"inv_{int(datetime.utcnow().timestamp())}",
+
+@business_router.callback_query(F.data == "show_bookings")
+async def cb_show_bookings(callback: types.CallbackQuery):
+    """Список записей клиентов для владельца"""
+    async with async_session() as session:
+        res = await session.execute(
+            select(Booking)
+            .join(User, Booking.user_id == User.id)
+            .where(User.telegram_id == callback.from_user.id)
+            .order_by(Booking.created_at.desc())
+            .limit(10)
+        )
+        bookings = res.scalars().all()
+        if bookings:
+            lines = [
+                f"• {b.slot_time} — {b.client_name or 'Клиент'} ({b.service_name}) [{b.status}]"
+                for b in bookings
+            ]
+            text = "📅 **Последние записи клиентов:**\n\n" + "\n".join(lines)
+        else:
+            text = "📅 У вас пока нет активных записей клиентов."
+        await callback.message.answer(text, parse_mode="Markdown")
+        await callback.answer()
+
+
+@business_router.callback_query(F.data == "generate_daily_summary")
+async def cb_generate_daily_summary(callback: types.CallbackQuery):
+    """Генерация дневного дайджеста для владельца"""
+    await callback.answer("📊 Формирую дайджест активности...")
+    async with async_session() as session:
+        res_user = await session.execute(select(User).where(User.telegram_id == callback.from_user.id))
+        user = res_user.scalar_one_or_none()
+        total_bookings = 0
+        total_payments = 0.0
+        if user:
+            res_b = await session.execute(select(Booking).where(Booking.user_id == user.id))
+            total_bookings = len(res_b.scalars().all())
+            res_p = await session.execute(select(Payment).where(Payment.user_id == user.id, Payment.status == "paid"))
+            total_payments = sum(p.amount for p in res_p.scalars().all())
+
+    summary_text = (
+        f"📊 **Итоги дня для @{callback.from_user.username or 'Вас'}:**\n\n"
+        f"• Новых записей клиентов: **{total_bookings}**\n"
+        f"• Оплачено счетов на сумму: **{total_payments:,.0f} ₽**\n"
+        f"• Статус автоответчика: **Активен**\n\n"
+        f"Все входящие сообщения клиентов обработаны в штатном режиме."
+    )
+    await callback.message.answer(summary_text, parse_mode="Markdown")
+
+
+@business_router.callback_query(F.data.startswith("slot_"))
+async def cb_slot_selection(callback: types.CallbackQuery):
+    """Клиент выбрал слот времени для записи"""
+    parts = callback.data.split("_")
+    day = parts[1] if len(parts) > 1 else "mon"
+    hour = parts[2] if len(parts) > 2 else "11"
+    owner_id_str = parts[3] if len(parts) > 3 else "0"
+
+    days_map = {"mon": "Пн", "tue": "Вт", "wed": "Ср", "thu": "Чт", "fri": "Пт"}
+    slot_label = f"{days_map.get(day, day)} в {hour}:00"
+
+    try:
+        owner_id = int(owner_id_str)
+    except ValueError:
+        owner_id = 1
+
+    async with async_session() as session:
+        booking = Booking(
+            user_id=owner_id,
+            client_tg_id=callback.from_user.id,
+            client_name=callback.from_user.full_name or callback.from_user.username,
+            service_name="Консультация специалиста",
+            slot_time=slot_label,
+            status="confirmed"
+        )
+        session.add(booking)
+        await session.commit()
+
+    await callback.answer("✅ Вы успешно записаны!", show_alert=True)
+    await callback.message.answer(
+        f"✅ **Запись подтверждена!**\n\n"
+        f"Вы записаны на: **{slot_label}**\n"
+        f"Специалист свяжется с вами перед началом встречи.",
+        parse_mode="Markdown"
+    )
+
+
+@business_router.callback_query(F.data.startswith("book_service_"))
+async def cb_book_service(callback: types.CallbackQuery):
+    """Показ слотов для записи по кнопке из прайс-листа"""
+    owner_id_str = callback.data.split("_")[-1]
+    kb = InlineKeyboardBuilder()
+    kb.button(text="Пн 11:00", callback_data=f"slot_mon_11_{owner_id_str}")
+    kb.button(text="Пн 15:30", callback_data=f"slot_mon_15_{owner_id_str}")
+    kb.button(text="Вт 12:00", callback_data=f"slot_tue_12_{owner_id_str}")
+    kb.button(text="Вт 17:00", callback_data=f"slot_tue_17_{owner_id_str}")
+    kb.adjust(2, 2)
+    await callback.message.answer(
+        "Выберите подходящий слот для записи:",
+        reply_markup=kb.as_markup()
+    )
+    await callback.answer()
+
+
+@business_router.callback_query(F.data.startswith("pay_service_"))
+async def cb_pay_service(callback: types.CallbackQuery):
+    """Генерация счета на оплату по кнопке из прайс-листа"""
+    owner_id_str = callback.data.split("_")[-1]
+    try:
+        owner_id = int(owner_id_str)
+    except ValueError:
+        owner_id = 1
+
+    inv_id_int = int(datetime.utcnow().timestamp()) % 1000000000
+    async with async_session() as session:
+        payment = Payment(
+            user_id=owner_id,
+            invoice_id=str(inv_id_int),
+            client_tg_id=callback.from_user.id,
             amount=3000.0,
-            description="Оплата консультации специалиста"
+            currency="RUB",
+            provider="robokassa",
+            status="pending"
         )
-        kb = InlineKeyboardBuilder()
-        kb.button(text="💳 Оплатить онлайн (Робокасса / СБП)", url=payment_link)
+        session.add(payment)
+        await session.commit()
 
-        await bot.send_message(
-            business_connection_id=bc_id,
-            chat_id=message.chat.id,
-            text="Счет на оплату сформирован (3 000 ₽). Нажмите кнопку ниже для безопасной оплаты картой или через СБП:",
-            reply_markup=kb.as_markup()
-        )
-        return
-
-    # 4. Базовый AI-ответ (если включен Pro-тариф)
-    system_prompt = (
-        "Ты — персональный секретарь специалиста в Telegram. "
-        "Отвечай вежливо, кратко, по делу от имени владельца. "
-        "Если клиент спрашивает о встрече или прайсе — предложи записаться или запросить прайс."
+    payment_link = robokassa.generate_payment_link(
+        invoice_id=str(inv_id_int),
+        amount=3000.0,
+        description="Оплата консультации специалиста"
     )
-    ai_answer = await ai_router.complete(prompt=message.text or "", system_prompt=system_prompt)
-    await bot.send_message(
-        business_connection_id=bc_id,
-        chat_id=message.chat.id,
-        text=ai_answer
+    kb = InlineKeyboardBuilder()
+    kb.button(text="💳 Оплатить онлайн (Робокасса / СБП)", url=payment_link)
+    await callback.message.answer(
+        "Счет на оплату консультации сформирован (3 000 ₽):",
+        reply_markup=kb.as_markup()
     )
+    await callback.answer()
 
 
 # ---------------------------------------------------------
-# 4. Саммари групповых чатов за сутки (/summary_today)
+# 5. Саммари групповых чатов за сутки (/summary_today)
 # ---------------------------------------------------------
+
+@business_router.message(F.chat.type.in_({"group", "supergroup"}), ~F.text.startswith("/"))
+async def capture_group_message(message: types.Message):
+    """Буферизация сообщений группы для реального саммари"""
+    if message.text:
+        sender = message.from_user.full_name or message.from_user.username or "Участник"
+        group_message_buffers[message.chat.id].append(f"{sender}: {message.text}")
+
 
 @business_router.message(Command("summary_today"), F.chat.type.in_({"group", "supergroup"}))
 async def handle_group_summary(message: types.Message):
-    """Генерация суточного саммари в группе"""
-    await message.reply("📊 Формирую краткую выжимку переписки за сегодня...")
-    prompt = f"Сделай краткое резюме обсуждения за день в рабочем чате. Выдели главные решения, вопросы без ответа и договоренности."
+    """Генерация суточного саммари на основе реальной переписки группы"""
+    buffered_msgs = group_message_buffers.get(message.chat.id, [])
+    if not buffered_msgs:
+        await message.reply(
+            "ℹ️ В чате пока недостаточно накопленных сообщений для формирования дайджеста. "
+            "Бот сохраняет контекст по мере общения участников."
+        )
+        return
+
+    await message.reply("📊 Формирую краткую выжимку переписки за сегодня на основе сообщений...")
+    context_text = "\n".join(buffered_msgs)
+    prompt = (
+        f"Ниже приведена переписка из рабочего чата за сегодня:\n\n"
+        f"{context_text}\n\n"
+        f"Сделай краткое резюме обсуждения за день в рабочем чате. "
+        f"Выдели главные решения, вопросы без ответа и договоренности."
+    )
     summary = await ai_router.complete(prompt=prompt, system_prompt="Ты — бизнес-аналитик, составляющий лаконичные дайджесты.")
     await message.answer(f"📋 **Дайджест обсуждения:**\n\n{summary}", parse_mode="Markdown")
 

@@ -10,7 +10,20 @@ import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aikeybot.keyboard.audio.VoiceRecorder
+import com.aikeybot.keyboard.data.IncomingContextRepository
+import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.OzonProductItem
@@ -24,12 +37,28 @@ import java.util.Locale
 
 /**
  * Главный системный сервис Android AI-Клавиатуры AiKeyBot
+ * Реализует LifecycleOwner, ViewModelStoreOwner и SavedStateRegistryOwner
+ * для гарантированного предотвращения краша ComposeView ("ViewTreeLifecycleOwner not found")
  */
-class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
+class AiKeyBoardService : InputMethodService(),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner,
+    TextToSpeech.OnInitListener {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val store = ViewModelStore()
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val viewModelStore: ViewModelStore get() = store
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private lateinit var clipboardManager: ClipboardManager
     private lateinit var voiceRecorder: VoiceRecorder
+    private lateinit var settingsManager: SettingsManager
     private var tts: TextToSpeech? = null
 
     // Состояния клавиатуры
@@ -42,9 +71,16 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
 
     override fun onCreate() {
         super.onCreate()
+        savedStateRegistryController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
+        settingsManager = SettingsManager(this)
         tts = TextToSpeech(this, this)
+
+        // Синхронизируем базовый URL сетевого клиента из настроек
+        ApiClient.baseUrl = settingsManager.serverUrl
     }
 
     override fun onInit(status: Int) {
@@ -55,10 +91,20 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Обновляем настройки перед показом клавиатуры
+        ApiClient.baseUrl = settingsManager.serverUrl
         checkClipboard()
     }
 
     override fun onCreateInputView(): View {
+        window?.window?.decorView?.let { decorView ->
+            decorView.setViewTreeLifecycleOwner(this)
+            decorView.setViewTreeViewModelStoreOwner(this)
+            decorView.setViewTreeSavedStateRegistryOwner(this)
+        }
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+
         return ComposeView(this).apply {
             setContent {
                 KeyboardMainView(
@@ -80,7 +126,9 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
                     onReplySelected = { reply -> insertText(reply); activeSheet.value = ModalSheetType.None },
-                    onProductSelected = { product -> handleInsertProduct(product) }
+                    onProductSelected = { product -> handleInsertProduct(product) },
+                    isHapticEnabled = settingsManager.isHapticEnabled,
+                    hapticStrength = settingsManager.hapticStrength
                 )
             }
         }
@@ -172,7 +220,7 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
                 isRecordingVoice.value = true
                 Toast.makeText(this, "🎙 Запись началась... Говорите", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Не удалось запустить запись аудио", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Не удалось запустить запись аудио. Проверьте разрешение на микрофон в настройках.", Toast.LENGTH_LONG).show()
             }
         } else {
             isRecordingVoice.value = false
@@ -208,9 +256,15 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
             return
         }
 
+        val effectiveTone = if (settingsManager.customTonePrompt.isNotBlank() && toneName == settingsManager.defaultTone) {
+            "${toneName}: ${settingsManager.customTonePrompt}"
+        } else {
+            toneName
+        }
+
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.stylize(textBefore, toneName)
+            val result = ApiClient.stylize(textBefore, effectiveTone)
             isLoadingAi.value = false
             result.onSuccess { stylized ->
                 ic.deleteSurroundingText(textBefore.length, 0)
@@ -311,6 +365,19 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
     }
 
     private fun checkClipboard() {
+        if (!settingsManager.isClipboardTrackingEnabled) {
+            clipboardSnippet.value = null
+            return
+        }
+
+        // 1. Проверяем контекст из MessengerAccessibilityService (не затирая системный буфер)
+        val incomingContext = IncomingContextRepository.incomingText.value
+        if (!incomingContext.isNullOrBlank() && incomingContext.length > 5) {
+            clipboardSnippet.value = incomingContext.trim()
+            return
+        }
+
+        // 2. Fallback: системный буфер обмена
         try {
             if (clipboardManager.hasPrimaryClip()) {
                 val clip = clipboardManager.primaryClip
@@ -329,6 +396,8 @@ class AiKeyBoardService : InputMethodService(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()

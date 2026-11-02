@@ -24,12 +24,18 @@ import com.aikeybot.keyboard.model.KeyAction
 import com.aikeybot.keyboard.model.KeyModel
 import com.aikeybot.keyboard.ui.theme.*
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
 @Composable
 fun KeyButton(
     key: KeyModel,
     displayLetter: String,
     onKeyPress: (KeyModel) -> Unit,
     onKeyLongPress: ((KeyModel) -> Unit)? = null,
+    isHapticEnabled: Boolean = true,
+    hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
@@ -54,7 +60,7 @@ fun KeyButton(
 
     Box(
         modifier = modifier
-            .padding(horizontal = 2.5.dp, vertical = 4.dp)
+            .padding(horizontal = 1.5.dp, vertical = 3.5.dp)
             .scale(scale)
             .shadow(
                 elevation = if (isPressed) 0.5.dp else 2.dp,
@@ -66,16 +72,47 @@ fun KeyButton(
                 detectTapGestures(
                     onPress = {
                         isPressed = true
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        tryAwaitRelease()
+                        if (isHapticEnabled) {
+                            val feedback = if (hapticStrength >= 2) {
+                                HapticFeedbackConstants.KEYBOARD_TAP
+                            } else {
+                                HapticFeedbackConstants.VIRTUAL_KEY
+                            }
+                            view.performHapticFeedback(feedback)
+                        }
+
+                        // Для Backspace поддерживаем непрерывное удаление при зажатии
+                        if (key.action == KeyAction.DELETE) {
+                            onKeyPress(key)
+                            val repeatJob = launch {
+                                delay(400)
+                                while (isActive) {
+                                    onKeyPress(key)
+                                    if (isHapticEnabled && hapticStrength >= 2) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    }
+                                    delay(50)
+                                }
+                            }
+                            tryAwaitRelease()
+                            repeatJob.cancel()
+                        } else {
+                            tryAwaitRelease()
+                        }
                         isPressed = false
                     },
                     onTap = {
-                        onKeyPress(key)
+                        if (key.action != KeyAction.DELETE) {
+                            onKeyPress(key)
+                        }
                     },
                     onLongPress = {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onKeyLongPress?.invoke(key)
+                        if (key.action != KeyAction.DELETE) {
+                            if (isHapticEnabled) {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            }
+                            onKeyLongPress?.invoke(key)
+                        }
                     }
                 )
             },

@@ -36,6 +36,8 @@ fun KeyboardMainView(
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
     onProductSelected: (OzonProductItem) -> Unit,
+    isHapticEnabled: Boolean = true,
+    hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
@@ -57,6 +59,7 @@ fun KeyboardMainView(
             SmartActionRibbon(
                 clipboardSnippet = clipboardSnippet,
                 isLoadingAi = isLoadingAi,
+                isRecordingVoice = isRecordingVoice,
                 onFixSpelling = onFixSpelling,
                 onVoiceClick = onVoiceToggle,
                 onTranslateClick = onOpenTranslateSheet,
@@ -73,7 +76,7 @@ fun KeyboardMainView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
             ) {
                 rows.forEach { rowKeys ->
                     Row(
@@ -93,6 +96,8 @@ fun KeyboardMainView(
                                 key = key,
                                 displayLetter = letter,
                                 onKeyPress = onKeyPress,
+                                isHapticEnabled = isHapticEnabled,
+                                hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
                                 isDark = isDark
                             )
