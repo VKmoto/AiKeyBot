@@ -29,19 +29,20 @@
 * **Репозиторий:** Монорепозиторий (`AiKeyBot`).
   * `backend/` — FastAPI Gateway + aiogram 3.15 (Python 3.12+).
   * `keyboard/` — Android IME на Kotlin + Jetpack Compose (minSdk 26, targetSdk 35).
-* **Синхронизация контрактов:**  
-  Любое изменение DTO-моделей в `backend/app/api/keyboard.py` должно одновременно отражаться в сетевом клиенте `keyboard/app/src/main/java/com/aikeybot/keyboard/network/ApiClient.kt`.
+* **Синхронизация контрактов и безопасность:**  
+  * Любое изменение DTO-моделей в `backend/app/api/keyboard.py` должно одновременно отражаться в сетевом клиенте `keyboard/app/src/main/java/com/aikeybot/keyboard/network/ApiClient.kt`.
+  * Все эндпоинты `/api/v1/keyboard/*` защищены заголовком `X-API-Key` (соответствует `SECRET_KEY` или `MASTER_DEV_KEY` из конфигурации).
 * **Хостинг:**  
-  Бэкенд деплоится на **Amvera Cloud** через `amvera.yml`. Хранилище сессий и базы — постоянный диск `/data`.
+  Бэкенд деплоится на **Amvera Cloud** через корневой `amvera.yml` с параметром `--app-dir backend`. Хранилище сессий и базы — постоянный диск `/data`.
 
 ---
 
 ## 3. Тарифы и бизнес-логика
 
 * **Тариф Start (Бесплатный):**  
-  Безлимитная проверка орфографии и пунктуации через AI (`/fix-spelling`), базовый перевод, базовый FAQ-бот.
+  Проверка орфографии и пунктуации через AI (`/fix-spelling`) с лимитом до 20 запросов в день, базовый перевод, базовый FAQ-бот.
 * **Тариф Pro (390 ₽/мес):**  
-  Whisper STT с очисткой от слов-паразитов и авто-эмодзи, подбор товаров на Ozon, стили Tone of Voice, AI-секретарь в Telegram Business с интерактивными формами и приёмом оплат через Робокассу.
+  Безлимитный Whisper STT с очисткой от слов-паразитов и авто-эмодзи, подбор товаров на Ozon, стили Tone of Voice, AI-секретарь в Telegram Business с интерактивными формами и приёмом оплат через Робокассу.
 * **Тестовый режим (Master Dev Mode):**  
   Владелец идентифицируется по `MASTER_TELEGRAM_ID` и может переключать тариф в боте (`/tier start` / `/tier pro`) или в настройках клавиатуры 5-кратным тапом по шапке.
 

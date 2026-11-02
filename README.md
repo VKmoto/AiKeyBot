@@ -60,26 +60,29 @@ AiKeyBot решает проблему фрагментации коммуник
 AiKeyBot/
 ├── backend/                  # Серверный API Gateway + Telegram Business Bot
 │   ├── app/
-│   │   ├── api/              # Эндпоинты клавиатуры и вебхуки Робокассы
-│   │   ├── bot/              # Бизнес-роутер aiogram 3 (диалоги от имени владельца)
-│   │   ├── core/             # Конфигурация, подключение БД, OpenAI-совместимый AI роутер
-│   │   ├── models/           # SQLAlchemy модели (users, business_connections, bookings, payments)
+│   │   ├── api/              # Эндпоинты клавиатуры (с авторизацией X-API-Key) и вебхуки Робокассы
+│   │   ├── bot/              # Бизнес-роутер aiogram 3 (Takeover Mode, шаблоны, интерактивные кнопки)
+│   │   ├── core/             # Конфигурация, подключение SQLite/AsyncPG, OpenAI-совместимый AI роутер
+│   │   ├── models/           # SQLAlchemy модели (users, business_connections, faq_rules, bookings, payments)
 │   │   └── services/         # Сервисы Робокассы, Whisper STT и парсера Ozon
 │   ├── tests/                # Интеграционные автотесты Pytest
-│   ├── requirements.txt      # Зависимости Python
-│   └── amvera.yml            # Конфигурация деплоя на облако Amvera
+│   └── requirements.txt      # Зависимости Python (FastAPI, aiogram 3.15+, SQLAlchemy 2.0, python-multipart)
 │
-├── keyboard/                 # Android AI-клавиатура (Kotlin, IME)
-│   └── app/src/main/
-│       ├── java/.../audio/   # Запись аудио 16kHz PCM WAV для Whisper API
-│       ├── java/.../data/    # Менеджер локальных настроек и тарифов
-│       ├── java/.../network/ # Асинхронный клиент OkHttp / Retrofit
-│       ├── java/.../ui/      # Сетка ввода, умная лента SmartActionRibbon, ActionSheet
-│       └── AndroidManifest.xml # Регистрация InputMethodService и SettingsActivity
+├── keyboard/                 # Android AI-клавиатура (Kotlin 2.0, Jetpack Compose, IME)
+│   ├── app/src/main/
+│   │   ├── java/.../accessibility/ # MessengerAccessibilityService + Isolated IncomingContextRepository
+│   │   ├── java/.../audio/   # Запись аудио 16kHz PCM WAV для Whisper API
+│   │   ├── java/.../data/    # SettingsManager и репозиторий входящего контекста
+│   │   ├── java/.../network/ # OkHttp клиент с динамическим serverUrl и X-API-Key
+│   │   ├── java/.../ui/      # Сетка ввода (ЙЦУКЕН/QWERTY), лента SmartActionRibbon, ActionSheet
+│   │   ├── res/xml/          # method.xml, accessibility_service_config.xml
+│   │   └── AndroidManifest.xml # Регистрация InputMethodService, SettingsActivity и разрешений
+│   └── gradle/wrapper/       # Конфигурация Gradle Wrapper 8.7
 │
-├── .github/workflows/        # CI/CD автоматизация (Pytest, Lint, Gradle Check)
+├── amvera.yml                # Конфигурация деплоя на облако Amvera (из корня репозитория)
+├── .github/workflows/        # CI/CD автоматизация (ci.yml: Pytest/Lint/Gradle Test, build-apk.yml: Release APK)
 ├── PROJECT_RULES.md          # Правила проекта (пуш только за владельцем!)
-├── MANUAL.md                 # Пошаговое руководство по настройке и запуску
+├── MANUAL.md                 # Пошаговое руководство по настройке, деплою и запуску
 └── CHANGELOG.md              # Журнал версий и обновлений
 ```
 
@@ -89,15 +92,19 @@ AiKeyBot/
 
 Подробная пошаговая инструкция доступна в файле **[MANUAL.md](MANUAL.md)**.
 
-1. **Сервер:**
+1. **Сервер (Backend Gateway & Telegram Business Bot):**
    ```bash
    cd backend
    pip install -r requirements.txt
-   cp .env.example .env  # Настройте ключи Telegram и AI
+   cp .env.example .env  # Настройте BOT_TOKEN, AI_API_KEY и MASTER_TELEGRAM_ID
    uvicorn app.main:app --reload
    ```
-2. **Android-клавиатура:**  
-   Откройте папку `keyboard/` в Android Studio и нажмите **Run ▶** на устройстве или эмуляторе.
+   * Документация OpenAPI Swagger: `http://localhost:8000/docs`.
+   * Запуск автотестов: `pytest tests -v`.
+
+2. **Android-клавиатура:**
+   * **Готовый APK:** перейдите в GitHub Actions → выберите запуск **«Build & Release Android APK»** → скачайте готовый `AiKeyBot-Keyboard.apk` из артефактов.
+   * **Локальная разработка:** откройте папку `keyboard/` в Android Studio и нажмите **Run ▶** на устройстве или эмуляторе (либо соберите из консоли: `gradle assembleDebug` / `./gradlew assembleDebug`).
 
 ---
 

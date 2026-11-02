@@ -6,6 +6,52 @@
 
 ---
 
+## [0.1.1] — 2026-11-02
+
+### 🛠 Исправления по результатам независимого технического аудита
+
+#### CI/CD и инфраструктура
+* **GitHub Actions:**
+  * Исправлен воркфлоу сборки APK (`build-apk.yml`): удалён дублирующийся шаг генерации wrapper, добавлена явная версия `gradle-version: '8.7'`.
+  * Исправлен воркфлоу CI (`ci.yml`): заглушка заменена на реальный запуск Gradle-тестов `gradle testDebugUnitTest --stacktrace`.
+  * Сгенерирована конфигурация `gradle-wrapper.properties` (Gradle 8.7) для папки `keyboard/`.
+* **Хостинг Amvera Cloud:**
+  * Файл конфигурации `amvera.yml` перемещён в корень репозитория.
+  * Команда запуска обновлена на `uvicorn app.main:app --host 0.0.0.0 --port 80 --app-dir backend` с корректным разрешением модулей Python.
+
+#### Серверная часть и Telegram Business Bot (`backend/`)
+* **Takeover Mode:**
+  * Исправлена критическая инверсия условия авторства сообщения (`message.from_user.id == owner.telegram_id` вместо ошибочного `message.from_user.id == message.chat.id`).
+  * Служебное уведомление о тихой паузе отправляется в ЛС на `owner.telegram_id`, а не на первичный ключ БД `user_id`.
+* **Inline-кнопки и бизнес-логика:**
+  * Добавлены обработчики `callback_query` для кнопок `takeover_pause_30`, `show_faq_list`, `show_bookings`, `generate_daily_summary`, `book_service_*`, `pay_service_*` и `slot_*` с вызовом `callback.answer()`.
+  * Команды `/addr` и `/price` интегрированы с таблицей БД `FaqRule`.
+  * Интерактивная запись клиентов теперь сохраняется в таблицу `Booking`.
+  * Генерация счетов Робокассы переведена на целочисленный `InvId`, создаётся запись инвойса в таблице `Payment`.
+  * Команда `/summary_today` буферизует реальные сообщения группы, исключая AI-галлюцинации.
+* **Безопасность API:**
+  * Добавлен dependency `verify_keyboard_access` для валидации заголовка `X-API-Key`.
+  * В эндпоинте `/stt` устранены Path Traversal и коллизии имён файлов через `tempfile.NamedTemporaryFile`.
+  * Удалены неиспользуемые импорты `aiohttp` и `re` из `ozon.py`.
+
+#### Android AI-Клавиатура (`keyboard/`)
+* **Жизненный цикл Jetpack Compose:**
+  * В `AiKeyBoardService` реализованы интерфейсы `LifecycleOwner`, `ViewModelStoreOwner` и `SavedStateRegistryOwner` с привязкой к `window?.window?.decorView`, что предотвращает фатальный краш `ViewTreeLifecycleOwner not found`.
+* **Сетевой стек и настройки:**
+  * В `AndroidManifest.xml` включён `android:usesCleartextTraffic="true"` для локального HTTP-трафика эмулятора.
+  * В `ApiClient` базовый URL синхронизируется с `SettingsManager.serverUrl`, добавлен заголовок `X-API-Key`.
+  * В `KeyButton` подключен учёт `isHapticEnabled` и силы вибрации `hapticStrength`.
+  * В `SettingsActivity` добавлен автоматический запрос разрешения `Manifest.permission.RECORD_AUDIO`.
+* **Сервис доступности и приватность:**
+  * Создан файл конфигурации `accessibility_service_config.xml`.
+  * Создан внутрипроцессный репозиторий `IncomingContextRepository`, исключающий затирание системного буфера обмена пользователя сервисом `MessengerAccessibilityService`.
+* **Эргономика интерфейса:**
+  * Горизонтальный отступ клавиш уменьшен до 1.5dp, поля контейнера — до 2dp.
+  * Добавлена непрерывная циклическая ликвидация символов при зажатии клавиши `Backspace` (⌫).
+  * В тулбаре добавлена визуальная индикация активной записи Whisper (`RecordingRed`).
+
+---
+
 ## [0.1.0] — 2026-11-02
 
 ### 🎉 Первоначальный релиз архитектуры и рабочего прототипа (MVP)
