@@ -1,0 +1,86 @@
+from datetime import datetime
+from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey, Float
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    """Пользователь системы (владелец бизнес-аккаунта)"""
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    telegram_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tier: Mapped[str] = mapped_column(String(16), default="start")  # start | pro | business
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    business_connection: Mapped["BusinessConnection | None"] = relationship(back_populates="user", uselist=False)
+    faq_rules: Mapped[list["FaqRule"]] = relationship(back_populates="user")
+    bookings: Mapped[list["Booking"]] = relationship(back_populates="user")
+    payments: Mapped[list["Payment"]] = relationship(back_populates="user")
+
+
+class BusinessConnection(Base):
+    """Активная сессия подключения Telegram Business"""
+    __tablename__ = "business_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    connection_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    can_reply: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    takeover_paused_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="business_connection")
+
+
+class FaqRule(Base):
+    """Правила автоответчика и шаблоны команд (/addr, /price)"""
+    __tablename__ = "faq_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    trigger_keyword: Mapped[str] = mapped_column(String(128), index=True)  # Ключевое слово или команда (/addr)
+    reply_text: Mapped[str] = mapped_column(Text)
+    is_command: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="faq_rules")
+
+
+class Booking(Base):
+    """Записи клиентов на услуги"""
+    __tablename__ = "bookings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    client_tg_id: Mapped[int] = mapped_column(Integer)
+    client_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    service_name: Mapped[str] = mapped_column(String(128))
+    slot_time: Mapped[str] = mapped_column(String(64))  # например: "04.11 14:00"
+    status: Mapped[str] = mapped_column(String(32), default="confirmed")  # pending | confirmed | cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="bookings")
+
+
+class Payment(Base):
+    """Платежи и инвойсы (Робокасса / ЮKassa / CryptoBot)"""
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    invoice_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    client_tg_id: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(8), default="RUB")
+    provider: Mapped[str] = mapped_column(String(32), default="robokassa")  # robokassa | yookassa | cryptobot
+    status: Mapped[str] = mapped_column(String(32), default="pending")  # pending | paid | failed
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    user: Mapped["User"] = relationship(back_populates="payments")

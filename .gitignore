@@ -1,0 +1,60 @@
+# Git ignore for AiKeyBot (Monorepo: Backend & Android Keyboard)
+
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+venv/
+ENV/
+alembic/versions/*.pyc
+
+# Android / Gradle
+.gradle/
+keyboard/build/
+keyboard/*/build/
+keyboard/.cxx/
+local.properties
+Captures/
+keyboard/*.iml
+keyboard/*/*.iml
+.externalNativeBuild/
+.cxx/
+
+# IDE & OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

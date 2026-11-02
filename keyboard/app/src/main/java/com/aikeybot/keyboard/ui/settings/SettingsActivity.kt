@@ -1,0 +1,326 @@
+package com.aikeybot.keyboard.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.ui.theme.*
+
+/**
+ * Полноценный экран настроек приложения клавиатуры
+ */
+class SettingsActivity : ComponentActivity() {
+
+    private lateinit var settingsManager: SettingsManager
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        settingsManager = SettingsManager(this)
+
+        setContent {
+            val isDark = isSystemInDarkTheme()
+            AiKeySettingsScreen(settingsManager = settingsManager, isDark = isDark)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
+    val context = LocalContext.current
+    val scrollState = rememberScrollState()
+
+    var userTier by remember { mutableStateOf(settingsManager.userTier) }
+    var hapticEnabled by remember { mutableStateOf(settingsManager.isHapticEnabled) }
+    var hapticStrength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
+    var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
+    var clipboardTracking by remember { mutableStateOf(settingsManager.isClipboardTrackingEnabled) }
+    var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
+    var customPrompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
+
+    val bg = if (isDark) DarkBackground else LightBackground
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+
+    // Счётчик тапов по логотипу для разблокировки режима разработчика (как в Android сборке)
+    var logoTapCount by remember { mutableStateOf(0) }
+    var isDevUnlocked by remember { mutableStateOf(settingsManager.isDevModeUnlocked) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (isDevUnlocked) "AiKeyBot ⚙️ [DEV-MODE]" else "Настройки AiKeyBot",
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            logoTapCount++
+                            if (logoTapCount >= 5) {
+                                isDevUnlocked = true
+                                settingsManager.isDevModeUnlocked = true
+                                android.widget.Toast.makeText(context, "🔓 Режим разработчика активирован!", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, titleContentColor = textColor)
+            )
+        },
+        containerColor = bg
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // БЛОК 1: ТАРИФ И ПОДПИСКА (START / PRO)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Ваш текущий тариф:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                            Text(
+                                text = if (userTier == "pro") "Тариф PRO ✨" else "Тариф START 🚀",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (userTier == "pro") AiAccent else SuccessGreen
+                            )
+                        }
+
+                        // Если разблокирован Dev-Mode — доступно прямое переключение тарифа тумблером!
+                        if (isDevUnlocked) {
+                            Button(
+                                onClick = {
+                                    val newTier = if (userTier == "pro") "start" else "pro"
+                                    userTier = newTier
+                                    settingsManager.userTier = newTier
+                                    android.widget.Toast.makeText(context, "Тариф переключен на: $newTier", android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (userTier == "pro") SuccessGreen else AiAccent),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(if (userTier == "pro") "Включить START" else "Включить PRO", fontSize = 12.sp)
+                            }
+                        } else {
+                            if (userTier != "pro") {
+                                Button(
+                                    onClick = {
+                                        val botUrl = "https://t.me/AiKeySecretaryBot?start=upgrade_pro"
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Перейти на PRO (390 ₽)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Text("Активен безлимит", fontSize = 12.sp, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = textColor.copy(alpha = 0.1f))
+
+                    Text(
+                        text = if (userTier == "pro")
+                            "Вам доступны: Безлимитный Whisper STT, поиск Ozon, AI-секретарь в Telegram и все стили."
+                        else
+                            "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
+                        fontSize = 11.sp,
+                        color = textColor.copy(alpha = 0.7f)
+                    )
+                }
+            }
+
+            // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
+            SettingsCategoryTitle("Системная интеграция")
+            SettingsActionItem(
+                icon = Icons.Default.Keyboard,
+                title = "Включить клавиатуру в системе",
+                subtitle = "Открыть настройки методов ввода Android",
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                },
+                cardBg = cardBg,
+                textColor = textColor
+            )
+
+            SettingsActionItem(
+                icon = Icons.Default.Accessibility,
+                title = "Авточтение чатов (Accessibility)",
+                subtitle = "Позволяет предлагать ответы без ручного копирования",
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                },
+                cardBg = cardBg,
+                textColor = textColor
+            )
+
+            // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
+            SettingsCategoryTitle("Тактильный отклик (Haptics)")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Виброотклик при нажатии клавиш", fontSize = 14.sp, color = textColor)
+                        Switch(
+                            checked = hapticEnabled,
+                            onCheckedChange = {
+                                hapticEnabled = it
+                                settingsManager.isHapticEnabled = it
+                            }
+                        )
+                    }
+
+                    if (hapticEnabled) {
+                        Text("Сила вибрации:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                        Slider(
+                            value = hapticStrength,
+                            onValueChange = {
+                                hapticStrength = it
+                                settingsManager.hapticStrength = it.toInt()
+                            },
+                            valueRange = 1f..3f,
+                            steps = 1
+                        )
+                    }
+                }
+            }
+
+            // БЛОК 4: AI И TONE OF VOICE
+            SettingsCategoryTitle("Настройки AI и стили")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Авто-эмодзи при диктовке (Whisper)", fontSize = 14.sp, color = textColor)
+                        Switch(
+                            checked = autoEmoji,
+                            onCheckedChange = {
+                                autoEmoji = it
+                                settingsManager.isAutoEmojiEnabled = it
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Отслеживание буфера обмена (Smart Reply)", fontSize = 14.sp, color = textColor)
+                        Switch(
+                            checked = clipboardTracking,
+                            onCheckedChange = {
+                                clipboardTracking = it
+                                settingsManager.isClipboardTrackingEnabled = it
+                            }
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = customPrompt,
+                        onValueChange = {
+                            customPrompt = it
+                            settingsManager.customTonePrompt = it
+                        },
+                        label = { Text("Кастомный промпт для стиля (опционально)") },
+                        placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 2
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun SettingsCategoryTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = AiAccent,
+        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+    )
+}
+
+@Composable
+fun SettingsActionItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    cardBg: Color,
+    textColor: Color
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = AiAccent)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                Text(text = subtitle, fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
+            }
+            Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = textColor.copy(alpha = 0.4f))
+        }
+    }
+}

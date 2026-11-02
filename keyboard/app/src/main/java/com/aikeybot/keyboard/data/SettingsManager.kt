@@ -1,0 +1,63 @@
+package com.aikeybot.keyboard.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Менеджер настроек клавиатуры и параметров подписки
+ */
+class SettingsManager(context: Context) {
+
+    private val prefs: SharedPreferences = context.getSharedPreferences("aikeybot_settings", Context.MODE_PRIVATE)
+
+    companion object {
+        private const val KEY_TIER = "user_tier" // "start" or "pro"
+        private const val KEY_DEV_MODE = "dev_mode_unlocked"
+        private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+        private const val KEY_HAPTIC_STRENGTH = "haptic_strength" // 1..3
+        private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_DEFAULT_TONE = "default_tone"
+        private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
+        private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
+        private const val KEY_CLIPBOARD_TRACKING = "clipboard_tracking_enabled"
+    }
+
+    var isDevModeUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_DEV_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DEV_MODE, value).apply()
+
+    var userTier: String
+        get() = prefs.getString(KEY_TIER, "start") ?: "start"
+        set(value) = prefs.edit().putString(KEY_TIER, value).apply()
+
+    val isPro: Boolean
+        get() = userTier == "pro"
+
+    var isHapticEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HAPTIC_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, value).apply()
+
+    var hapticStrength: Int
+        get() = prefs.getInt(KEY_HAPTIC_STRENGTH, 2)
+        set(value) = prefs.edit().putInt(KEY_HAPTIC_STRENGTH, value).apply()
+
+    var serverUrl: String
+        get() = prefs.getString(KEY_SERVER_URL, "http://10.0.2.2:8000/api/v1") ?: "http://10.0.2.2:8000/api/v1"
+        set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
+
+    var defaultTone: String
+        get() = prefs.getString(KEY_DEFAULT_TONE, "Деловой") ?: "Деловой"
+        set(value) = prefs.edit().putString(KEY_DEFAULT_TONE, value).apply()
+
+    var customTonePrompt: String
+        get() = prefs.getString(KEY_CUSTOM_PROMPT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_PROMPT, value).apply()
+
+    var isAutoEmojiEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_EMOJI, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_EMOJI, value).apply()
+
+    var isClipboardTrackingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CLIPBOARD_TRACKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD_TRACKING, value).apply()
+}
