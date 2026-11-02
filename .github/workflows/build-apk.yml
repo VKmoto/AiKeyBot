@@ -24,14 +24,27 @@ jobs:
           java-version: "17"
           distribution: "temurin"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Accept Android SDK Licenses
         run: |
-          yes | sdkmanager --licenses || true
+          mkdir -p "$ANDROID_HOME/licenses" || true
+          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$ANDROID_HOME/licenses/android-sdk-license"
+          echo "d56f5187479451eabf01fb78af6dfcb131a6481e" >> "$ANDROID_HOME/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+          echo "33b6a2b64925ea7968676d39e083c0b84179fe45" > "$ANDROID_HOME/licenses/google-gdk-license"
+          echo "e9acab5b5fbb560a72cfa4f6d0ee0da0df705f60" > "$ANDROID_HOME/licenses/mips-android-sysimage-license"
+          echo "601085b94cd77f0b54ff86406957099fed7926d4" > "$ANDROID_HOME/licenses/android-googletv-license"
+          echo "85624317970c628b2e131d683c5381745d86b033" > "$ANDROID_HOME/licenses/android-sdk-arm-dbt-license"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
 
       - name: Install Gradle Wrapper
+        working-directory: keyboard
+        run: |
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
+
+      - name: Grant Execute Permission for Gradlew
         working-directory: keyboard
         run: |
           gradle wrapper --gradle-version 8.7 --distribution-type bin
