@@ -40,6 +40,7 @@ fun KeyButton(
     isDark: Boolean = isSystemInDarkTheme()
 ) {
     val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
     var isPressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1.0f,
@@ -84,7 +85,7 @@ fun KeyButton(
                         // Для Backspace поддерживаем непрерывное удаление при зажатии
                         if (key.action == KeyAction.DELETE) {
                             onKeyPress(key)
-                            val repeatJob = launch {
+                            val repeatJob = coroutineScope.launch {
                                 delay(400)
                                 while (isActive) {
                                     onKeyPress(key)
