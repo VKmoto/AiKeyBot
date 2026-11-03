@@ -1,7 +1,8 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, JSONResponse, Request
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from aiogram.types import Update
 from app.core.config import settings
 from app.core.db import init_db
