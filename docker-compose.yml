@@ -1,0 +1,21 @@
+# VPS deploy config for AiKeyBot backend.
+# Требует заранее созданных на сервере Docker-сетей:
+#   `internal` — сеть с Postgres + Redis (контейнеры из ~/apps/infra)
+#   `proxy`    — сеть с Nginx Proxy Manager (контейнер из ~/apps/proxy)
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aikeybot-backend
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - internal
+      - proxy
+
+networks:
+  internal:
+    external: true
+  proxy:
+    external: true
