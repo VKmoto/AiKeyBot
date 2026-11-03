@@ -5,5 +5,4 @@
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_service_desc"
-    android:notificationTimeout="300"
-    android:packageNames="org.telegram.messenger,org.telegram.messenger.web,com.vkontakte.android" />
+    android:notificationTimeout="300" />

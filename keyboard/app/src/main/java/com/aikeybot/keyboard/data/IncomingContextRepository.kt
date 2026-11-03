@@ -5,21 +5,50 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Внутрипроцессный репозиторий для передачи контекста входящих сообщений
- * между MessengerAccessibilityService и клавиатурой AiKeyBoardService
- * без перезаписи системного буфера обмена пользователя.
+ * Одно захваченное сообщение из мессенджера.
+ *
+ * @param text          текст сообщения
+ * @param appPackage    пакет приложения, откуда прочитано (для отладки/фильтрации)
+ * @param timestamp     время захвата (ms epoch)
+ * @param isIncoming    true — входящее (пузырь слева), false — исходящее (справа)
+ */
+data class CapturedMessage(
+    val text: String,
+    val appPackage: String,
+    val timestamp: Long,
+    val isIncoming: Boolean
+)
+
+/**
+ * Внутрипроцессный репозиторий контекста диалога между MessengerAccessibilityService
+ * и клавиатурой AiKeyBoardService. Не использует системный буфер обмена — всё живёт
+ * только в памяти процесса приложения.
+ *
+ * Сервис захватывает ВСЕ сообщения и классифицирует их по позиции «пузыря»
+ * (входящее слева / исходящее справа); клавиатура показывает список входящих
+ * сообщений, из которого пользователь выбирает, на какое ответить.
  */
 object IncomingContextRepository {
-    private val _incomingText = MutableStateFlow<String?>(null)
-    val incomingText: StateFlow<String?> = _incomingText.asStateFlow()
 
-    fun updateContext(text: String?) {
-        if (!text.isNullOrBlank() && text != _incomingText.value) {
-            _incomingText.value = text
-        }
+    private const val MAX_MESSAGES = 20
+
+    private val _messages = MutableStateFlow<List<CapturedMessage>>(emptyList())
+    val messages: StateFlow<List<CapturedMessage>> = _messages.asStateFlow()
+
+    fun addMessage(message: CapturedMessage) {
+        val trimmed = message.text.trim()
+        if (trimmed.isBlank() || trimmed.length < 2) return
+        // Дедуп по тексту в пределах буфера (защита от повторных событий Accessibility).
+        if (_messages.value.any { it.text == trimmed }) return
+        val normalized = message.copy(text = trimmed)
+        _messages.value = (_messages.value + normalized).takeLast(MAX_MESSAGES)
     }
 
+    /** Последние входящие сообщения (для выбора, на какое ответить). */
+    fun incomingTexts(limit: Int = 5): List<String> =
+        _messages.value.filter { it.isIncoming }.map { it.text }.takeLast(limit)
+
     fun clear() {
-        _incomingText.value = null
+        _messages.value = emptyList()
     }
 }

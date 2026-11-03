@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -26,13 +27,13 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
-import com.aikeybot.keyboard.network.OzonProductItem
 import com.aikeybot.keyboard.ui.KeyboardMainView
 import com.aikeybot.keyboard.ui.components.ModalSheetType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
 import java.util.Locale
 
 /**
@@ -79,8 +80,9 @@ class AiKeyBoardService : InputMethodService(),
         settingsManager = SettingsManager(this)
         tts = TextToSpeech(this, this)
 
-        // Синхронизируем базовый URL сетевого клиента из настроек
+        // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
         ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
     }
 
     override fun onInit(status: Int) {
@@ -93,6 +95,7 @@ class AiKeyBoardService : InputMethodService(),
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
         ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
         checkClipboard()
     }
 
@@ -107,10 +110,18 @@ class AiKeyBoardService : InputMethodService(),
 
         return ComposeView(this).apply {
             setContent {
+                // Захваченные входящие сообщения (из Accessibility-сервиса) для выбора ответа.
+                val incomingTexts = IncomingContextRepository.messages
+                    .collectAsState().value
+                    .filter { it.isIncoming }
+                    .map { it.text }
+                    .takeLast(5)
+
                 KeyboardMainView(
                     layoutType = currentLayout.value,
                     shiftState = shiftState.value,
                     clipboardSnippet = clipboardSnippet.value,
+                    incomingMessages = incomingTexts,
                     isLoadingAi = isLoadingAi.value,
                     isRecordingVoice = isRecordingVoice.value,
                     activeSheet = activeSheet.value,
@@ -120,13 +131,12 @@ class AiKeyBoardService : InputMethodService(),
                     onOpenTranslateSheet = { activeSheet.value = ModalSheetType.Translate },
                     onOpenToneSheet = { activeSheet.value = ModalSheetType.ToneOfVoice },
                     onOpenSettings = { openSettingsScreen() },
-                    onOzonSearch = { query -> handleOzonSearch(query) },
+                    onWebSearch = { query -> handleWebSearch(query) },
                     onSmartReply = { contextText -> handleSmartReply(contextText) },
                     onCloseSheet = { activeSheet.value = ModalSheetType.None },
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
                     onReplySelected = { reply -> insertText(reply); activeSheet.value = ModalSheetType.None },
-                    onProductSelected = { product -> handleInsertProduct(product) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength
                 )
@@ -201,8 +211,14 @@ class AiKeyBoardService : InputMethodService(),
             isLoadingAi.value = false
 
             result.onSuccess { corrected ->
-                ic.deleteSurroundingText(textBefore.length, 0)
-                ic.commitText(corrected, 1)
+                // Перечитываем соединение после await — за время запроса оно могло устареть.
+                val conn = currentInputConnection
+                if (conn == null) {
+                    Toast.makeText(this@AiKeyBoardService, "Поле ввода закрыто", Toast.LENGTH_SHORT).show()
+                    return@onSuccess
+                }
+                conn.deleteSurroundingText(textBefore.length, 0)
+                conn.commitText(corrected, 1)
                 Toast.makeText(this@AiKeyBoardService, "Орфография исправлена ✨", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -267,8 +283,9 @@ class AiKeyBoardService : InputMethodService(),
             val result = ApiClient.stylize(textBefore, effectiveTone)
             isLoadingAi.value = false
             result.onSuccess { stylized ->
-                ic.deleteSurroundingText(textBefore.length, 0)
-                ic.commitText(stylized, 1)
+                val conn = currentInputConnection ?: return@onSuccess
+                conn.deleteSurroundingText(textBefore.length, 0)
+                conn.commitText(stylized, 1)
                 Toast.makeText(this@AiKeyBoardService, "Тон изменён: $toneName", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка стилизации: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -293,8 +310,9 @@ class AiKeyBoardService : InputMethodService(),
             val result = ApiClient.translate(textBefore, targetLang)
             isLoadingAi.value = false
             result.onSuccess { translated ->
-                ic.deleteSurroundingText(textBefore.length, 0)
-                ic.commitText(translated, 1)
+                val conn = currentInputConnection ?: return@onSuccess
+                conn.deleteSurroundingText(textBefore.length, 0)
+                conn.commitText(translated, 1)
                 Toast.makeText(this@AiKeyBoardService, "Переведено на $targetLang", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка перевода: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -303,24 +321,26 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     /**
-     * Поиск товаров на Ozon по скопированному запросу
+     * Поиск в интернете по скопированному запросу (поисковик по умолчанию).
+     * Маркетплейсы не дают открытого API поиска по каталогу, поэтому вместо
+     * «искать на Ozon» просто формируем ссылку на поиск в гугл/яндекс/DDG.
      */
-    private fun handleOzonSearch(query: String) {
-        isLoadingAi.value = true
-        serviceScope.launch {
-            val result = ApiClient.searchOzon(query)
-            isLoadingAi.value = false
-            result.onSuccess { products ->
-                if (products.isNotEmpty()) {
-                    activeSheet.value = ModalSheetType.OzonProducts(products)
-                } else {
-                    Toast.makeText(this@AiKeyBoardService, "Товары не найдены", Toast.LENGTH_SHORT).show()
-                }
-            }.onFailure {
-                // Fallback: быстрая поисковая ссылка
-                val fallbackLink = "https://ozon.ru/search/?text=${query.take(40)}"
-                insertText("Товар на Ozon: $fallbackLink")
-            }
+    private fun handleWebSearch(query: String) {
+        val url = buildSearchUrl(query)
+        insertText("Поиск: $url")
+        Toast.makeText(this, "Ссылка на поиск добавлена 🔍", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun buildSearchUrl(query: String): String {
+        val encoded = try {
+            URLEncoder.encode(query, "UTF-8")
+        } catch (_: Exception) {
+            query
+        }
+        return when (settingsManager.searchEngine) {
+            "google" -> "https://www.google.com/search?q=$encoded"
+            "duckduckgo" -> "https://duckduckgo.com/?q=$encoded"
+            else -> "https://yandex.ru/search/?text=$encoded"
         }
     }
 
@@ -346,13 +366,6 @@ class AiKeyBoardService : InputMethodService(),
         }
     }
 
-    private fun handleInsertProduct(product: OzonProductItem) {
-        activeSheet.value = ModalSheetType.None
-        val formatted = "${product.title} (${product.price}) ${product.url}"
-        insertText(formatted)
-        Toast.makeText(this, "Товар добавлен в чат 🛍", Toast.LENGTH_SHORT).show()
-    }
-
     private fun openSettingsScreen() {
         val intent = android.content.Intent(this, com.aikeybot.keyboard.ui.settings.SettingsActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
@@ -370,14 +383,8 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
 
-        // 1. Проверяем контекст из MessengerAccessibilityService (не затирая системный буфер)
-        val incomingContext = IncomingContextRepository.incomingText.value
-        if (!incomingContext.isNullOrBlank() && incomingContext.length > 5) {
-            clipboardSnippet.value = incomingContext.trim()
-            return
-        }
-
-        // 2. Fallback: системный буфер обмена
+        // Системный буфер обмена (входящий контекст диалога теперь приходит отдельным
+        // списком из MessengerAccessibilityService, см. collectAsState выше).
         try {
             if (clipboardManager.hasPrimaryClip()) {
                 val clip = clipboardManager.primaryClip

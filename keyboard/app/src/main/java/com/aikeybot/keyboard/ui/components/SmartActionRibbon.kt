@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.ui.theme.*
@@ -29,7 +30,7 @@ fun SmartActionRibbon(
     onTranslateClick: () -> Unit,
     onToneClick: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOzonSearch: (String) -> Unit,
+    onWebSearch: (String) -> Unit,
     onSmartReply: (String) -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
@@ -83,9 +84,9 @@ fun SmartActionRibbon(
 
             ActionChip(
                 icon = "🔍",
-                label = "Искать на Ozon",
-                accentColor = OzonBlue,
-                onClick = { onOzonSearch(clipboardSnippet) },
+                label = "Найти в интернете",
+                accentColor = SearchBlue,
+                onClick = { onWebSearch(clipboardSnippet) },
                 isDark = isDark
             )
         }
@@ -150,5 +151,51 @@ fun ActionChip(
             fontWeight = FontWeight.SemiBold,
             color = accentColor
         )
+    }
+}
+
+/**
+ * Горизонтальная лента захваченных входящих сообщений (из Accessibility-сервиса).
+ * Пользователь тапает по нужному сообщению — Smart Reply генерируется именно по нему.
+ */
+@Composable
+fun IncomingMessagesStrip(
+    messages: List<String>,
+    onSelect: (String) -> Unit,
+    isDark: Boolean = isSystemInDarkTheme()
+) {
+    if (messages.isEmpty()) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(if (isDark) DarkBackground else LightBackground)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        messages.forEach { message ->
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (isDark) DarkKeyBackground else LightKeyBackground)
+                    .clickable { onSelect(message) }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "💬 ", fontSize = 12.sp)
+                Text(
+                    text = if (message.length > 42) message.take(42) + "…" else message,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = SuccessGreen,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
     }
 }

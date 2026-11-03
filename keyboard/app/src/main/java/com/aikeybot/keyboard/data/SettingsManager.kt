@@ -20,6 +20,9 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
         private const val KEY_CLIPBOARD_TRACKING = "clipboard_tracking_enabled"
+        private const val KEY_API_KEY = "api_key"
+        private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
+        private const val KEY_SEARCH_ENGINE = "search_engine"
     }
 
     var isDevModeUnlocked: Boolean
@@ -45,6 +48,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getString(KEY_SERVER_URL, "http://10.0.2.2:8000/api/v1") ?: "http://10.0.2.2:8000/api/v1"
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
 
+    // Ключ авторизации API-сервера (X-API-Key). Должен совпадать с SECRET_KEY или MASTER_DEV_KEY
+    // на бэкенде. В development-режиме бэкенда проверка отключена; в production — обязателен.
+    var apiKey: String
+        get() = prefs.getString(KEY_API_KEY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_API_KEY, value).apply()
+
     var defaultTone: String
         get() = prefs.getString(KEY_DEFAULT_TONE, "Деловой") ?: "Деловой"
         set(value) = prefs.edit().putString(KEY_DEFAULT_TONE, value).apply()
@@ -60,4 +69,14 @@ class SettingsManager(context: Context) {
     var isClipboardTrackingEnabled: Boolean
         get() = prefs.getBoolean(KEY_CLIPBOARD_TRACKING, true)
         set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD_TRACKING, value).apply()
+
+    // Показывать ли диалог первого запуска (с запросом разрешений и их объяснением)
+    var isOnboardingShown: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_SHOWN, value).apply()
+
+    // Поисковик по умолчанию для функции «Найти в интернете»: "yandex" | "google" | "duckduckgo"
+    var searchEngine: String
+        get() = prefs.getString(KEY_SEARCH_ENGINE, "yandex") ?: "yandex"
+        set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value).apply()
 }

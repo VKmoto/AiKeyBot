@@ -15,10 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aikeybot.keyboard.network.OzonProductItem
 import com.aikeybot.keyboard.ui.theme.*
 
 /**
@@ -29,7 +27,6 @@ sealed class ModalSheetType {
     object ToneOfVoice : ModalSheetType()
     object Translate : ModalSheetType()
     data class SmartReply(val replies: List<String>) : ModalSheetType()
-    data class OzonProducts(val products: List<OzonProductItem>) : ModalSheetType()
 }
 
 @Composable
@@ -39,7 +36,6 @@ fun KeyboardActionSheet(
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
-    onProductSelected: (OzonProductItem) -> Unit,
     modifier: Modifier = Modifier,
     isDark: Boolean
 ) {
@@ -69,7 +65,6 @@ fun KeyboardActionSheet(
                         is ModalSheetType.ToneOfVoice -> "🎭 Выберите тон сообщения"
                         is ModalSheetType.Translate -> "🌐 Перевести текст на"
                         is ModalSheetType.SmartReply -> "💡 Варианты быстрого ответа"
-                        is ModalSheetType.OzonProducts -> "🛍 Найденные товары на Ozon"
                         else -> ""
                     },
                     fontWeight = FontWeight.Bold,
@@ -152,54 +147,6 @@ fun KeyboardActionSheet(
                     }
                 }
 
-                is ModalSheetType.OzonProducts -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(sheetType.products) { product ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onProductSelected(product) },
-                                colors = CardDefaults.cardColors(containerColor = cardBg),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = product.title,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = textColor
-                                        )
-                                        Text(
-                                            text = "${product.price}  •  ⭐ ${product.rating}",
-                                            fontSize = 11.sp,
-                                            color = OzonBlue,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Text(
-                                        text = "Вставить ↵",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SuccessGreen,
-                                        modifier = Modifier.padding(start = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 else -> {}
             }
         }

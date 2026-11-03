@@ -55,13 +55,32 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         settingsManager = SettingsManager(this)
 
-        // Запрашиваем runtime-разрешение на микрофон для Whisper STT
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-
         setContent {
             val isDark = isSystemInDarkTheme()
+
+            // Диалог первого запуска: запрашиваем разрешения с пояснением, зачем каждое.
+            var showOnboarding by remember { mutableStateOf(!settingsManager.isOnboardingShown) }
+            if (showOnboarding) {
+                OnboardingDialog(
+                    onGrant = {
+                        settingsManager.isOnboardingShown = true
+                        settingsManager.isClipboardTrackingEnabled = true
+                        // Системное runtime-разрешение на микрофон (Whisper STT)
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                            != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                        showOnboarding = false
+                    },
+                    onSkip = {
+                        settingsManager.isOnboardingShown = true
+                        settingsManager.isClipboardTrackingEnabled = false
+                        showOnboarding = false
+                    }
+                )
+            }
+
             AiKeySettingsScreen(settingsManager = settingsManager, isDark = isDark)
         }
     }
@@ -80,6 +99,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var clipboardTracking by remember { mutableStateOf(settingsManager.isClipboardTrackingEnabled) }
     var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
     var customPrompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
+    var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
+    var apiKey by remember { mutableStateOf(settingsManager.apiKey) }
+    var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
 
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
@@ -177,7 +199,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
                     Text(
                         text = if (userTier == "pro")
-                            "Вам доступны: Безлимитный Whisper STT, поиск Ozon, AI-секретарь в Telegram и все стили."
+                            "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили."
                         else
                             "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
                         fontSize = 11.sp,
@@ -209,6 +231,39 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 cardBg = cardBg,
                 textColor = textColor
             )
+
+            // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ
+            SettingsCategoryTitle("Подключение к API-серверу")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = serverUrl,
+                        onValueChange = {
+                            serverUrl = it
+                            settingsManager.serverUrl = it
+                        },
+                        label = { Text("URL API-сервера") },
+                        placeholder = { Text("https://your-domain.amvera.io/api/v1") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 1
+                    )
+                    OutlinedTextField(
+                        value = apiKey,
+                        onValueChange = {
+                            apiKey = it
+                            settingsManager.apiKey = it
+                        },
+                        label = { Text("API-ключ (X-API-Key)") },
+                        placeholder = { Text("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 1
+                    )
+                }
+            }
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
             SettingsCategoryTitle("Тактильный отклик (Haptics)")
@@ -297,6 +352,23 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2
                     )
+
+                    Text("Поисковик для кнопки «Найти в интернете»:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Яндекс" to "yandex", "Google" to "google", "DuckDuckGo" to "duckduckgo").forEach { (label, key) ->
+                            val selected = searchEngine == key
+                            Button(
+                                onClick = {
+                                    searchEngine = key
+                                    settingsManager.searchEngine = key
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (selected) AiAccent else cardBg),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(label, fontSize = 12.sp, color = if (selected) Color.White else textColor)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -342,6 +414,64 @@ fun SettingsActionItem(
                 Text(text = subtitle, fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
             }
             Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = textColor.copy(alpha = 0.4f))
+        }
+    }
+}
+
+/**
+ * Диалог первого запуска: запрашивает разрешения с пояснением назначения каждого.
+ * Пользователь обязан выбрать явно («Разрешить» / «Не сейчас») — диалог не закрывается
+ * тапом вне его.
+ */
+@Composable
+private fun OnboardingDialog(onGrant: () -> Unit, onSkip: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = { /* требуем осознанный выбор */ },
+        title = { Text("Добро пожаловать в AiKeyBot 👋") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Для работы клавиатуре нужны доступы. Вот зачем каждый из них:",
+                    fontSize = 13.sp,
+                    color = Color.Gray
+                )
+                PermissionExplainRow(
+                    "🎙",
+                    "Микрофон",
+                    "Для голосовой диктовки через Whisper. Аудио отправляется только на ваш сервер и нигде не хранится."
+                )
+                PermissionExplainRow(
+                    "📋",
+                    "Буфер обмена",
+                    "Чтобы показывать подсказки Smart Reply и искать информацию в интернете по скопированному тексту. Читается только когда клавиатура открыта."
+                )
+                PermissionExplainRow(
+                    "♿",
+                    "Служба доступности (опционально)",
+                    "Чтобы автоматически предлагать ответы без ручного копирования. Включается отдельно в настройках системы."
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onGrant) { Text("Разрешить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("Не сейчас") }
+        }
+    )
+}
+
+@Composable
+private fun PermissionExplainRow(icon: String, title: String, description: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(icon, fontSize = 18.sp)
+        Column {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(description, fontSize = 12.sp, color = Color.Gray)
         }
     }
 }

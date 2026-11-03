@@ -21,4 +21,4 @@ val AiAccent = Color(0xFF6366F1) // Indigo Neon
 val AiAccentLight = Color(0xFF818CF8)
 val RecordingRed = Color(0xFFEF4444)
 val SuccessGreen = Color(0xFF10B981)
-val OzonBlue = Color(0xFF005BFF)
+val SearchBlue = Color(0xFF005BFF)

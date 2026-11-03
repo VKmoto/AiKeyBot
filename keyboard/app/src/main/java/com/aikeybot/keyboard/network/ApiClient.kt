@@ -25,16 +25,6 @@ data class StylizeResponse(val original: String, val stylized: String, val style
 data class SmartReplyRequest(val context_text: String)
 data class SmartReplyResponse(val suggestions: List<String>)
 
-data class OzonProductItem(
-    val title: String,
-    val price: String,
-    val rating: String,
-    val url: String,
-    val image_url: String? = null
-)
-data class MarketplaceSearchRequest(val query: String)
-data class MarketplaceSearchResponse(val query: String, val items: List<OzonProductItem>)
-
 data class SpeechToTextResponse(val text: String)
 
 /**
@@ -86,15 +76,6 @@ object ApiClient {
     suspend fun getSmartReplies(contextText: String): Result<List<String>> = withContext(Dispatchers.IO) {
         postJson("/keyboard/smart-reply", SmartReplyRequest(contextText)) {
             gson.fromJson(it, SmartReplyResponse::class.java).suggestions
-        }
-    }
-
-    /**
-     * Поиск товаров на Ozon по скопированному запросу
-     */
-    suspend fun searchOzon(query: String): Result<List<OzonProductItem>> = withContext(Dispatchers.IO) {
-        postJson("/keyboard/marketplace-search", MarketplaceSearchRequest(query)) {
-            gson.fromJson(it, MarketplaceSearchResponse::class.java).items
         }
     }
 

@@ -3,5 +3,5 @@
     <string name="keyboard_label">AiKeyBot AI Keyboard</string>
     <string name="subtype_ru">Русский</string>
     <string name="subtype_en">English</string>
-    <string name="accessibility_service_desc">Автоматическое определение входящих сообщений в мессенджерах для подсказок Smart Reply в клавиатуре AiKeyBot</string>
+    <string name="accessibility_service_desc">Считывает текст сообщений в мессенджерах (Telegram, WhatsApp, VK и др.), чтобы клавиатура AiKeyBot могла предложить быстрые ответы без ручного копирования. Текст обрабатывается только внутри приложения и никуда не передаётся.</string>
 </resources>

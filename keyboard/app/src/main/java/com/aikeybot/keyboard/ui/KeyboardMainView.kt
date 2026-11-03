@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aikeybot.keyboard.model.*
-import com.aikeybot.keyboard.network.OzonProductItem
 import com.aikeybot.keyboard.ui.components.*
 import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
@@ -20,6 +19,7 @@ fun KeyboardMainView(
     layoutType: KeyboardLayoutType,
     shiftState: ShiftState,
     clipboardSnippet: String?,
+    incomingMessages: List<String> = emptyList(),
     isLoadingAi: Boolean,
     isRecordingVoice: Boolean,
     activeSheet: ModalSheetType,
@@ -29,13 +29,12 @@ fun KeyboardMainView(
     onOpenTranslateSheet: () -> Unit,
     onOpenToneSheet: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOzonSearch: (String) -> Unit,
+    onWebSearch: (String) -> Unit,
     onSmartReply: (String) -> Unit,
     onCloseSheet: () -> Unit,
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
-    onProductSelected: (OzonProductItem) -> Unit,
     isHapticEnabled: Boolean = true,
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
@@ -65,8 +64,15 @@ fun KeyboardMainView(
                 onTranslateClick = onOpenTranslateSheet,
                 onToneClick = onOpenToneSheet,
                 onOpenSettings = onOpenSettings,
-                onOzonSearch = onOzonSearch,
+                onWebSearch = onWebSearch,
                 onSmartReply = onSmartReply,
+                isDark = isDark
+            )
+
+            // Лента выбора захваченных входящих сообщений (Accessibility)
+            IncomingMessagesStrip(
+                messages = incomingMessages,
+                onSelect = onSmartReply,
                 isDark = isDark
             )
 
@@ -109,7 +115,7 @@ fun KeyboardMainView(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Всплывающая компактная модальная шторка (Tone, Ozon, Translate, Smart Reply)
+        // Всплывающая компактная модальная шторка (Tone, Translate, Smart Reply)
         AnimatedVisibility(
             visible = activeSheet !is ModalSheetType.None,
             enter = slideInVertically(initialOffsetY = { it }),
@@ -121,7 +127,6 @@ fun KeyboardMainView(
                 onToneSelected = onToneSelected,
                 onLanguageSelected = onLanguageSelected,
                 onReplySelected = onReplySelected,
-                onProductSelected = onProductSelected,
                 isDark = isDark
             )
         }
