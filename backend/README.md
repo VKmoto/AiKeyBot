@@ -11,7 +11,6 @@
   * `/api/v1/keyboard/translate` — мультиязычный перевод текста.
   * `/api/v1/keyboard/stylize` — адаптация под Tone of Voice (Деловой, Дружелюбный, Продающий и др.).
   * `/api/v1/keyboard/smart-reply` — генерация 3 вариантов быстрых реплик на входящее сообщение.
-  * `/api/v1/keyboard/marketplace-search` — поиск товаров по каталогу Ozon.
   * `/api/v1/keyboard/stt` — приём аудио WAV и транскрипция через Whisper API с очисткой от слов-паразитов.
   * Все эндпоинты защищены проверкой заголовка `X-API-Key` (соответствует `SECRET_KEY` или `MASTER_DEV_KEY`).
 * **Telegram Business Bot (`app/bot/`):**

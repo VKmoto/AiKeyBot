@@ -1,12 +1,13 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from collections import defaultdict, deque
+from decimal import Decimal
 from aiogram import Bot, Dispatcher, Router, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment
+from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment, utcnow
 from app.core.ai import ai_router
 from app.services.payments import robokassa
 
@@ -23,6 +24,48 @@ if settings.BOT_TOKEN:
     except Exception:
         # Для тестового окружения с фиктивным токеном
         bot = None
+
+
+# ---------------------------------------------------------
+# Общие хелперы: слота записи и безопасное разрешение владельца по connection_id
+# ---------------------------------------------------------
+
+# Доступные слоты для интерактивной записи: (день, время, подпись кнопки).
+BOOKING_SLOTS = [
+    ("mon", "11:00", "Пн 11:00"),
+    ("mon", "15:30", "Пн 15:30"),
+    ("tue", "12:00", "Вт 12:00"),
+    ("tue", "17:00", "Вт 17:00"),
+]
+
+DAYS_MAP = {"mon": "Пн", "tue": "Вт", "wed": "Ср", "thu": "Чт", "fri": "Пт"}
+
+# Стоимость стандартной консультации (Decimal — точный учёт, поддерживает USDT и др.)
+CONSULTATION_PRICE = Decimal("3000")
+
+
+def build_slots_keyboard(connection_id: str):
+    """Клавиатура слотов записи. В callback передаётся только случайный connection_id,
+    а не числовой первичный ключ БД — защита от форжинга owner.id."""
+    kb = InlineKeyboardBuilder()
+    for day, time_, label in BOOKING_SLOTS:
+        kb.button(text=label, callback_data=f"slot#{connection_id}#{day}#{time_}")
+    kb.adjust(2, 2)
+    return kb.as_markup()
+
+
+async def resolve_business_owner(connection_id: str):
+    """
+    Резолвит (BusinessConnection, User) по непрозрачному connection_id.
+    Возвращает None, если соединение не найдено.
+    """
+    async with async_session() as session:
+        res = await session.execute(
+            select(BusinessConnection, User)
+            .join(User, BusinessConnection.user_id == User.id)
+            .where(BusinessConnection.connection_id == connection_id)
+        )
+        return res.first()
 
 
 # ---------------------------------------------------------
@@ -154,7 +197,7 @@ async def handle_incoming_business_message(message: types.Message):
 
         # Если в чате с клиентом ответил сам владелец бизнес-аккаунта:
         if message.from_user and message.from_user.id == owner.telegram_id:
-            bc.takeover_paused_until = datetime.utcnow() + timedelta(minutes=30)
+            bc.takeover_paused_until = utcnow() + timedelta(minutes=30)
             await session.commit()
             await bot.send_message(
                 chat_id=owner.telegram_id,
@@ -163,7 +206,7 @@ async def handle_incoming_business_message(message: types.Message):
             return
 
         # Проверяем, не на паузе ли бот
-        if bc.takeover_paused_until and bc.takeover_paused_until > datetime.utcnow():
+        if bc.takeover_paused_until and bc.takeover_paused_until > utcnow():
             return  # Бот молчит, владелец общается сам
 
         user_text = (message.text or message.caption or "").lower()
@@ -200,8 +243,8 @@ async def handle_incoming_business_message(message: types.Message):
                 "• Месячное сопровождение: 25 000 ₽"
             )
             kb = InlineKeyboardBuilder()
-            kb.button(text="📅 Записаться на услугу", callback_data=f"book_service_{owner.id}")
-            kb.button(text="💳 Оплатить (Робокасса)", callback_data=f"pay_service_{owner.id}")
+            kb.button(text="📅 Записаться на услугу", callback_data=f"book_service#{bc_id}")
+            kb.button(text="💳 Оплатить (Робокасса)", callback_data=f"pay_service#{bc_id}")
             kb.adjust(1, 1)
             await bot.send_message(
                 business_connection_id=bc_id,
@@ -214,29 +257,22 @@ async def handle_incoming_business_message(message: types.Message):
 
         # 2. Интерактивная форма записи на услугу
         if any(k in user_text for k in ["записаться", "запись", "свободное время", "окошки"]):
-            kb = InlineKeyboardBuilder()
-            kb.button(text="Пн 11:00", callback_data=f"slot_mon_11_{owner.id}")
-            kb.button(text="Пн 15:30", callback_data=f"slot_mon_15_{owner.id}")
-            kb.button(text="Вт 12:00", callback_data=f"slot_tue_12_{owner.id}")
-            kb.button(text="Вт 17:00", callback_data=f"slot_tue_17_{owner.id}")
-            kb.adjust(2, 2)
-
             await bot.send_message(
                 business_connection_id=bc_id,
                 chat_id=message.chat.id,
                 text="Здравствуйте! Выберите удобный слот времени для записи на консультацию:",
-                reply_markup=kb.as_markup()
+                reply_markup=build_slots_keyboard(bc_id)
             )
             return
 
-        # 3. Интерактивная форма выставления счета через Робокассу (InvId строго int)
+        # 3. Интерактивная форма выставления счета через Робокассу (InvId уникальный, int64)
         if any(k in user_text for k in ["оплата", "оплатить", "реквизиты", "купить"]):
-            inv_id_int = int(datetime.utcnow().timestamp()) % 1000000000
+            invoice_id = robokassa.generate_invoice_id()
             payment = Payment(
                 user_id=owner.id,
-                invoice_id=str(inv_id_int),
+                invoice_id=invoice_id,
                 client_tg_id=message.from_user.id if message.from_user else message.chat.id,
-                amount=3000.0,
+                amount=CONSULTATION_PRICE,
                 currency="RUB",
                 provider="robokassa",
                 status="pending"
@@ -245,8 +281,8 @@ async def handle_incoming_business_message(message: types.Message):
             await session.commit()
 
             payment_link = robokassa.generate_payment_link(
-                invoice_id=str(inv_id_int),
-                amount=3000.0,
+                invoice_id=invoice_id,
+                amount=CONSULTATION_PRICE,
                 description="Оплата консультации специалиста"
             )
             kb = InlineKeyboardBuilder()
@@ -260,7 +296,20 @@ async def handle_incoming_business_message(message: types.Message):
             )
             return
 
-        # 4. Базовый AI-ответ (если включен Pro-тариф)
+        # 4. Базовый AI-ответ (только на тарифе Pro/business)
+        if owner.tier not in ("pro", "business"):
+            await bot.send_message(
+                business_connection_id=bc_id,
+                chat_id=message.chat.id,
+                text=(
+                    "Спасибо за сообщение! Я на связи и отвечу вам лично в ближайшее время.\n\n"
+                    "Пока можете уточнить детали командами:\n"
+                    "• /addr — наш адрес и часы работы\n"
+                    "• /price — актуальный прайс-лист"
+                )
+            )
+            return
+
         system_prompt = (
             "Ты — персональный секретарь специалиста в Telegram. "
             "Отвечай вежливо, кратко, по делу от имени владельца. "
@@ -289,7 +338,7 @@ async def cb_takeover_pause(callback: types.CallbackQuery):
         )
         bc = res.scalar_one_or_none()
         if bc:
-            bc.takeover_paused_until = datetime.utcnow() + timedelta(minutes=30)
+            bc.takeover_paused_until = utcnow() + timedelta(minutes=30)
             await session.commit()
             await callback.answer("🤫 Автоответчик приостановлен на 30 минут.", show_alert=True)
         else:
@@ -370,25 +419,22 @@ async def cb_generate_daily_summary(callback: types.CallbackQuery):
     await callback.message.answer(summary_text, parse_mode="Markdown")
 
 
-@business_router.callback_query(F.data.startswith("slot_"))
+@business_router.callback_query(F.data.startswith("slot#"))
 async def cb_slot_selection(callback: types.CallbackQuery):
-    """Клиент выбрал слот времени для записи"""
-    parts = callback.data.split("_")
-    day = parts[1] if len(parts) > 1 else "mon"
-    hour = parts[2] if len(parts) > 2 else "11"
-    owner_id_str = parts[3] if len(parts) > 3 else "0"
+    """Клиент выбрал слот времени для записи (владелец определяется по connection_id)."""
+    # Формат: slot#{connection_id}#{day}#{HH:MM}
+    _, connection_id, day, time_ = callback.data.split("#")
+    slot_label = f"{DAYS_MAP.get(day, day)} в {time_}"
 
-    days_map = {"mon": "Пн", "tue": "Вт", "wed": "Ср", "thu": "Чт", "fri": "Пт"}
-    slot_label = f"{days_map.get(day, day)} в {hour}:00"
-
-    try:
-        owner_id = int(owner_id_str)
-    except ValueError:
-        owner_id = 1
+    row = await resolve_business_owner(connection_id)
+    if not row:
+        await callback.answer("Запись недоступна. Обратитесь напрямую к владельцу.", show_alert=True)
+        return
+    _, owner = row
 
     async with async_session() as session:
         booking = Booking(
-            user_id=owner_id,
+            user_id=owner.id,
             client_tg_id=callback.from_user.id,
             client_name=callback.from_user.full_name or callback.from_user.username,
             service_name="Консультация специалиста",
@@ -399,47 +445,57 @@ async def cb_slot_selection(callback: types.CallbackQuery):
         await session.commit()
 
     await callback.answer("✅ Вы успешно записаны!", show_alert=True)
-    await callback.message.answer(
-        f"✅ **Запись подтверждена!**\n\n"
-        f"Вы записаны на: **{slot_label}**\n"
-        f"Специалист свяжется с вами перед началом встречи.",
-        parse_mode="Markdown"
-    )
+    if bot and callback.message:
+        await bot.send_message(
+            business_connection_id=connection_id,
+            chat_id=callback.message.chat.id,
+            text=(
+                f"✅ **Запись подтверждена!**\n\n"
+                f"Вы записаны на: **{slot_label}**\n"
+                f"Специалист свяжется с вами перед началом встречи."
+            ),
+            parse_mode="Markdown"
+        )
 
 
-@business_router.callback_query(F.data.startswith("book_service_"))
+@business_router.callback_query(F.data.startswith("book_service#"))
 async def cb_book_service(callback: types.CallbackQuery):
-    """Показ слотов для записи по кнопке из прайс-листа"""
-    owner_id_str = callback.data.split("_")[-1]
-    kb = InlineKeyboardBuilder()
-    kb.button(text="Пн 11:00", callback_data=f"slot_mon_11_{owner_id_str}")
-    kb.button(text="Пн 15:30", callback_data=f"slot_mon_15_{owner_id_str}")
-    kb.button(text="Вт 12:00", callback_data=f"slot_tue_12_{owner_id_str}")
-    kb.button(text="Вт 17:00", callback_data=f"slot_tue_17_{owner_id_str}")
-    kb.adjust(2, 2)
-    await callback.message.answer(
-        "Выберите подходящий слот для записи:",
-        reply_markup=kb.as_markup()
-    )
+    """Показ слотов для записи по кнопке из прайс-листа."""
+    connection_id = callback.data.split("#", 1)[1]
+
+    row = await resolve_business_owner(connection_id)
+    if not row:
+        await callback.answer("Сервис записи недоступен.", show_alert=True)
+        return
+
+    if bot and callback.message:
+        await bot.send_message(
+            business_connection_id=connection_id,
+            chat_id=callback.message.chat.id,
+            text="Выберите подходящий слот для записи:",
+            reply_markup=build_slots_keyboard(connection_id)
+        )
     await callback.answer()
 
 
-@business_router.callback_query(F.data.startswith("pay_service_"))
+@business_router.callback_query(F.data.startswith("pay_service#"))
 async def cb_pay_service(callback: types.CallbackQuery):
-    """Генерация счета на оплату по кнопке из прайс-листа"""
-    owner_id_str = callback.data.split("_")[-1]
-    try:
-        owner_id = int(owner_id_str)
-    except ValueError:
-        owner_id = 1
+    """Генерация счета на оплату по кнопке из прайс-листа (владелец по connection_id)."""
+    connection_id = callback.data.split("#", 1)[1]
 
-    inv_id_int = int(datetime.utcnow().timestamp()) % 1000000000
+    row = await resolve_business_owner(connection_id)
+    if not row:
+        await callback.answer("Оплата недоступна.", show_alert=True)
+        return
+    _, owner = row
+
+    invoice_id = robokassa.generate_invoice_id()
     async with async_session() as session:
         payment = Payment(
-            user_id=owner_id,
-            invoice_id=str(inv_id_int),
+            user_id=owner.id,
+            invoice_id=invoice_id,
             client_tg_id=callback.from_user.id,
-            amount=3000.0,
+            amount=CONSULTATION_PRICE,
             currency="RUB",
             provider="robokassa",
             status="pending"
@@ -448,16 +504,20 @@ async def cb_pay_service(callback: types.CallbackQuery):
         await session.commit()
 
     payment_link = robokassa.generate_payment_link(
-        invoice_id=str(inv_id_int),
-        amount=3000.0,
+        invoice_id=invoice_id,
+        amount=CONSULTATION_PRICE,
         description="Оплата консультации специалиста"
     )
     kb = InlineKeyboardBuilder()
     kb.button(text="💳 Оплатить онлайн (Робокасса / СБП)", url=payment_link)
-    await callback.message.answer(
-        "Счет на оплату консультации сформирован (3 000 ₽):",
-        reply_markup=kb.as_markup()
-    )
+
+    if bot and callback.message:
+        await bot.send_message(
+            business_connection_id=connection_id,
+            chat_id=callback.message.chat.id,
+            text="Счет на оплату консультации сформирован (3 000 ₽):",
+            reply_markup=kb.as_markup()
+        )
     await callback.answer()
 
 

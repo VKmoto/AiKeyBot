@@ -1,6 +1,12 @@
-from datetime import datetime
-from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey, Float
+from datetime import datetime, timezone
+from decimal import Decimal
+from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey, Numeric
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def utcnow() -> datetime:
+    """Наивное UTC-время (совместимо с DateTime без timezone), без deprecated utcnow()."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -16,7 +22,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     tier: Mapped[str] = mapped_column(String(16), default="start")  # start | pro | business
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     business_connection: Mapped["BusinessConnection | None"] = relationship(back_populates="user", uselist=False)
     faq_rules: Mapped[list["FaqRule"]] = relationship(back_populates="user")
@@ -34,7 +40,7 @@ class BusinessConnection(Base):
     can_reply: Mapped[bool] = mapped_column(Boolean, default=True)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     takeover_paused_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="business_connection")
 
@@ -48,7 +54,7 @@ class FaqRule(Base):
     trigger_keyword: Mapped[str] = mapped_column(String(128), index=True)  # Ключевое слово или команда (/addr)
     reply_text: Mapped[str] = mapped_column(Text)
     is_command: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="faq_rules")
 
@@ -64,7 +70,7 @@ class Booking(Base):
     service_name: Mapped[str] = mapped_column(String(128))
     slot_time: Mapped[str] = mapped_column(String(64))  # например: "04.11 14:00"
     status: Mapped[str] = mapped_column(String(32), default="confirmed")  # pending | confirmed | cancelled
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="bookings")
 
@@ -77,10 +83,12 @@ class Payment(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     invoice_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     client_tg_id: Mapped[int] = mapped_column(Integer)
-    amount: Mapped[float] = mapped_column(Float)
-    currency: Mapped[str] = mapped_column(String(8), default="RUB")
+    # Деньги хранятся как Decimal (Numeric), а не float: точность до 8 знаков после
+    # запятой, что нужно для криптовалютных сумм (например, USDT с длинными дробями).
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 8))
+    currency: Mapped[str] = mapped_column(String(8), default="RUB")  # RUB | USDT | ...
     provider: Mapped[str] = mapped_column(String(32), default="robokassa")  # robokassa | yookassa | cryptobot
     status: Mapped[str] = mapped_column(String(32), default="pending")  # pending | paid | failed
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="payments")

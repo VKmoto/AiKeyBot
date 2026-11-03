@@ -1,12 +1,15 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_ENV: str = "development"
+    # По умолчанию приложение работает в боевом режиме (авторизация X-API-Key ВКЛЮЧЕНА).
+    # Для локальной разработки явно задайте APP_ENV=development в .env.
+    APP_ENV: str = "production"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
-    SECRET_KEY: str = "insecure-default-secret-key"
+    SECRET_KEY: str = "insecure-default-secret-key"  # Замените на стойкий случайный ключ в проде
 
     # Telegram Bot
     BOT_TOKEN: str = ""
@@ -20,9 +23,11 @@ class Settings(BaseSettings):
     AI_DEFAULT_MODEL: str = "deepseek-chat"
     AI_FAST_MODEL: str = "deepseek-chat"
 
-    # STT Whisper
-    WHISPER_BASE_URL: str = "https://api.openai.com/v1"
+    # STT Whisper (OpenAI-совместимый эндпоинт, например OpenAI или Groq).
+    # Если WHISPER_BASE_URL не задан — используется AI_BASE_URL (можно держать одного провайдера).
+    WHISPER_BASE_URL: str = ""
     WHISPER_API_KEY: str = ""
+    WHISPER_MODEL: str = "whisper-1"
 
     # Master Owner & Developer Settings (Тестовый режим)
     MASTER_TELEGRAM_ID: int = 0  # Твой Telegram User ID (будет Pro навсегда и иметь админ-команды)
@@ -33,13 +38,53 @@ class Settings(BaseSettings):
     ROBOKASSA_PASSWORD_1: str = ""
     ROBOKASSA_PASSWORD_2: str = ""
     ROBOKASSA_IS_TEST: bool = True
+    # Алгоритм подписи должен совпадать с настройками магазина в ЛК Robokassa.
+    # Поддерживаются "md5" (по умолчанию) и "sha256".
+    ROBOKASSA_HASH_ALGORITHM: str = "md5"
 
     YOOKASSA_SHOP_ID: str = ""
     YOOKASSA_SECRET_KEY: str = ""
 
+    # Rate limiting и лимиты размера для клавиатурных AI-эндпоинтов
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_REQUESTS: int = 30      # запросов на ключ в окне
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    MAX_STT_UPLOAD_BYTES: int = 25 * 1024 * 1024  # 25 МБ на WAV-аудио
+
     # Database & Redis
-    DATABASE_URL: str = "sqlite+aiosqlite:///./aikeybot.db"
-    REDIS_URL: str = "redis://localhost:6379/0"
+    # Готовая строка подключения имеет приоритет. Если не задана — собирается из
+    # POSTGRES_* ниже; при их отсутствии используется локальный SQLite (для разработки).
+    DATABASE_URL: str = ""
+    POSTGRES_HOST: str = ""
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = ""
+    POSTGRES_PASSWORD: str = ""
+    POSTGRES_DB: str = ""
+
+    REDIS_URL: str = ""
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+    REDIS_PASSWORD: str = ""
+    REDIS_DB: int = 0
+
+    @property
+    def database_url(self) -> str:
+        """Итоговый URL БД: явная строка → дискретные POSTGRES_* → SQLite по умолчанию."""
+        if self.DATABASE_URL:
+            return self.DATABASE_URL
+        if self.POSTGRES_HOST:
+            creds = f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}" if self.POSTGRES_USER else ""
+            at = "@" if creds else ""
+            return f"postgresql+asyncpg://{creds}{at}{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        return "sqlite+aiosqlite:///./aikeybot.db"
+
+    @property
+    def redis_url(self) -> str:
+        """Итоговый URL Redis: явная строка → дискретные REDIS_* → локальный по умолчанию."""
+        if self.REDIS_URL:
+            return self.REDIS_URL
+        auth = f":{self.REDIS_PASSWORD}" if self.REDIS_PASSWORD else ""
+        return f"redis://{auth}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
     model_config = SettingsConfigDict(
         env_file=".env",

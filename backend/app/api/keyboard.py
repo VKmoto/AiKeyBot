@@ -1,47 +1,124 @@
+import collections
 import os
 import tempfile
+import threading
+import time
+
 import aiofiles
-from fastapi import APIRouter, UploadFile, File, Header, HTTPException, status, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
 from app.core.ai import ai_router
 from app.core.config import settings
-from app.services.ozon import ozon_service
+from app.core.db import async_session
+from app.models.database import User
 
 
+# ----------------------------------------------------------------------
+# Rate limiting (in-memory, фиксированное окно на API-ключ)
+# ----------------------------------------------------------------------
+_rate_hits: dict[str, collections.deque] = {}
+_rate_lock = threading.Lock()
+
+
+def _rate_limit_allow(key: str) -> bool:
+    now = time.monotonic()
+    window = settings.RATE_LIMIT_WINDOW_SECONDS
+    limit = settings.RATE_LIMIT_REQUESTS
+    with _rate_lock:
+        dq = _rate_hits.setdefault(key, collections.deque())
+        while dq and dq[0] <= now - window:
+            dq.popleft()
+        if len(dq) >= limit:
+            return False
+        dq.append(now)
+    return True
+
+
+# ----------------------------------------------------------------------
+# Авторизация и тарифы
+# ----------------------------------------------------------------------
 async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-API-Key")):
     """
-    Проверка авторизации запросов клавиатуры.
-    Защищает от несанкционированного расхода баланса AI-токенов.
-    В dev/test окружении пропускает запросы без ключа.
+    Авторизация запросов клавиатуры + защита от расходования AI-токенов.
+
+    В production (по умолчанию) требуется заголовок X-API-Key (SECRET_KEY или
+    MASTER_DEV_KEY) и действует rate limiting. В development/testing обе проверки
+    отключены для удобства локальной разработки и тестов.
     """
-    if settings.APP_ENV in ["development", "testing"]:
+    if settings.APP_ENV in ("development", "testing"):
         return True
+
     valid_keys = {settings.SECRET_KEY, settings.MASTER_DEV_KEY}
     if not x_api_key or x_api_key not in valid_keys:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный или отсутствующий ключ авторизации API клавиатуры (X-API-Key)."
+            detail="Неверный или отсутствующий ключ авторизации API клавиатуры (X-API-Key).",
+        )
+
+    if settings.RATE_LIMIT_ENABLED and not _rate_limit_allow(f"kb:{x_api_key}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Слишком много запросов. Попробуйте позже.",
         )
     return True
+
+
+async def resolve_owner_tier() -> str:
+    """Тариф владельца (по MASTER_TELEGRAM_ID). Если владелец не зарегистрирован — 'start'."""
+    if settings.MASTER_TELEGRAM_ID <= 0:
+        return "start"
+    async with async_session() as session:
+        result = await session.execute(
+            select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
+        )
+        user = result.scalar_one_or_none()
+        return user.tier if user else "start"
+
+
+async def require_pro(x_api_key: str = Header(default="", alias="X-API-Key")):
+    """
+    Доступ только на тарифе Pro/business.
+
+    - В development/testing доступ открыт (для локальной отладки).
+    - MASTER_DEV_KEY даёт Pro без привязки к тарифу в БД (владелец/разработчик).
+    - Иначе тариф берётся из записи владельца; при 'start' — 403.
+    """
+    if settings.APP_ENV in ("development", "testing"):
+        return "pro"
+    if x_api_key == settings.MASTER_DEV_KEY:
+        return "pro"
+
+    tier = await resolve_owner_tier()
+    if tier not in ("pro", "business"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Функция доступна только на тарифе Pro.",
+        )
+    return tier
 
 
 router = APIRouter(
     prefix="/keyboard",
     tags=["Keyboard API"],
-    dependencies=[Depends(verify_keyboard_access)]
+    dependencies=[Depends(verify_keyboard_access)],
 )
 
 
+# ----------------------------------------------------------------------
+# DTO-модели (с лимитами длины — защита от abuse)
+# ----------------------------------------------------------------------
 class SpellCheckRequest(BaseModel):
-    text: str
+    text: str = Field(..., max_length=4000)
 
 class SpellCheckResponse(BaseModel):
     original: str
     corrected: str
 
 class TranslateRequest(BaseModel):
-    text: str
-    target_language: str
+    text: str = Field(..., max_length=4000)
+    target_language: str = Field(..., max_length=32)
 
 class TranslateResponse(BaseModel):
     original: str
@@ -49,8 +126,8 @@ class TranslateResponse(BaseModel):
     detected_source: str = "auto"
 
 class StylizeRequest(BaseModel):
-    text: str
-    style: str
+    text: str = Field(..., max_length=4000)
+    style: str = Field(..., max_length=64)
 
 class StylizeResponse(BaseModel):
     original: str
@@ -58,25 +135,21 @@ class StylizeResponse(BaseModel):
     style_used: str
 
 class SmartReplyRequest(BaseModel):
-    context_text: str
+    context_text: str = Field(..., max_length=4000)
 
 class SmartReplyResponse(BaseModel):
     suggestions: list[str]
-
-class MarketplaceSearchRequest(BaseModel):
-    query: str
-
-class MarketplaceSearchResponse(BaseModel):
-    query: str
-    items: list[dict]
 
 class SpeechToTextResponse(BaseModel):
     text: str
 
 
+# ----------------------------------------------------------------------
+# Endpoints
+# ----------------------------------------------------------------------
 @router.post("/fix-spelling", response_model=SpellCheckResponse)
 async def fix_spelling(payload: SpellCheckRequest):
-    """Безлимитная проверка орфографии и пунктуации (Тариф Start)"""
+    """Проверка орфографии и пунктуации (доступно на тарифе Start)."""
     system = (
         "Ты — модуль проверки текста клавиатуры. Исправь только орфографические, "
         "грамматические и пунктуационные ошибки в тексте. Сохраняй исходный тон, регистр и смысл. "
@@ -88,23 +161,30 @@ async def fix_spelling(payload: SpellCheckRequest):
 
 @router.post("/translate", response_model=TranslateResponse)
 async def translate_text(payload: TranslateRequest):
-    """Перевод набранного текста или текста из буфера"""
-    system = f"Ты — профессиональный переводчик. Переведи входящий текст на язык '{payload.target_language}'. Сохраняй смысл и эмоциональную окраску. Верни ТОЛЬКО перевод без лишних слов."
+    """Базовый перевод (доступен на тарифе Start)."""
+    system = (
+        f"Ты — профессиональный переводчик. Переведи входящий текст на язык "
+        f"'{payload.target_language}'. Сохраняй смысл и эмоциональную окраску. "
+        f"Верни ТОЛЬКО перевод без лишних слов."
+    )
     result = await ai_router.complete(prompt=payload.text, system_prompt=system)
     return TranslateResponse(original=payload.text, translated=result.strip())
 
 
-@router.post("/stylize", response_model=StylizeResponse)
+@router.post("/stylize", response_model=StylizeResponse, dependencies=[Depends(require_pro)])
 async def stylize_text(payload: StylizeRequest):
-    """Стилизация под Tone of Voice"""
-    system = f"Перепиши входящий текст строго в следующем стиле: '{payload.style}'. Сохраняй ключевые факты и смысл исходного сообщения. Верни ТОЛЬКО итоговый текст."
+    """Стилизация под Tone of Voice (тариф Pro)."""
+    system = (
+        f"Перепиши входящий текст строго в следующем стиле: '{payload.style}'. "
+        f"Сохраняй ключевые факты и смысл исходного сообщения. Верни ТОЛЬКО итоговый текст."
+    )
     result = await ai_router.complete(prompt=payload.text, system_prompt=system)
     return StylizeResponse(original=payload.text, stylized=result.strip(), style_used=payload.style)
 
 
-@router.post("/smart-reply", response_model=SmartReplyResponse)
+@router.post("/smart-reply", response_model=SmartReplyResponse, dependencies=[Depends(require_pro)])
 async def smart_reply(payload: SmartReplyRequest):
-    """Генерация 3 быстрых вариантов ответа на скопированное сообщение"""
+    """Генерация 3 быстрых вариантов ответа (тариф Pro)."""
     system = (
         "На основе входящего сообщения собеседника предложи ровно 3 кратких, естественных и вежливых варианта ответа:\n"
         "1. Позитивный (согласие/подтверждение)\n"
@@ -117,28 +197,34 @@ async def smart_reply(payload: SmartReplyRequest):
     return SmartReplyResponse(suggestions=lines[:3])
 
 
-@router.post("/marketplace-search", response_model=MarketplaceSearchResponse)
-async def marketplace_search(payload: MarketplaceSearchRequest):
-    """Поиск товаров на Ozon"""
-    items = await ozon_service.search_products(payload.query)
-    return MarketplaceSearchResponse(query=payload.query, items=items)
-
-
-@router.post("/stt", response_model=SpeechToTextResponse)
+@router.post("/stt", response_model=SpeechToTextResponse, dependencies=[Depends(require_pro)])
 async def speech_to_text(file: UploadFile = File(...)):
-    """Высокоточный STT Whisper с авто-эмодзи и удалением паразитов"""
+    """STT Whisper (тариф Pro) с ограничением размера загружаемого аудио."""
     # Безопасное создание изолированного временного файла без Path Traversal
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_wav:
         temp_path = temp_wav.name
 
     try:
-        content = await file.read()
+        # Чтение с жёстким ограничением размера, чтобы не исчерпать память процесса.
+        max_bytes = settings.MAX_STT_UPLOAD_BYTES
+        chunks: list[bytes] = []
+        total = 0
+        while chunk := await file.read(1024 * 1024):
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Аудиофайл слишком большой.",
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
+
         async with aiofiles.open(temp_path, "wb") as out_file:
             await out_file.write(content)
 
         with open(temp_path, "rb") as audio:
             transcription = await ai_router.whisper_client.audio.transcriptions.create(
-                model="whisper-1",
+                model=settings.WHISPER_MODEL,
                 file=audio,
                 language="ru",
                 prompt="Удали все звуки-паразиты (эээ, ну, типа). Расставь знаки препинания и подходящие эмодзи."

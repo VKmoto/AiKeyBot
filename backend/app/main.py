@@ -1,6 +1,7 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, JSONResponse, Request
 from aiogram.types import Update
 from app.core.config import settings
 from app.core.db import init_db
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
     await init_db()
 
     logger.info("Starting Telegram Bot...")
+    polling_task: asyncio.Task | None = None
     if bot:
         if settings.WEBHOOK_URL:
             webhook_full_url = f"{settings.WEBHOOK_URL}{settings.WEBHOOK_PATH}"
@@ -29,13 +31,18 @@ async def lifespan(app: FastAPI):
             )
         elif settings.APP_ENV != "testing":
             logger.info("Development Mode: Launching background polling...")
-            import asyncio
-            asyncio.create_task(dp.start_polling(bot))
+            polling_task = asyncio.create_task(dp.start_polling(bot))
 
     yield
 
     logger.info("Shutting down AiKeyBot Gateway...")
     if bot:
+        if polling_task is not None:
+            polling_task.cancel()
+            try:
+                await polling_task
+            except asyncio.CancelledError:
+                pass
         if settings.WEBHOOK_URL:
             await bot.delete_webhook()
         await bot.session.close()
@@ -43,7 +50,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.1.0",
+    version="0.2.0",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
@@ -59,7 +66,7 @@ async def telegram_webhook(request: Request):
     if bot:
         secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
         if settings.WEBHOOK_SECRET and secret_header != settings.WEBHOOK_SECRET:
-            return {"status": "forbidden"}
+            return JSONResponse(status_code=403, content={"status": "forbidden"})
 
         update_dict = await request.json()
         update = Update.model_validate(update_dict, context={"bot": bot})
