@@ -1,13 +1,13 @@
 from datetime import timedelta
 from collections import defaultdict, deque
 from decimal import Decimal
-from aiogram import Bot, Dispatcher, Router, types, F
+from aiogram import BaseMiddleware, Bot, Dispatcher, Router, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment, utcnow
+from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment, BotMessage, utcnow
 from app.core.ai import ai_router
 from app.services.payments import robokassa
 
@@ -69,29 +69,97 @@ async def resolve_business_owner(connection_id: str):
 
 
 # ---------------------------------------------------------
-# Панели в ЛС владельца: /start удаляет предыдущие меню
+# Сообщения в ЛС владельца: одно меню + эфемерные панели
 # ---------------------------------------------------------
 
-_owner_panels: dict[int, list[int]] = {}
-_MAX_TRACKED_PANELS = 30
-
-
-def _track_panel(chat_id: int, message_id: int) -> None:
-    ids = _owner_panels.setdefault(chat_id, [])
-    ids.append(message_id)
-    if len(ids) > _MAX_TRACKED_PANELS:
-        del ids[: len(ids) - _MAX_TRACKED_PANELS]
-
-
-async def clear_owner_panels(chat_id: int) -> None:
-    """Удаляет ранее отправленные меню/панели в ЛС владельца (старые — игнорируются)."""
+async def _delete_messages(chat_id: int, message_ids: list[int]) -> None:
     if not bot:
         return
-    for message_id in _owner_panels.pop(chat_id, []):
+    for message_id in message_ids:
         try:
             await bot.delete_message(chat_id, message_id)
         except Exception:
             pass
+
+
+async def _load_bot_messages(chat_id: int, kind: str) -> list[int]:
+    try:
+        async with async_session() as session:
+            res = await session.execute(
+                select(BotMessage.message_id).where(
+                    BotMessage.chat_id == chat_id,
+                    BotMessage.kind == kind,
+                )
+            )
+            return list(res.scalars().all())
+    except Exception:
+        return []
+
+
+async def _drop_bot_messages(chat_id: int, kind: str) -> None:
+    try:
+        async with async_session() as session:
+            await session.execute(
+                delete(BotMessage).where(
+                    BotMessage.chat_id == chat_id,
+                    BotMessage.kind == kind,
+                )
+            )
+            await session.commit()
+    except Exception:
+        pass
+
+
+async def clear_ephemeral(chat_id: int) -> None:
+    """Удаляет все эфемерные (длинные информационные) сообщения этого чата."""
+    message_ids = await _load_bot_messages(chat_id, "ephemeral")
+    await _delete_messages(chat_id, message_ids)
+    await _drop_bot_messages(chat_id, "ephemeral")
+
+
+async def send_ephemeral(chat_id: int, text: str) -> None:
+    """Длинное информационное сообщение: исчезает при любой кнопке или перерисовке меню."""
+    if not bot:
+        return
+    sent = await bot.send_message(chat_id, text, parse_mode="Markdown")
+    try:
+        async with async_session() as session:
+            session.add(BotMessage(chat_id=chat_id, message_id=sent.message_id, kind="ephemeral"))
+            await session.commit()
+    except Exception:
+        pass
+
+
+async def send_menu(chat_id: int, text: str, reply_markup) -> None:
+    """
+    Меню всегда одно: сначала появляется новое, затем удаляется старое.
+    Эфемерные сообщения при перерисовке экрана исчезают.
+    """
+    if not bot:
+        return
+    await clear_ephemeral(chat_id)
+    old_menu_ids = await _load_bot_messages(chat_id, "menu")
+    sent = await bot.send_message(chat_id, text, reply_markup=reply_markup, parse_mode="Markdown")
+    await _delete_messages(chat_id, old_menu_ids)
+    await _drop_bot_messages(chat_id, "menu")
+    try:
+        async with async_session() as session:
+            session.add(BotMessage(chat_id=chat_id, message_id=sent.message_id, kind="menu"))
+            await session.commit()
+    except Exception:
+        pass
+
+
+class EphemeralCleanupMiddleware(BaseMiddleware):
+    """Любое нажатие кнопки в чате владельца убирает эфемерные сообщения."""
+
+    async def __call__(self, handler, event, data):
+        if isinstance(event, types.CallbackQuery) and event.message is not None:
+            await clear_ephemeral(event.message.chat.id)
+        return await handler(event, data)
+
+
+business_router.callback_query.outer_middleware(EphemeralCleanupMiddleware())
 
 
 async def safe_answer(callback: types.CallbackQuery, text: str = "", show_alert: bool = False) -> None:
@@ -151,9 +219,6 @@ async def handle_owner_start(message: types.Message):
             session.add(user)
             await session.commit()
 
-    # /start начинается «с нуля»: удаляем прошлые меню и панели в этом чате.
-    await clear_owner_panels(message.chat.id)
-
     kb = InlineKeyboardBuilder()
     kb.button(text="⏸ Пауза автоответа (30 мин)", callback_data="takeover_pause_30")
     kb.button(text="📋 Мои FAQ и шаблоны", callback_data="show_faq_list")
@@ -168,8 +233,8 @@ async def handle_owner_start(message: types.Message):
         f"🤖 AI-модель: `{settings.AI_DEFAULT_MODEL}`\n\n"
         f"Для подключения к диалогам привяжите бота в **Настройки → Telegram Business → Чат-боты**."
     )
-    sent = await message.answer(text, reply_markup=kb.as_markup(), parse_mode="Markdown")
-    _track_panel(message.chat.id, sent.message_id)
+    # Новое меню появляется первым, затем удаляются старое меню и эфемерные панели.
+    await send_menu(message.chat.id, text, kb.as_markup())
 
 
 # ---------------------------------------------------------
@@ -405,8 +470,8 @@ async def cb_show_faq_list(callback: types.CallbackQuery):
                 "• `/price` — Прайс-лист и интерактивная запись\n\n"
                 "Вы можете переопределить их под свой бизнес."
             )
-        sent = await callback.message.answer(text, parse_mode="Markdown")
-        _track_panel(callback.message.chat.id, sent.message_id)
+        # Длинный список — эфемерный: исчезнет при любой кнопке/перерисовке меню.
+        await send_ephemeral(callback.message.chat.id, text)
         await safe_answer(callback)
 
 
@@ -430,8 +495,8 @@ async def cb_show_bookings(callback: types.CallbackQuery):
             text = "📅 **Последние записи клиентов:**\n\n" + "\n".join(lines)
         else:
             text = "📅 У вас пока нет активных записей клиентов."
-        sent = await callback.message.answer(text, parse_mode="Markdown")
-        _track_panel(callback.message.chat.id, sent.message_id)
+        # Длинный список — эфемерный: исчезнет при любой кнопке/перерисовке меню.
+        await send_ephemeral(callback.message.chat.id, text)
         await safe_answer(callback)
 
 
@@ -457,8 +522,7 @@ async def cb_generate_daily_summary(callback: types.CallbackQuery):
         f"• Статус автоответчика: **Активен**\n\n"
         f"Все входящие сообщения клиентов обработаны в штатном режиме."
     )
-    sent = await callback.message.answer(summary_text, parse_mode="Markdown")
-    _track_panel(callback.message.chat.id, sent.message_id)
+    await send_ephemeral(callback.message.chat.id, summary_text)
 
 
 @business_router.callback_query(F.data.startswith("slot#"))
