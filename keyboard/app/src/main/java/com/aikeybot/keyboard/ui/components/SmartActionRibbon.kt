@@ -23,6 +23,7 @@ import com.aikeybot.keyboard.ui.theme.*
 @Composable
 fun SmartActionRibbon(
     clipboardSnippet: String?,
+    selectedCapture: String? = null,
     isLoadingAi: Boolean,
     isRecordingVoice: Boolean = false,
     onFixSpelling: () -> Unit,
@@ -31,7 +32,7 @@ fun SmartActionRibbon(
     onToneClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onWebSearch: (String) -> Unit,
-    onSmartReply: (String) -> Unit,
+    onSmartReply: () -> Unit,
     onEmojiClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
@@ -73,16 +74,19 @@ fun SmartActionRibbon(
             )
         }
 
-        // Если в буфере есть скопированный текст из мессенджера — показываем умные чипы
-        if (!clipboardSnippet.isNullOrBlank()) {
+        // Smart Reply — для выбранного захваченного сообщения или для текста из буфера.
+        if (!clipboardSnippet.isNullOrBlank() || !selectedCapture.isNullOrBlank()) {
             ActionChip(
                 icon = "💡",
                 label = "Smart Reply",
                 accentColor = SuccessGreen,
-                onClick = { onSmartReply(clipboardSnippet) },
+                onClick = onSmartReply,
                 isDark = isDark
             )
+        }
 
+        // Поиск в интернете — только по скопированному тексту из буфера.
+        if (!clipboardSnippet.isNullOrBlank()) {
             ActionChip(
                 icon = "🔍",
                 label = "Найти в интернете",
@@ -164,16 +168,14 @@ fun ActionChip(
 }
 
 /**
- * Горизонтальная лента захваченных сообщений. Тап по чипсу выбирает его
- * (подсветка), после чего появляются действия для выбранного сообщения.
+ * Горизонтальная лента захваченных сообщений. Тап по чипсу выбирает его (подсветка).
+ * Действия с выбранным сообщением — в верхней ленте (Smart Reply / Перевод), без дублей.
  */
 @Composable
 fun IncomingMessagesStrip(
     messages: List<String>,
     selectedMessage: String?,
     onSelect: (String) -> Unit,
-    onActionReply: (String) -> Unit,
-    onActionTranslate: (String) -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
     if (messages.isEmpty()) return
@@ -214,21 +216,5 @@ fun IncomingMessagesStrip(
             }
         }
 
-        if (selectedMessage != null) {
-            ActionChip(
-                icon = "💡",
-                label = "Ответить",
-                accentColor = SuccessGreen,
-                onClick = { onActionReply(selectedMessage) },
-                isDark = isDark
-            )
-            ActionChip(
-                icon = "🌐",
-                label = "Перевести",
-                accentColor = Color(0xFF3B82F6),
-                onClick = { onActionTranslate(selectedMessage) },
-                isDark = isDark
-            )
-        }
     }
 }

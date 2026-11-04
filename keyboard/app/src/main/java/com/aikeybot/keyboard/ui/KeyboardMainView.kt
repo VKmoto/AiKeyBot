@@ -37,10 +37,8 @@ fun KeyboardMainView(
     onOpenToneSheet: () -> Unit,
     onOpenSettings: () -> Unit,
     onWebSearch: (String) -> Unit,
-    onSmartReply: (String) -> Unit,
+    onSmartReply: () -> Unit,
     onSelectIncoming: (String) -> Unit,
-    onIncomingReply: (String) -> Unit,
-    onIncomingTranslate: (String) -> Unit,
     onEmojiClick: () -> Unit,
     onEmojiSelected: (String) -> Unit,
     swipeController: SwipeGestureController? = null,
@@ -72,6 +70,7 @@ fun KeyboardMainView(
             // Зона 1: AI Smart Action Ribbon (Умный тулбар)
             SmartActionRibbon(
                 clipboardSnippet = clipboardSnippet,
+                selectedCapture = selectedIncomingMessage,
                 isLoadingAi = isLoadingAi,
                 isRecordingVoice = isRecordingVoice,
                 onFixSpelling = onFixSpelling,
@@ -85,13 +84,11 @@ fun KeyboardMainView(
                 isDark = isDark
             )
 
-            // Лента выбора захваченных сообщений (Accessibility) с действиями
+            // Лента выбора захваченных сообщений (Accessibility) — только выбор
             IncomingMessagesStrip(
                 messages = incomingMessages,
                 selectedMessage = selectedIncomingMessage,
                 onSelect = onSelectIncoming,
-                onActionReply = onIncomingReply,
-                onActionTranslate = onIncomingTranslate,
                 isDark = isDark
             )
 

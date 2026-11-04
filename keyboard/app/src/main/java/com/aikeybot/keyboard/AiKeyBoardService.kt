@@ -167,19 +167,14 @@ class AiKeyBoardService : InputMethodService(),
                     onKeyLongPress = { key -> handleKeyLongPress(key) },
                     onFixSpelling = { handleFixSpelling() },
                     onVoiceToggle = { handleVoiceToggle() },
-                    onOpenTranslateSheet = { activeSheet.value = ModalSheetType.Translate },
+                    onOpenTranslateSheet = { handleTranslateClick() },
                     onOpenToneSheet = { activeSheet.value = ModalSheetType.ToneOfVoice },
                     onOpenSettings = { openSettingsScreen() },
                     onWebSearch = { query -> handleWebSearch(query) },
-                    onSmartReply = { contextText -> handleSmartReply(contextText) },
+                    onSmartReply = { handleSmartReplySelected() },
                     onSelectIncoming = { msg ->
                         selectedIncomingMessage.value =
                             if (selectedIncomingMessage.value == msg) null else msg
-                    },
-                    onIncomingReply = { msg -> handleSmartReply(msg) },
-                    onIncomingTranslate = { msg ->
-                        selectedForTranslate.value = msg
-                        activeSheet.value = ModalSheetType.Translate
                     },
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
@@ -438,6 +433,23 @@ class AiKeyBoardService : InputMethodService(),
             "duckduckgo" -> "https://duckduckgo.com/?q=$encoded"
             else -> "https://yandex.ru/search/?text=$encoded"
         }
+    }
+
+    /** Smart Reply по выбранному захваченному сообщению, иначе — по тексту из буфера. */
+    private fun handleSmartReplySelected() {
+        val text = selectedIncomingMessage.value ?: clipboardSnippet.value
+        if (text.isNullOrBlank()) {
+            Toast.makeText(this, "Скопируйте текст или выберите сообщение", Toast.LENGTH_SHORT).show()
+            return
+        }
+        handleSmartReply(text)
+    }
+
+    /** Перевод: если выбрано захваченное сообщение — переводим его, иначе текст в поле ввода. */
+    private fun handleTranslateClick() {
+        val selected = selectedIncomingMessage.value
+        selectedForTranslate.value = selected?.takeIf { it.isNotBlank() }
+        activeSheet.value = ModalSheetType.Translate
     }
 
     /**
