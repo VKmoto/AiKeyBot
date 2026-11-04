@@ -84,8 +84,9 @@ fun KeyboardMainView(
                 isDark = isDark
             )
 
-            // Лента выбора захваченных сообщений (Accessibility) — только выбор
+            // Лента: буфер первым чипсом + захваченные сообщения. Только выбор.
             IncomingMessagesStrip(
+                clipboardSnippet = clipboardSnippet,
                 messages = incomingMessages,
                 selectedMessage = selectedIncomingMessage,
                 onSelect = onSelectIncoming,

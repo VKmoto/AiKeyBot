@@ -168,17 +168,19 @@ fun ActionChip(
 }
 
 /**
- * Горизонтальная лента захваченных сообщений. Тап по чипсу выбирает его (подсветка).
- * Действия с выбранным сообщением — в верхней ленте (Smart Reply / Перевод), без дублей.
+ * Горизонтальная лента: первым всегда идёт буфер обмена, затем захваченные сообщения.
+ * Тап по чипсу выбирает его (подсветка). Действия с выбранным — в верхней ленте.
  */
 @Composable
 fun IncomingMessagesStrip(
+    clipboardSnippet: String?,
     messages: List<String>,
     selectedMessage: String?,
     onSelect: (String) -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
-    if (messages.isEmpty()) return
+    val hasClipboard = !clipboardSnippet.isNullOrBlank()
+    if (!hasClipboard && messages.isEmpty()) return
 
     Row(
         modifier = Modifier
@@ -190,31 +192,56 @@ fun IncomingMessagesStrip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        messages.forEach { message ->
-            val selected = message == selectedMessage
-            Row(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(
-                        if (selected) AiAccent.copy(alpha = 0.22f)
-                        else if (isDark) DarkKeyBackground else LightKeyBackground
-                    )
-                    .clickable { onSelect(message) }
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "💬 ", fontSize = 12.sp)
-                Text(
-                    text = if (message.length > 42) message.take(42) + "…" else message,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (selected) AiAccent else SuccessGreen,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+        if (hasClipboard && clipboardSnippet != null) {
+            MessageChip(
+                text = clipboardSnippet,
+                icon = "📋",
+                selected = selectedMessage == clipboardSnippet,
+                isDark = isDark,
+                onClick = { onSelect(clipboardSnippet) }
+            )
         }
 
+        messages.forEach { message ->
+            MessageChip(
+                text = message,
+                icon = "💬",
+                selected = message == selectedMessage,
+                isDark = isDark,
+                onClick = { onSelect(message) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageChip(
+    text: String,
+    icon: String,
+    selected: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(
+                if (selected) AiAccent.copy(alpha = 0.22f)
+                else if (isDark) DarkKeyBackground else LightKeyBackground
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = "$icon ", fontSize = 12.sp)
+        Text(
+            text = if (text.length > 42) text.take(42) + "…" else text,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) AiAccent else SuccessGreen,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
