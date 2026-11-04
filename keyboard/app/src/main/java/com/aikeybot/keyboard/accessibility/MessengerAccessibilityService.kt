@@ -94,35 +94,23 @@ class MessengerAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Проверяет, похож ли узел на сообщение, а не на пункт меню/кнопку/подпись.
+     * Превращает Android-узел в плоское описание и отдаёт его чистому фильтру
+     * [MessageNodeFilter] — логика покрыта unit-тестами.
      */
     private fun isMessageCandidate(node: AccessibilityNodeInfo, text: String?): Boolean {
-        if (text.isNullOrBlank() || text.length < 2) return false
-
-        val className = node.className?.toString() ?: ""
-        // Только текстовые узлы; не поля ввода и не кнопки.
-        if (!className.contains("TextView", ignoreCase = true)) return false
-        if (className.contains("EditText", ignoreCase = true)) return false
-        if (className.contains("Button", ignoreCase = true)) return false
-
-        // Не интерактивные элементы (кнопки, чекбоксы, переключатели, кликабельные строки).
-        if (node.isCheckable || node.isEditable || node.isClickable) return false
-        if (hasClickableParent(node)) return false
-
-        // Только внутри списка сообщений.
-        if (!isInsideScrollableList(node)) return false
-
-        // Служебные подписи: таймстемпы и разделители дат.
-        if (isServiceLabel(text)) return false
-
-        return true
-    }
-
-    /** Родитель-контейнер кликабельный или кнопка → это пункт меню / строка настройки, а не сообщение. */
-    private fun hasClickableParent(node: AccessibilityNodeInfo): Boolean {
-        val parent = node.parent ?: return false
-        val parentClass = parent.className?.toString() ?: ""
-        return parent.isClickable || parentClass.contains("Button", ignoreCase = true)
+        val parent = node.parent
+        return MessageNodeFilter.isMessage(
+            MessageNode(
+                className = node.className?.toString() ?: "",
+                text = text,
+                isClickable = node.isClickable,
+                isCheckable = node.isCheckable,
+                isEditable = node.isEditable,
+                parentClickable = parent?.isClickable == true,
+                parentClassName = parent?.className?.toString() ?: "",
+                insideScrollableList = isInsideScrollableList(node)
+            )
+        )
     }
 
     private fun isInsideScrollableList(node: AccessibilityNodeInfo): Boolean {
@@ -142,14 +130,6 @@ class MessengerAccessibilityService : AccessibilityService() {
             depth++
         }
         return false
-    }
-
-    private fun isServiceLabel(text: String): Boolean {
-        // Таймстемпы: 12:34, 12.34, 12:34:56
-        if (text.matches(Regex("^\\d{1,2}[:.]\\d{2}([:.]\\d{2})?$"))) return true
-        val lower = text.lowercase()
-        return lower == "сегодня" || lower == "вчера" ||
-            lower == "today" || lower == "yesterday"
     }
 
     override fun onDestroy() {
