@@ -41,6 +41,9 @@ class SettingsActivity : ComponentActivity() {
 
     private lateinit var settingsManager: SettingsManager
 
+    // Шаг онбординга: 0 = микрофон, 1 = буфер обмена, 2 = доступность, 3 = пройден.
+    private var onboardingStep by mutableStateOf(3)
+
     private val requestAudioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -49,34 +52,40 @@ class SettingsActivity : ComponentActivity() {
         } else {
             Toast.makeText(this, "Без доступа к микрофону голосовой ввод Whisper недоступен", Toast.LENGTH_LONG).show()
         }
+        // После ответа системы переходим к следующему шагу онбординга.
+        if (onboardingStep == 0) onboardingStep = 1
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsManager = SettingsManager(this)
+        onboardingStep = if (settingsManager.isOnboardingShown) 3 else 0
 
         setContent {
             val isDark = isSystemInDarkTheme()
 
-            // Диалог первого запуска: запрашиваем разрешения с пояснением, зачем каждое.
-            var showOnboarding by remember { mutableStateOf(!settingsManager.isOnboardingShown) }
-            if (showOnboarding) {
-                OnboardingDialog(
-                    onGrant = {
-                        settingsManager.isOnboardingShown = true
-                        settingsManager.isClipboardTrackingEnabled = true
-                        // Системное runtime-разрешение на микрофон (Whisper STT)
+            // Разрешения запрашиваются по очереди: по одному на шаг.
+            if (onboardingStep < 3) {
+                OnboardingStepDialog(
+                    step = onboardingStep,
+                    onGrantMic = {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                             != PackageManager.PERMISSION_GRANTED
                         ) {
                             requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            onboardingStep = 1
                         }
-                        showOnboarding = false
                     },
-                    onSkip = {
+                    onNext = { onboardingStep += 1 },
+                    onFinish = {
                         settingsManager.isOnboardingShown = true
-                        settingsManager.isClipboardTrackingEnabled = false
-                        showOnboarding = false
+                        onboardingStep = 3
+                    },
+                    onOpenAccessibility = {
+                        settingsManager.isOnboardingShown = true
+                        onboardingStep = 3
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 )
             }
@@ -278,7 +287,12 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Виброотклик при нажатии клавиш", fontSize = 14.sp, color = textColor)
+                        Text(
+                            "Виброотклик при нажатии клавиш",
+                            fontSize = 14.sp,
+                            color = textColor,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = hapticEnabled,
                             onCheckedChange = {
@@ -316,7 +330,12 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Авто-эмодзи при диктовке (Whisper)", fontSize = 14.sp, color = textColor)
+                        Text(
+                            "Авто-эмодзи при диктовке (Whisper)",
+                            fontSize = 14.sp,
+                            color = textColor,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = autoEmoji,
                             onCheckedChange = {
@@ -331,7 +350,13 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Отслеживание буфера обмена (Smart Reply)", fontSize = 14.sp, color = textColor)
+                        Text(
+                            "Отслеживание буфера обмена (Smart Reply)",
+                            fontSize = 14.sp,
+                            color = textColor,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = clipboardTracking,
                             onCheckedChange = {
@@ -419,59 +444,65 @@ fun SettingsActionItem(
 }
 
 /**
- * Диалог первого запуска: запрашивает разрешения с пояснением назначения каждого.
- * Пользователь обязан выбрать явно («Разрешить» / «Не сейчас») — диалог не закрывается
- * тапом вне его.
+ * Диалог первого запуска: разрешения запрашиваются ПО ОЧЕРЕДИ, по одному на шаг.
+ * 0 — микрофон (системное разрешение), 1 — буфер обмена (пояснение, разрешения нет),
+ * 2 — служба доступности (открывается в системных настройках).
  */
 @Composable
-private fun OnboardingDialog(onGrant: () -> Unit, onSkip: () -> Unit) {
+private fun OnboardingStepDialog(
+    step: Int,
+    onGrantMic: () -> Unit,
+    onNext: () -> Unit,
+    onFinish: () -> Unit,
+    onOpenAccessibility: () -> Unit
+) {
+    val total = 3
     AlertDialog(
         onDismissRequest = { /* требуем осознанный выбор */ },
-        title = { Text("Добро пожаловать в AiKeyBot 👋") },
+        title = { Text("Настройка доступа (${step + 1} из $total)") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Для работы клавиатуре нужны доступы. Вот зачем каждый из них:",
-                    fontSize = 13.sp,
-                    color = Color.Gray
-                )
-                PermissionExplainRow(
-                    "🎙",
-                    "Микрофон",
-                    "Для голосовой диктовки через Whisper. Аудио отправляется только на ваш сервер и нигде не хранится."
-                )
-                PermissionExplainRow(
-                    "📋",
-                    "Буфер обмена",
-                    "Чтобы показывать подсказки Smart Reply и искать информацию в интернете по скопированному тексту. Читается только когда клавиатура открыта."
-                )
-                PermissionExplainRow(
-                    "♿",
-                    "Служба доступности (опционально)",
-                    "Чтобы автоматически предлагать ответы без ручного копирования. Включается отдельно в настройках системы."
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (step) {
+                    0 -> {
+                        Text("🎙 Микрофон", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(
+                            "Нужен для голосовой диктовки (Whisper). Аудио записывается только пока вы держите кнопку «Голос» и отправляется на ваш сервер — нигде не сохраняется.",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                    }
+                    1 -> {
+                        Text("📋 Буфер обмена", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(
+                            "Отдельного разрешения на буфер обмена в Android нет — клавиатура читает его по умолчанию, пока открыта. Мы используем это для подсказок Smart Reply и поиска по скопированному тексту. Отключить можно в настройках клавиатуры.",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                    }
+                    else -> {
+                        Text("♿ Служба доступности (опционально)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(
+                            "Позволяет читать входящие сообщения в любом мессенджере и предлагать ответы без ручного копирования. Включается отдельно в системных настройках и в любой момент отключается.",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onGrant) { Text("Разрешить") }
+            when (step) {
+                0 -> TextButton(onClick = onGrantMic) { Text("Разрешить") }
+                1 -> TextButton(onClick = onNext) { Text("Далее") }
+                else -> TextButton(onClick = onOpenAccessibility) { Text("Открыть настройки") }
+            }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text("Не сейчас") }
+            when (step) {
+                0 -> TextButton(onClick = onNext) { Text("Пропустить") }
+                2 -> TextButton(onClick = onFinish) { Text("Готово") }
+                else -> {}
+            }
         }
     )
-}
-
-@Composable
-private fun PermissionExplainRow(icon: String, title: String, description: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(icon, fontSize = 18.sp)
-        Column {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(description, fontSize = 12.sp, color = Color.Gray)
-        }
-    }
 }

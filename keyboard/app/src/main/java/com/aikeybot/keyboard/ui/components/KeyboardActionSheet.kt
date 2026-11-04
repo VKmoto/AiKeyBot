@@ -109,15 +109,28 @@ fun KeyboardActionSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val languages = listOf("Английский" to "en", "Испанский" to "es", "Китайский" to "zh", "Немецкий" to "de")
-                        languages.forEach { (langName, langCode) ->
+                        // Короткие индексы с флагом — не ломаются по буквам на узких кнопках.
+                        val languages = listOf(
+                            "🇬🇧 EN" to "en",
+                            "🇪🇸 ES" to "es",
+                            "🇨🇳 ZH" to "zh",
+                            "🇩🇪 DE" to "de"
+                        )
+                        languages.forEach { (label, langCode) ->
                             Button(
                                 onClick = { onLanguageSelected(langCode) },
                                 modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = cardBg),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text(text = langName, color = textColor, fontSize = 12.sp)
+                                Text(
+                                    text = label,
+                                    color = textColor,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }

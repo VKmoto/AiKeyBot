@@ -2,7 +2,9 @@ package com.aikeybot.keyboard
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -149,7 +151,14 @@ class AiKeyBoardService : InputMethodService(),
 
         when (key.action) {
             KeyAction.DELETE -> {
-                ic.deleteSurroundingText(1, 0)
+                // Если текст выделен — удаляем весь выделенный блок целиком,
+                // иначе стираем один символ перед курсором.
+                val selected = ic.getSelectedText(0)
+                if (!selected.isNullOrEmpty()) {
+                    ic.commitText("", 1)
+                } else {
+                    ic.deleteSurroundingText(1, 0)
+                }
             }
             KeyAction.SHIFT -> {
                 shiftState.value = when (shiftState.value) {
@@ -321,14 +330,20 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     /**
-     * Поиск в интернете по скопированному запросу (поисковик по умолчанию).
-     * Маркетплейсы не дают открытого API поиска по каталогу, поэтому вместо
-     * «искать на Ozon» просто формируем ссылку на поиск в гугл/яндекс/DDG.
+     * Поиск в интернете по скопированному запросу: открываем браузер по умолчанию.
+     * Маркетплейсы не дают открытого API поиска по каталогу, поэтому просто
+     * передаём запрос в поисковую систему (гугл/яндекс/DDG).
      */
     private fun handleWebSearch(query: String) {
         val url = buildSearchUrl(query)
-        insertText("Поиск: $url")
-        Toast.makeText(this, "Ссылка на поиск добавлена 🔍", Toast.LENGTH_SHORT).show()
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось открыть браузер", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun buildSearchUrl(query: String): String {
