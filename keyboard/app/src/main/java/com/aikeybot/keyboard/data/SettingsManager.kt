@@ -23,6 +23,7 @@ class SettingsManager(context: Context) {
         private const val KEY_API_KEY = "api_key"
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
     }
 
     var isDevModeUnlocked: Boolean
@@ -79,4 +80,9 @@ class SettingsManager(context: Context) {
     var searchEngine: String
         get() = prefs.getString(KEY_SEARCH_ENGINE, "yandex") ?: "yandex"
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value).apply()
+
+    // Свайп-набор (скольжение по клавишам)
+    var isSwipeTypingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        set(value) = prefs.edit().putBoolean(KEY_SWIPE_TYPING, value).apply()
 }

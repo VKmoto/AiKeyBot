@@ -111,6 +111,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
     var apiKey by remember { mutableStateOf(settingsManager.apiKey) }
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
+    var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
 
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
@@ -393,6 +394,27 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                                 Text(label, fontSize = 12.sp, color = if (selected) Color.White else textColor)
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Свайп-набор (скольжение по клавишам)",
+                            fontSize = 14.sp,
+                            color = textColor,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = swipeTyping,
+                            onCheckedChange = {
+                                swipeTyping = it
+                                settingsManager.isSwipeTypingEnabled = it
+                            }
+                        )
                     }
                 }
             }

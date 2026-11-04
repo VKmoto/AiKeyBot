@@ -29,6 +29,12 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
+import com.aikeybot.keyboard.swipe.SwipeDictionary
+import com.aikeybot.keyboard.swipe.SwipeEngineType
+import com.aikeybot.keyboard.swipe.SwipeGestureController
+import com.aikeybot.keyboard.swipe.SwipeKey
+import com.aikeybot.keyboard.swipe.SwipeTypingProvider
+import com.aikeybot.keyboard.swipe.WordEntry
 import com.aikeybot.keyboard.ui.KeyboardMainView
 import com.aikeybot.keyboard.ui.components.ModalSheetType
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +82,11 @@ class AiKeyBoardService : InputMethodService(),
     // Сообщение, выбранное для перевода через шторку.
     private val selectedForTranslate = mutableStateOf<String?>(null)
 
+    // Свайп-набор: движок создаётся, когда известна геометрия клавиш.
+    private val swipeControllerState = mutableStateOf<SwipeGestureController?>(null)
+    private var swipeKeys: List<SwipeKey> = emptyList()
+    private var swipeWords: List<WordEntry> = emptyList()
+
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
@@ -102,6 +113,9 @@ class AiKeyBoardService : InputMethodService(),
         // Обновляем настройки перед показом клавиатуры
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.apiKey = settingsManager.apiKey
+        if (!settingsManager.isSwipeTypingEnabled) {
+            swipeControllerState.value = null
+        }
         checkClipboard()
     }
 
@@ -152,6 +166,9 @@ class AiKeyBoardService : InputMethodService(),
                     },
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
+                    swipeController = swipeControllerState.value,
+                    onSwipeGeometry = { keys -> ensureSwipeEngine(keys) },
+                    onSwipeDecoded = { candidates -> insertTopSwipeCandidate(candidates) },
                     onCloseSheet = { activeSheet.value = ModalSheetType.None },
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
@@ -465,6 +482,36 @@ class AiKeyBoardService : InputMethodService(),
         } catch (_: Exception) {
             clipboardSnippet.value = null
         }
+    }
+
+    /**
+     * Создаёт/пересоздаёт движок свайп-набора под текущую геометрию клавиш.
+     * Точка замены движка (AnySoftKeyboard ↔ CleverKeys) — [SwipeTypingProvider].
+     */
+    private fun ensureSwipeEngine(keys: List<SwipeKey>) {
+        if (!settingsManager.isSwipeTypingEnabled || keys.isEmpty()) return
+        if (keys == swipeKeys && swipeControllerState.value != null) return
+
+        swipeKeys = keys
+        if (swipeWords.isEmpty()) swipeWords = loadSwipeWords()
+        if (swipeWords.isEmpty()) return
+
+        val engine = SwipeTypingProvider.create(SwipeEngineType.ANYSOFT_KEYBOARD, keys) ?: return
+        engine.setDictionary(swipeWords)
+        swipeControllerState.value = SwipeGestureController(engine)
+    }
+
+    private fun loadSwipeWords(): List<WordEntry> = try {
+        assets.open("swipe/dictionary.txt").bufferedReader().useLines { lines ->
+            SwipeDictionary.parse(lines)
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun insertTopSwipeCandidate(candidates: List<String>) {
+        val word = candidates.firstOrNull() ?: return
+        currentInputConnection?.commitText("$word ", 1)
     }
 
     override fun onDestroy() {

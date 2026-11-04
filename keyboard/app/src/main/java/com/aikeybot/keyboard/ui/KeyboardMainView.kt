@@ -8,8 +8,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.aikeybot.keyboard.model.*
+import com.aikeybot.keyboard.swipe.SwipeGeometry
+import com.aikeybot.keyboard.swipe.SwipeGestureController
+import com.aikeybot.keyboard.swipe.SwipeKey
+import com.aikeybot.keyboard.swipe.swipeInput
 import com.aikeybot.keyboard.ui.components.*
 import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
@@ -38,6 +43,9 @@ fun KeyboardMainView(
     onIncomingTranslate: (String) -> Unit,
     onEmojiClick: () -> Unit,
     onEmojiSelected: (String) -> Unit,
+    swipeController: SwipeGestureController? = null,
+    onSwipeGeometry: ((List<SwipeKey>) -> Unit)? = null,
+    onSwipeDecoded: ((List<String>) -> Unit)? = null,
     onCloseSheet: () -> Unit,
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
@@ -94,6 +102,16 @@ fun KeyboardMainView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .onGloballyPositioned { coordinates ->
+                        onSwipeGeometry?.invoke(
+                            SwipeGeometry.buildKeys(
+                                rows = rows,
+                                widthPx = coordinates.size.width.toFloat(),
+                                heightPx = coordinates.size.height.toFloat()
+                            )
+                        )
+                    }
+                    .swipeInput(swipeController, onSwipeDecoded)
             ) {
                 rows.forEach { rowKeys ->
                     Row(
