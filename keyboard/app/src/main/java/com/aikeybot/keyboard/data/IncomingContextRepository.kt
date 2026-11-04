@@ -44,6 +44,25 @@ object IncomingContextRepository {
         _messages.value = (_messages.value + normalized).takeLast(MAX_MESSAGES)
     }
 
+    /**
+     * Полная замена буфера текущим срезом экрана. Так предыдущие сообщения
+     * «затираются» новым захватом, а в ленте всегда актуальный контекст.
+     */
+    fun setMessages(messages: List<CapturedMessage>) {
+        // Для неизменившихся сообщений сохраняем прежний объект (и timestamp),
+        // чтобы StateFlow не эмитил лишний раз при каждом периодическом скане.
+        val existing = _messages.value.associateBy { it.text }
+        val cleaned = messages
+            .map { msg ->
+                val trimmed = msg.copy(text = msg.text.trim())
+                existing[trimmed.text] ?: trimmed
+            }
+            .filter { it.text.length >= 2 }
+            .distinctBy { it.text }
+            .takeLast(MAX_MESSAGES)
+        _messages.value = cleaned
+    }
+
     /** Последние входящие сообщения (для выбора, на какое ответить). */
     fun incomingTexts(limit: Int = 5): List<String> =
         _messages.value.filter { it.isIncoming }.map { it.text }.takeLast(limit)

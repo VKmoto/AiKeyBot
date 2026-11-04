@@ -71,6 +71,10 @@ class AiKeyBoardService : InputMethodService(),
     private val isLoadingAi = mutableStateOf(false)
     private val isRecordingVoice = mutableStateOf(false)
     private val activeSheet = mutableStateOf<ModalSheetType>(ModalSheetType.None)
+    // Выбранное захваченное сообщение (для действий «Ответить» / «Перевести»).
+    private val selectedIncomingMessage = mutableStateOf<String?>(null)
+    // Сообщение, выбранное для перевода через шторку.
+    private val selectedForTranslate = mutableStateOf<String?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -124,10 +128,12 @@ class AiKeyBoardService : InputMethodService(),
                     shiftState = shiftState.value,
                     clipboardSnippet = clipboardSnippet.value,
                     incomingMessages = incomingTexts,
+                    selectedIncomingMessage = selectedIncomingMessage.value,
                     isLoadingAi = isLoadingAi.value,
                     isRecordingVoice = isRecordingVoice.value,
                     activeSheet = activeSheet.value,
                     onKeyPress = { handleKeyPress(it) },
+                    onKeyLongPress = { key -> handleKeyLongPress(key) },
                     onFixSpelling = { handleFixSpelling() },
                     onVoiceToggle = { handleVoiceToggle() },
                     onOpenTranslateSheet = { activeSheet.value = ModalSheetType.Translate },
@@ -135,6 +141,17 @@ class AiKeyBoardService : InputMethodService(),
                     onOpenSettings = { openSettingsScreen() },
                     onWebSearch = { query -> handleWebSearch(query) },
                     onSmartReply = { contextText -> handleSmartReply(contextText) },
+                    onSelectIncoming = { msg ->
+                        selectedIncomingMessage.value =
+                            if (selectedIncomingMessage.value == msg) null else msg
+                    },
+                    onIncomingReply = { msg -> handleSmartReply(msg) },
+                    onIncomingTranslate = { msg ->
+                        selectedForTranslate.value = msg
+                        activeSheet.value = ModalSheetType.Translate
+                    },
+                    onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
+                    onEmojiSelected = { emoji -> insertText(emoji) },
                     onCloseSheet = { activeSheet.value = ModalSheetType.None },
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
@@ -200,6 +217,17 @@ class AiKeyBoardService : InputMethodService(),
                 }
             }
             else -> {}
+        }
+    }
+
+    /**
+     * Долгое нажатие: если у клавиши задан secondaryText — вставляем его.
+     * Например, долгое нажатие на «.» даёт «,».
+     */
+    private fun handleKeyLongPress(key: KeyModel) {
+        val secondary = key.secondaryText
+        if (!secondary.isNullOrEmpty()) {
+            currentInputConnection?.commitText(secondary, 1)
         }
     }
 
@@ -303,10 +331,29 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     /**
-     * Перевод текста
+     * Перевод текста. Если выбрано захваченное сообщение — переводим его
+     * и вставляем перевод в поле ввода; иначе переводим текст перед курсором.
      */
     private fun handleApplyTranslation(targetLang: String) {
         activeSheet.value = ModalSheetType.None
+
+        val selectedText = selectedForTranslate.value
+        if (!selectedText.isNullOrBlank()) {
+            selectedForTranslate.value = null
+            isLoadingAi.value = true
+            serviceScope.launch {
+                val result = ApiClient.translate(selectedText, targetLang)
+                isLoadingAi.value = false
+                result.onSuccess { translated ->
+                    insertText(translated)
+                    Toast.makeText(this@AiKeyBoardService, "Переведено на $targetLang", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(this@AiKeyBoardService, "Ошибка перевода: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
+
         val ic = currentInputConnection ?: return
         val textBefore = ic.getTextBeforeCursor(600, 0)?.toString() ?: ""
         if (textBefore.isBlank()) {
@@ -360,7 +407,8 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     /**
-     * Smart Reply
+     * Smart Reply: варианты генерирует LLM по выбранному сообщению.
+     * При ошибке честно сообщаем, а не подставляем стандартные ответы.
      */
     private fun handleSmartReply(contextText: String) {
         isLoadingAi.value = true
@@ -368,15 +416,17 @@ class AiKeyBoardService : InputMethodService(),
             val result = ApiClient.getSmartReplies(contextText)
             isLoadingAi.value = false
             result.onSuccess { replies ->
-                activeSheet.value = ModalSheetType.SmartReply(replies)
-            }.onFailure {
-                // Fallback быстрые ответы
-                val fallbacks = listOf(
-                    "Здравствуйте! Да, договорились.",
-                    "Уточните, пожалуйста, подробности.",
-                    "К сожалению, сейчас не смогу, давайте перенесем."
-                )
-                activeSheet.value = ModalSheetType.SmartReply(fallbacks)
+                if (replies.isEmpty()) {
+                    Toast.makeText(this@AiKeyBoardService, "AI не предложил вариантов", Toast.LENGTH_SHORT).show()
+                } else {
+                    activeSheet.value = ModalSheetType.SmartReply(replies)
+                }
+            }.onFailure { err ->
+                Toast.makeText(
+                    this@AiKeyBoardService,
+                    "Не удалось получить ответы AI: ${err.message}",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }

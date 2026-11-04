@@ -20,10 +20,12 @@ fun KeyboardMainView(
     shiftState: ShiftState,
     clipboardSnippet: String?,
     incomingMessages: List<String> = emptyList(),
+    selectedIncomingMessage: String? = null,
     isLoadingAi: Boolean,
     isRecordingVoice: Boolean,
     activeSheet: ModalSheetType,
     onKeyPress: (KeyModel) -> Unit,
+    onKeyLongPress: ((KeyModel) -> Unit)? = null,
     onFixSpelling: () -> Unit,
     onVoiceToggle: () -> Unit,
     onOpenTranslateSheet: () -> Unit,
@@ -31,6 +33,11 @@ fun KeyboardMainView(
     onOpenSettings: () -> Unit,
     onWebSearch: (String) -> Unit,
     onSmartReply: (String) -> Unit,
+    onSelectIncoming: (String) -> Unit,
+    onIncomingReply: (String) -> Unit,
+    onIncomingTranslate: (String) -> Unit,
+    onEmojiClick: () -> Unit,
+    onEmojiSelected: (String) -> Unit,
     onCloseSheet: () -> Unit,
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
@@ -66,13 +73,17 @@ fun KeyboardMainView(
                 onOpenSettings = onOpenSettings,
                 onWebSearch = onWebSearch,
                 onSmartReply = onSmartReply,
+                onEmojiClick = onEmojiClick,
                 isDark = isDark
             )
 
-            // Лента выбора захваченных входящих сообщений (Accessibility)
+            // Лента выбора захваченных сообщений (Accessibility) с действиями
             IncomingMessagesStrip(
                 messages = incomingMessages,
-                onSelect = onSmartReply,
+                selectedMessage = selectedIncomingMessage,
+                onSelect = onSelectIncoming,
+                onActionReply = onIncomingReply,
+                onActionTranslate = onIncomingTranslate,
                 isDark = isDark
             )
 
@@ -102,6 +113,7 @@ fun KeyboardMainView(
                                 key = key,
                                 displayLetter = letter,
                                 onKeyPress = onKeyPress,
+                                onKeyLongPress = onKeyLongPress,
                                 isHapticEnabled = isHapticEnabled,
                                 hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
@@ -127,6 +139,7 @@ fun KeyboardMainView(
                 onToneSelected = onToneSelected,
                 onLanguageSelected = onLanguageSelected,
                 onReplySelected = onReplySelected,
+                onEmojiSelected = onEmojiSelected,
                 isDark = isDark
             )
         }

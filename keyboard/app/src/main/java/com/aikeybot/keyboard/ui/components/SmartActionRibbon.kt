@@ -32,6 +32,7 @@ fun SmartActionRibbon(
     onOpenSettings: () -> Unit,
     onWebSearch: (String) -> Unit,
     onSmartReply: (String) -> Unit,
+    onEmojiClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
     val scrollState = rememberScrollState()
@@ -117,6 +118,14 @@ fun SmartActionRibbon(
         )
 
         ActionChip(
+            icon = "😊",
+            label = "Эмодзи",
+            accentColor = Color(0xFFF59E0B),
+            onClick = onEmojiClick,
+            isDark = isDark
+        )
+
+        ActionChip(
             icon = "⚙️",
             label = "Настройки",
             accentColor = Color(0xFF9CA3AF),
@@ -155,13 +164,16 @@ fun ActionChip(
 }
 
 /**
- * Горизонтальная лента захваченных входящих сообщений (из Accessibility-сервиса).
- * Пользователь тапает по нужному сообщению — Smart Reply генерируется именно по нему.
+ * Горизонтальная лента захваченных сообщений. Тап по чипсу выбирает его
+ * (подсветка), после чего появляются действия для выбранного сообщения.
  */
 @Composable
 fun IncomingMessagesStrip(
     messages: List<String>,
+    selectedMessage: String?,
     onSelect: (String) -> Unit,
+    onActionReply: (String) -> Unit,
+    onActionTranslate: (String) -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
     if (messages.isEmpty()) return
@@ -177,11 +189,15 @@ fun IncomingMessagesStrip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         messages.forEach { message ->
+            val selected = message == selectedMessage
             Row(
                 modifier = Modifier
                     .height(30.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(if (isDark) DarkKeyBackground else LightKeyBackground)
+                    .background(
+                        if (selected) AiAccent.copy(alpha = 0.22f)
+                        else if (isDark) DarkKeyBackground else LightKeyBackground
+                    )
                     .clickable { onSelect(message) }
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -192,10 +208,27 @@ fun IncomingMessagesStrip(
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = SuccessGreen,
+                    color = if (selected) AiAccent else SuccessGreen,
                     fontWeight = FontWeight.Medium
                 )
             }
+        }
+
+        if (selectedMessage != null) {
+            ActionChip(
+                icon = "💡",
+                label = "Ответить",
+                accentColor = SuccessGreen,
+                onClick = { onActionReply(selectedMessage) },
+                isDark = isDark
+            )
+            ActionChip(
+                icon = "🌐",
+                label = "Перевести",
+                accentColor = Color(0xFF3B82F6),
+                onClick = { onActionTranslate(selectedMessage) },
+                isDark = isDark
+            )
         }
     }
 }

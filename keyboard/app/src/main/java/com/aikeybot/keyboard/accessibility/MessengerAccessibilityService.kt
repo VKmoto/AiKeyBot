@@ -2,6 +2,8 @@ package com.aikeybot.keyboard.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aikeybot.keyboard.data.CapturedMessage
@@ -17,39 +19,63 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
  * Сравниваем boundsInScreen.left текста с центром экрана. Это бесплатно
  * (не требует LLM) и работает в Telegram, WhatsApp, VK, Viber и т.д.
  *
- * Всё сохраняется только в IncomingContextRepository внутри процесса приложения,
- * системный буфер обмена не затрагивается, на сервер ничего не отправляется.
+ * Захват выполняется и по событию изменения экрана, и по таймеру (раз в 2 с),
+ * чтобы сообщения появлялись надёжно. Буфер полностью заменяется текущим срезом
+ * экрана — предыдущие сообщения затираются новым захватом.
  */
 class MessengerAccessibilityService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val periodicScan = object : Runnable {
+        override fun run() {
+            scanActiveWindow()
+            handler.postDelayed(this, SCAN_INTERVAL_MS)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        handler.removeCallbacks(periodicScan)
+        handler.post(periodicScan)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val eventType = event.eventType
-        if (eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-            eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         ) {
-            return
+            scanActiveWindow()
         }
+    }
 
-        val pkgName = event.packageName?.toString() ?: return
+    /**
+     * Считывает текущий экран и заменяет буфер захваченных сообщений.
+     * Пропускает собственное приложение (саму клавиатуру) и пустые срезы.
+     */
+    private fun scanActiveWindow() {
         val root = rootInActiveWindow ?: return
+        val pkgName = root.packageName?.toString() ?: return
+        // Не читаем собственную клавиатуру — иначе в буфер попадут её кнопки.
+        if (pkgName == packageName) return
 
-        // Центр экрана: граница между «входящим» (слева) и «исходящим» (справа).
         val centerX = resources.displayMetrics.widthPixels / 2
-
         val found = mutableListOf<Pair<String, Boolean>>() // (text, isIncoming)
         collectTextLeaves(root, centerX, found)
+        if (found.isEmpty()) return
 
-        found.forEach { (text, incoming) ->
-            IncomingContextRepository.addMessage(
+        val now = System.currentTimeMillis()
+        IncomingContextRepository.setMessages(
+            found.map { (text, incoming) ->
                 CapturedMessage(
                     text = text,
                     appPackage = pkgName,
-                    timestamp = System.currentTimeMillis(),
+                    timestamp = now,
                     isIncoming = incoming
                 )
-            )
-        }
+            }
+        )
     }
 
     /**
@@ -70,8 +96,8 @@ class MessengerAccessibilityService : AccessibilityService() {
             val isEditField = className.contains("EditText", ignoreCase = true)
 
             if (isTextView && !isEditField && !text.isNullOrBlank() && text.length >= 2) {
-                // Брать только текст из списков сообщений (RecyclerView/ListView/ScrollView),
-                // чтобы не захватывать статичные подписи интерфейса.
+                // Берём только текст из списков сообщений, чтобы не захватывать
+                // статичные подписи интерфейса.
                 if (isInsideScrollableList(child)) {
                     val bounds = Rect()
                     child.getBoundsInScreen(bounds)
@@ -89,8 +115,11 @@ class MessengerAccessibilityService : AccessibilityService() {
         var depth = 0
         while (current != null && depth < 20) {
             val cls = current.className?.toString() ?: ""
-            if (cls.contains("RecyclerView", ignoreCase = true) ||
+            // "Recycler" покрывает RecyclerView и Telegram RecyclerListView;
+            // ListView/ScrollView/AbsListView — стандартные списки.
+            if (cls.contains("Recycler", ignoreCase = true) ||
                 cls.contains("ListView", ignoreCase = true) ||
+                cls.contains("AbsListView", ignoreCase = true) ||
                 cls.contains("ScrollView", ignoreCase = true)
             ) {
                 return true
@@ -101,5 +130,14 @@ class MessengerAccessibilityService : AccessibilityService() {
         return false
     }
 
+    override fun onDestroy() {
+        handler.removeCallbacks(periodicScan)
+        super.onDestroy()
+    }
+
     override fun onInterrupt() {}
+
+    companion object {
+        private const val SCAN_INTERVAL_MS = 2000L
+    }
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.ui.theme.*
@@ -26,8 +27,21 @@ sealed class ModalSheetType {
     object None : ModalSheetType()
     object ToneOfVoice : ModalSheetType()
     object Translate : ModalSheetType()
+    object Emoji : ModalSheetType()
     data class SmartReply(val replies: List<String>) : ModalSheetType()
 }
+
+/** Стандартный набор эмодзи для быстрой вставки. */
+private val EMOJIS = listOf(
+    "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+    "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
+    "😘", "😗", "😙", "😚", "😋", "😛", "😝", "😜",
+    "🤪", "🤨", "🧐", "🤓", "😎", "🥳", "🤩", "😏",
+    "👍", "👎", "👌", "✌️", "🤞", "🤟", "🤘", "👏",
+    "🙌", "🤝", "🙏", "💪", "✍️", "👀", "💯", "🔥",
+    "✨", "🎉", "🎊", "⚡", "💡", "✅", "❌", "⭐",
+    "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍"
+)
 
 @Composable
 fun KeyboardActionSheet(
@@ -36,6 +50,7 @@ fun KeyboardActionSheet(
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
+    onEmojiSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
     isDark: Boolean
 ) {
@@ -65,6 +80,7 @@ fun KeyboardActionSheet(
                         is ModalSheetType.ToneOfVoice -> "🎭 Выберите тон сообщения"
                         is ModalSheetType.Translate -> "🌐 Перевести текст на"
                         is ModalSheetType.SmartReply -> "💡 Варианты быстрого ответа"
+                        is ModalSheetType.Emoji -> "😊 Эмодзи"
                         else -> ""
                     },
                     fontWeight = FontWeight.Bold,
@@ -155,6 +171,32 @@ fun KeyboardActionSheet(
                                     fontSize = 13.sp,
                                     color = textColor
                                 )
+                            }
+                        }
+                    }
+                }
+
+                is ModalSheetType.Emoji -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(EMOJIS.chunked(8)) { rowEmojis ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                rowEmojis.forEach { emoji ->
+                                    Text(
+                                        text = emoji,
+                                        fontSize = 26.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { onEmojiSelected(emoji) }
+                                            .padding(vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
