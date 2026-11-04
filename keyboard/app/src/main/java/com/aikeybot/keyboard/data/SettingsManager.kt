@@ -24,6 +24,11 @@ class SettingsManager(context: Context) {
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
+
+        // Прод-настройки по умолчанию. Можно изменить в настройках клавиатуры.
+        // Ключ клиента (X-API-Key) должен совпадать с SECRET_KEY на сервере.
+        private const val DEFAULT_SERVER_URL = "http://45.86.78.80/api/v1"
+        private const val DEFAULT_API_KEY = "fed39faeb5fc3d6faf435a5bd717526606ec0c6dc0763da2"
     }
 
     var isDevModeUnlocked: Boolean
@@ -46,13 +51,13 @@ class SettingsManager(context: Context) {
         set(value) = prefs.edit().putInt(KEY_HAPTIC_STRENGTH, value).apply()
 
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "http://10.0.2.2:8000/api/v1") ?: "http://10.0.2.2:8000/api/v1"
+        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
 
     // Ключ авторизации API-сервера (X-API-Key). Должен совпадать с SECRET_KEY или MASTER_DEV_KEY
     // на бэкенде. В development-режиме бэкенда проверка отключена; в production — обязателен.
     var apiKey: String
-        get() = prefs.getString(KEY_API_KEY, "") ?: ""
+        get() = prefs.getString(KEY_API_KEY, DEFAULT_API_KEY) ?: DEFAULT_API_KEY
         set(value) = prefs.edit().putString(KEY_API_KEY, value).apply()
 
     var defaultTone: String

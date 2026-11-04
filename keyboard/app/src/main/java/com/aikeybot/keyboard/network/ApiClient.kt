@@ -31,8 +31,8 @@ data class SpeechToTextResponse(val text: String)
  * Полнофункциональный сетевой клиент Android-клавиатуры
  */
 object ApiClient {
-    // 10.0.2.2 - локальный хост в эмуляторе Android Studio, динамически переопределяется из SettingsManager
-    var baseUrl: String = "http://10.0.2.2:8000/api/v1"
+    // Значение по умолчанию; динамически переопределяется из SettingsManager.
+    var baseUrl: String = "http://45.86.78.80/api/v1"
     var apiKey: String = ""
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()

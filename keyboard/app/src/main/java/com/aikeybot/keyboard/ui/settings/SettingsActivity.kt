@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.SettingsManager
@@ -110,6 +112,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var customPrompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
     var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
     var apiKey by remember { mutableStateOf(settingsManager.apiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
     var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
 
@@ -257,7 +260,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                             settingsManager.serverUrl = it
                         },
                         label = { Text("URL API-сервера") },
-                        placeholder = { Text("https://your-domain.amvera.io/api/v1") },
+                        placeholder = { Text("http://45.86.78.80/api/v1") },
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 1
                     )
@@ -270,7 +273,18 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         label = { Text("API-ключ (X-API-Key)") },
                         placeholder = { Text("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере") },
                         modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1
+                        maxLines = 1,
+                        // Секрет по умолчанию скрыт звёздочками, но поле редактируемое.
+                        visualTransformation = if (showApiKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            TextButton(onClick = { showApiKey = !showApiKey }) {
+                                Text(if (showApiKey) "🙈" else "👁")
+                            }
+                        }
                     )
                 }
             }
