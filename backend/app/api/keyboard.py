@@ -182,9 +182,9 @@ async def stylize_text(payload: StylizeRequest):
     return StylizeResponse(original=payload.text, stylized=result.strip(), style_used=payload.style)
 
 
-@router.post("/smart-reply", response_model=SmartReplyResponse, dependencies=[Depends(require_pro)])
+@router.post("/smart-reply", response_model=SmartReplyResponse)
 async def smart_reply(payload: SmartReplyRequest):
-    """Генерация 3 быстрых вариантов ответа (тариф Pro)."""
+    """Генерация 3 быстрых вариантов ответа нейросетью (доступно на любом тарифе)."""
     system = (
         "На основе входящего сообщения собеседника предложи ровно 3 кратких, естественных и вежливых варианта ответа:\n"
         "1. Позитивный (согласие/подтверждение)\n"
