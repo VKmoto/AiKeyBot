@@ -70,4 +70,10 @@ jobs:
 
       - name: Run Gradle Unit Tests
         working-directory: keyboard
-        run: gradle testDebugUnitTest --stacktrace
+        run: gradle :app:testDebugUnitTest :app:jacocoTestReport --stacktrace
+
+      - name: Upload Android coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-coverage
+          path: keyboard/app/build/reports/jacoco/jacocoTestReport
