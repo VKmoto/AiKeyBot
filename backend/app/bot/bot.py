@@ -378,9 +378,10 @@ async def cb_takeover_pause(callback: types.CallbackQuery):
         if bc:
             bc.takeover_paused_until = utcnow() + timedelta(minutes=30)
             await session.commit()
-            await safe_answer(callback, "🤫 Автоответчик приостановлен на 30 минут.", show_alert=True)
+            # Тост (полупрозрачное уведомление, исчезает само) — не модальный алерт.
+            await safe_answer(callback, "🤫 Автоответчик приостановлен на 30 минут.")
         else:
-            await safe_answer(callback, "Сначала привяжите бизнес-аккаунт в настройках Telegram.", show_alert=True)
+            await safe_answer(callback, "Сначала привяжите бизнес-аккаунт в настройках Telegram.")
 
 
 @business_router.callback_query(F.data == "show_faq_list")
