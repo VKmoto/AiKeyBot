@@ -27,12 +27,26 @@ data class SmartReplyResponse(val suggestions: List<String>)
 
 data class SpeechToTextResponse(val text: String)
 
+data class StatusResponse(
+    val ok: Boolean,
+    val tier: String = "start",
+    val ai_configured: Boolean = false
+)
+
+data class AiCheckResponse(
+    val ok: Boolean,
+    val tier: String = "start"
+)
+
+/** HTTP-ошибка сервера с кодом (401 — ключ, 403 — тариф, 502 — AI и т.п.). */
+class ApiException(val code: Int, message: String) : Exception(message)
+
 /**
  * Полнофункциональный сетевой клиент Android-клавиатуры
  */
 object ApiClient {
     // Значение по умолчанию; динамически переопределяется из SettingsManager.
-    var baseUrl: String = "http://45.86.78.80/api/v1"
+    var baseUrl: String = "https://aikeybot.ru/api/v1"
     var apiKey: String = ""
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()
@@ -79,6 +93,18 @@ object ApiClient {
         }
     }
 
+    /** Лёгкая проверка связи и валидности ключа (для индикатора в настройках). */
+    suspend fun checkStatus(): Result<StatusResponse> = withContext(Dispatchers.IO) {
+        getJson("/keyboard/status") { gson.fromJson(it, StatusResponse::class.java) }
+    }
+
+    /** Реальная проверка доступности AI (минимальный запрос к LLM). */
+    suspend fun checkAi(): Result<AiCheckResponse> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/ai-check", emptyMap<String, String>()) {
+            gson.fromJson(it, AiCheckResponse::class.java)
+        }
+    }
+
     /**
      * Высокоточный STT Whisper с удалением паразитов и авто-эмодзи
      */
@@ -104,7 +130,7 @@ object ApiClient {
                 val parsed = gson.fromJson(body, SpeechToTextResponse::class.java)
                 Result.success(parsed.text)
             } else {
-                Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
+                Result.failure(ApiException(response.code, "HTTP ${response.code}: ${response.message}"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -127,7 +153,27 @@ object ApiClient {
                 val responseStr = response.body?.string() ?: ""
                 Result.success(parser(responseStr))
             } else {
-                Result.failure(Exception("Ошибка сервера: ${response.code}"))
+                Result.failure(ApiException(response.code, response.body?.string() ?: ""))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private inline fun <R> getJson(endpoint: String, parser: (String) -> R): Result<R> {
+        return try {
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl$endpoint")
+                .get()
+            if (apiKey.isNotBlank()) {
+                requestBuilder.addHeader("X-API-Key", apiKey)
+            }
+            val response = client.newCall(requestBuilder.build()).execute()
+            if (response.isSuccessful) {
+                val body = response.body?.string() ?: ""
+                Result.success(parser(body))
+            } else {
+                Result.failure(ApiException(response.code, response.body?.string() ?: ""))
             }
         } catch (e: Exception) {
             Result.failure(e)

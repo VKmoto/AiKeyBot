@@ -16,7 +16,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,16 +28,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.network.ApiClient
+import com.aikeybot.keyboard.network.ApiException
 import com.aikeybot.keyboard.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Полноценный экран настроек приложения клавиатуры
@@ -43,8 +53,8 @@ class SettingsActivity : ComponentActivity() {
 
     private lateinit var settingsManager: SettingsManager
 
-    // Шаг онбординга: 0 = микрофон, 1 = буфер обмена, 2 = доступность, 3 = пройден.
-    private var onboardingStep by mutableStateOf(3)
+    // Шаг онбординга: 0 = микрофон, 1 = доступность, 2 = пройден.
+    private var onboardingStep by mutableStateOf(2)
 
     private val requestAudioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -61,13 +71,13 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsManager = SettingsManager(this)
-        onboardingStep = if (settingsManager.isOnboardingShown) 3 else 0
+        onboardingStep = if (settingsManager.isOnboardingShown) 2 else 0
 
         setContent {
             val isDark = isSystemInDarkTheme()
 
             // Разрешения запрашиваются по очереди: по одному на шаг.
-            if (onboardingStep < 3) {
+            if (onboardingStep < 2) {
                 OnboardingStepDialog(
                     step = onboardingStep,
                     onGrantMic = {
@@ -82,11 +92,11 @@ class SettingsActivity : ComponentActivity() {
                     onNext = { onboardingStep += 1 },
                     onFinish = {
                         settingsManager.isOnboardingShown = true
-                        onboardingStep = 3
+                        onboardingStep = 2
                     },
                     onOpenAccessibility = {
                         settingsManager.isOnboardingShown = true
-                        onboardingStep = 3
+                        onboardingStep = 2
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 )
@@ -116,9 +126,36 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
     var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
 
+    // Валидация полей подключения и постоянный индикатор связи.
+    var urlTouched by remember { mutableStateOf(false) }
+    var keyTouched by remember { mutableStateOf(false) }
+    var statusOk by remember { mutableStateOf<Boolean?>(null) }
+    var statusText by remember { mutableStateOf("Проверка связи…") }
+    var aiMessage by remember { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
+
+    // Постоянная проверка связи с сервером (зелёный/красный огонёк).
+    LaunchedEffect(Unit) {
+        while (true) {
+            ApiClient.baseUrl = serverUrl
+            ApiClient.apiKey = apiKey
+            ApiClient.checkStatus()
+                .onSuccess { status ->
+                    statusOk = true
+                    statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
+                }
+                .onFailure { error ->
+                    statusOk = false
+                    statusText = describeConnectionError(error)
+                }
+            delay(10_000)
+        }
+    }
 
     // Счётчик тапов по логотипу для разблокировки режима разработчика (как в Android сборке)
     var logoTapCount by remember { mutableStateOf(0) }
@@ -253,6 +290,28 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Постоянный индикатор связи с сервером.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when (statusOk) {
+                                        true -> SuccessGreen
+                                        false -> RecordingRed
+                                        else -> Color.Gray
+                                    }
+                                )
+                        )
+                        Text(text = statusText, fontSize = 12.sp, color = textColor)
+                    }
+
+                    val urlValid = isValidServerUrl(serverUrl)
                     OutlinedTextField(
                         value = serverUrl,
                         onValueChange = {
@@ -260,10 +319,39 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                             settingsManager.serverUrl = it
                         },
                         label = { Text("URL API-сервера") },
-                        placeholder = { Text("http://45.86.78.80/api/v1") },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1
+                        placeholder = { Text("https://aikeybot.ru/api/v1") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { if (!it.isFocused) urlTouched = true },
+                        maxLines = 1,
+                        singleLine = true,
+                        isError = urlTouched && !urlValid,
+                        supportingText = {
+                            if (urlTouched) {
+                                Text(
+                                    text = if (urlValid) "Адрес корректен" else "Нужен полный URL, например https://aikeybot.ru/api/v1",
+                                    color = if (urlValid) SuccessGreen else RecordingRed
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            urlTouched = true
+                            focusManager.clearFocus()
+                        }),
+                        colors = if (urlTouched && urlValid) {
+                            OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = SuccessGreen,
+                                unfocusedBorderColor = SuccessGreen,
+                                focusedContainerColor = SuccessGreen.copy(alpha = 0.08f),
+                                unfocusedContainerColor = SuccessGreen.copy(alpha = 0.08f)
+                            )
+                        } else {
+                            OutlinedTextFieldDefaults.colors()
+                        }
                     )
+
+                    val keyValid = isValidApiKey(apiKey)
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = {
@@ -272,9 +360,26 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         },
                         label = { Text("API-ключ (X-API-Key)") },
                         placeholder = { Text("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере") },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { if (!it.isFocused) keyTouched = true },
                         maxLines = 1,
-                        // Секрет по умолчанию скрыт звёздочками, но поле редактируемое.
+                        singleLine = true,
+                        isError = keyTouched && !keyValid,
+                        supportingText = {
+                            if (keyTouched) {
+                                Text(
+                                    text = if (keyValid) "Ключ заполнен" else "Ключ пустой или слишком короткий",
+                                    color = if (keyValid) SuccessGreen else RecordingRed
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            keyTouched = true
+                            focusManager.clearFocus()
+                        }),
+                        // Секрет скрыт звёздочками, но поле редактируемое.
                         visualTransformation = if (showApiKey) {
                             VisualTransformation.None
                         } else {
@@ -284,8 +389,43 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                             TextButton(onClick = { showApiKey = !showApiKey }) {
                                 Text(if (showApiKey) "🙈" else "👁")
                             }
+                        },
+                        colors = if (keyTouched && keyValid) {
+                            OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = SuccessGreen,
+                                unfocusedBorderColor = SuccessGreen,
+                                focusedContainerColor = SuccessGreen.copy(alpha = 0.08f),
+                                unfocusedContainerColor = SuccessGreen.copy(alpha = 0.08f)
+                            )
+                        } else {
+                            OutlinedTextFieldDefaults.colors()
                         }
                     )
+
+                    Button(
+                        onClick = {
+                            ApiClient.baseUrl = serverUrl
+                            ApiClient.apiKey = apiKey
+                            scope.launch {
+                                val result = ApiClient.checkAi()
+                                aiMessage = result.fold(
+                                    onSuccess = { response ->
+                                        if (response.tier == "pro" || response.tier == "business") {
+                                            "AI работает ✅ (тариф ${response.tier.uppercase()})"
+                                        } else {
+                                            "AI работает ✅, но тариф ${response.tier.uppercase()}: голос (Whisper) и стилизация недоступны — нужен PRO."
+                                        }
+                                    },
+                                    onFailure = { error -> describeAiError(error) }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Проверить AI", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
 
@@ -434,8 +574,47 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+
+            aiMessage?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { aiMessage = null },
+                    title = { Text("Проверка AI") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = { aiMessage = null }) { Text("OK") }
+                    }
+                )
+            }
         }
     }
+}
+
+private fun isValidServerUrl(value: String): Boolean {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty()) return false
+    val uri = try {
+        Uri.parse(trimmed)
+    } catch (_: Exception) {
+        return false
+    }
+    return (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()
+}
+
+private fun isValidApiKey(value: String): Boolean = value.trim().length >= 8
+
+private fun describeConnectionError(error: Throwable): String = when {
+    error is ApiException && error.code == 401 -> "Неверный API-ключ"
+    error is ApiException && error.code == 403 -> "Тариф не позволяет"
+    error is ApiException -> "Сервер вернул код ${error.code}"
+    else -> "Нет связи с сервером"
+}
+
+private fun describeAiError(error: Throwable): String = when {
+    error is ApiException && error.code == 401 -> "Неверный API-ключ (X-API-Key). Проверьте ключ в настройках."
+    error is ApiException && error.code == 403 -> "Тариф не позволяет использовать AI. Оформите PRO."
+    error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
+    error is ApiException -> "Сервер вернул код ${error.code}."
+    else -> "Нет Интернета или сервер недоступен."
 }
 
 @Composable
@@ -480,9 +659,8 @@ fun SettingsActionItem(
 }
 
 /**
- * Диалог первого запуска: разрешения запрашиваются ПО ОЧЕРЕДИ, по одному на шаг.
- * 0 — микрофон (системное разрешение), 1 — буфер обмена (пояснение, разрешения нет),
- * 2 — служба доступности (открывается в системных настройках).
+ * Диалог первого запуска: разрешения запрашиваются ПО ОЧЕРЕДИ.
+ * 0 — микрофон (системное разрешение), 1 — служба доступности (системные настройки).
  */
 @Composable
 private fun OnboardingStepDialog(
@@ -492,52 +670,41 @@ private fun OnboardingStepDialog(
     onFinish: () -> Unit,
     onOpenAccessibility: () -> Unit
 ) {
-    val total = 3
+    val total = 2
     AlertDialog(
         onDismissRequest = { /* требуем осознанный выбор */ },
         title = { Text("Настройка доступа (${step + 1} из $total)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (step) {
-                    0 -> {
-                        Text("🎙 Микрофон", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(
-                            "Нужен для голосовой диктовки (Whisper). Аудио записывается только пока вы держите кнопку «Голос» и отправляется на ваш сервер — нигде не сохраняется.",
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
-                    }
-                    1 -> {
-                        Text("📋 Буфер обмена", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(
-                            "Отдельного разрешения на буфер обмена в Android нет — клавиатура читает его по умолчанию, пока открыта. Мы используем это для подсказок Smart Reply и поиска по скопированному тексту. Отключить можно в настройках клавиатуры.",
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
-                    }
-                    else -> {
-                        Text("♿ Служба доступности (опционально)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(
-                            "Позволяет читать входящие сообщения в любом мессенджере и предлагать ответы без ручного копирования. Включается отдельно в системных настройках и в любой момент отключается.",
-                            fontSize = 13.sp,
-                            color = Color.Gray
-                        )
-                    }
+                if (step == 0) {
+                    Text("🎙 Микрофон", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(
+                        "Нужен для голосовой диктовки (Whisper). Аудио записывается только пока вы держите кнопку «Голос» и отправляется на ваш сервер — нигде не сохраняется.",
+                        fontSize = 13.sp,
+                        color = Color.Gray
+                    )
+                } else {
+                    Text("♿ Служба доступности (опционально)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(
+                        "Позволяет читать входящие сообщения в любом мессенджере и предлагать ответы без ручного копирования. Включается отдельно в системных настройках и в любой момент отключается.",
+                        fontSize = 13.sp,
+                        color = Color.Gray
+                    )
                 }
             }
         },
         confirmButton = {
-            when (step) {
-                0 -> TextButton(onClick = onGrantMic) { Text("Разрешить") }
-                1 -> TextButton(onClick = onNext) { Text("Далее") }
-                else -> TextButton(onClick = onOpenAccessibility) { Text("Открыть настройки") }
+            if (step == 0) {
+                TextButton(onClick = onGrantMic) { Text("Разрешить") }
+            } else {
+                TextButton(onClick = onOpenAccessibility) { Text("Открыть настройки") }
             }
         },
         dismissButton = {
-            when (step) {
-                0 -> TextButton(onClick = onNext) { Text("Пропустить") }
-                2 -> TextButton(onClick = onFinish) { Text("Готово") }
-                else -> {}
+            if (step == 0) {
+                TextButton(onClick = onNext) { Text("Пропустить") }
+            } else {
+                TextButton(onClick = onFinish) { Text("Готово") }
             }
         }
     )

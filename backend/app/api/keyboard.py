@@ -236,3 +236,47 @@ async def speech_to_text(file: UploadFile = File(...)):
                 os.remove(temp_path)
             except OSError:
                 pass
+
+
+class StatusResponse(BaseModel):
+    ok: bool
+    tier: str
+    ai_configured: bool
+
+
+class AiCheckResponse(BaseModel):
+    ok: bool
+    tier: str
+
+
+@router.get("/status", response_model=StatusResponse)
+async def keyboard_status():
+    """
+    Лёгкая проверка связи и ключа — для индикатора в настройках клавиатуры.
+    Защищена тем же X-API-Key, что и остальные эндпоинты клавиатуры.
+    """
+    return StatusResponse(
+        ok=True,
+        tier=await resolve_owner_tier(),
+        ai_configured=bool(settings.AI_API_KEY),
+    )
+
+
+@router.post("/ai-check", response_model=AiCheckResponse)
+async def ai_check():
+    """
+    Реальная проверка доступности AI: минимальный запрос к LLM.
+    Возвращает 502 с причиной, если провайдер не ответил.
+    """
+    try:
+        await ai_router.complete(
+            prompt="ping",
+            system_prompt="Ответь одним словом: ok",
+            model=settings.AI_FAST_MODEL,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI недоступен: {exc}",
+        )
+    return AiCheckResponse(ok=True, tier=await resolve_owner_tier())
