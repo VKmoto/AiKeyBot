@@ -69,6 +69,40 @@ async def resolve_business_owner(connection_id: str):
 
 
 # ---------------------------------------------------------
+# Панели в ЛС владельца: /start удаляет предыдущие меню
+# ---------------------------------------------------------
+
+_owner_panels: dict[int, list[int]] = {}
+_MAX_TRACKED_PANELS = 30
+
+
+def _track_panel(chat_id: int, message_id: int) -> None:
+    ids = _owner_panels.setdefault(chat_id, [])
+    ids.append(message_id)
+    if len(ids) > _MAX_TRACKED_PANELS:
+        del ids[: len(ids) - _MAX_TRACKED_PANELS]
+
+
+async def clear_owner_panels(chat_id: int) -> None:
+    """Удаляет ранее отправленные меню/панели в ЛС владельца (старые — игнорируются)."""
+    if not bot:
+        return
+    for message_id in _owner_panels.pop(chat_id, []):
+        try:
+            await bot.delete_message(chat_id, message_id)
+        except Exception:
+            pass
+
+
+async def safe_answer(callback: types.CallbackQuery, text: str = "", show_alert: bool = False) -> None:
+    """callback.answer может падать на устаревшем запросе — не даём этому ломать обработчик."""
+    try:
+        await callback.answer(text, show_alert=show_alert)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------
 # 1. Личный кабинет владельца бота в ЛС (/start)
 # ---------------------------------------------------------
 
@@ -117,6 +151,9 @@ async def handle_owner_start(message: types.Message):
             session.add(user)
             await session.commit()
 
+    # /start начинается «с нуля»: удаляем прошлые меню и панели в этом чате.
+    await clear_owner_panels(message.chat.id)
+
     kb = InlineKeyboardBuilder()
     kb.button(text="⏸ Пауза автоответа (30 мин)", callback_data="takeover_pause_30")
     kb.button(text="📋 Мои FAQ и шаблоны", callback_data="show_faq_list")
@@ -131,7 +168,8 @@ async def handle_owner_start(message: types.Message):
         f"🤖 AI-модель: `{settings.AI_DEFAULT_MODEL}`\n\n"
         f"Для подключения к диалогам привяжите бота в **Настройки → Telegram Business → Чат-боты**."
     )
-    await message.answer(text, reply_markup=kb.as_markup(), parse_mode="Markdown")
+    sent = await message.answer(text, reply_markup=kb.as_markup(), parse_mode="Markdown")
+    _track_panel(message.chat.id, sent.message_id)
 
 
 # ---------------------------------------------------------
@@ -340,9 +378,9 @@ async def cb_takeover_pause(callback: types.CallbackQuery):
         if bc:
             bc.takeover_paused_until = utcnow() + timedelta(minutes=30)
             await session.commit()
-            await callback.answer("🤫 Автоответчик приостановлен на 30 минут.", show_alert=True)
+            await safe_answer(callback, "🤫 Автоответчик приостановлен на 30 минут.", show_alert=True)
         else:
-            await callback.answer("Сначала привяжите бизнес-аккаунт в настройках Telegram.", show_alert=True)
+            await safe_answer(callback, "Сначала привяжите бизнес-аккаунт в настройках Telegram.", show_alert=True)
 
 
 @business_router.callback_query(F.data == "show_faq_list")
@@ -366,8 +404,9 @@ async def cb_show_faq_list(callback: types.CallbackQuery):
                 "• `/price` — Прайс-лист и интерактивная запись\n\n"
                 "Вы можете переопределить их под свой бизнес."
             )
-        await callback.message.answer(text, parse_mode="Markdown")
-        await callback.answer()
+        sent = await callback.message.answer(text, parse_mode="Markdown")
+        _track_panel(callback.message.chat.id, sent.message_id)
+        await safe_answer(callback)
 
 
 @business_router.callback_query(F.data == "show_bookings")
@@ -390,14 +429,15 @@ async def cb_show_bookings(callback: types.CallbackQuery):
             text = "📅 **Последние записи клиентов:**\n\n" + "\n".join(lines)
         else:
             text = "📅 У вас пока нет активных записей клиентов."
-        await callback.message.answer(text, parse_mode="Markdown")
-        await callback.answer()
+        sent = await callback.message.answer(text, parse_mode="Markdown")
+        _track_panel(callback.message.chat.id, sent.message_id)
+        await safe_answer(callback)
 
 
 @business_router.callback_query(F.data == "generate_daily_summary")
 async def cb_generate_daily_summary(callback: types.CallbackQuery):
     """Генерация дневного дайджеста для владельца"""
-    await callback.answer("📊 Формирую дайджест активности...")
+    await safe_answer(callback, "📊 Формирую дайджест активности...")
     async with async_session() as session:
         res_user = await session.execute(select(User).where(User.telegram_id == callback.from_user.id))
         user = res_user.scalar_one_or_none()
@@ -416,7 +456,8 @@ async def cb_generate_daily_summary(callback: types.CallbackQuery):
         f"• Статус автоответчика: **Активен**\n\n"
         f"Все входящие сообщения клиентов обработаны в штатном режиме."
     )
-    await callback.message.answer(summary_text, parse_mode="Markdown")
+    sent = await callback.message.answer(summary_text, parse_mode="Markdown")
+    _track_panel(callback.message.chat.id, sent.message_id)
 
 
 @business_router.callback_query(F.data.startswith("slot#"))
@@ -428,7 +469,7 @@ async def cb_slot_selection(callback: types.CallbackQuery):
 
     row = await resolve_business_owner(connection_id)
     if not row:
-        await callback.answer("Запись недоступна. Обратитесь напрямую к владельцу.", show_alert=True)
+        await safe_answer(callback, "Запись недоступна. Обратитесь напрямую к владельцу.", show_alert=True)
         return
     _, owner = row
 
@@ -444,7 +485,7 @@ async def cb_slot_selection(callback: types.CallbackQuery):
         session.add(booking)
         await session.commit()
 
-    await callback.answer("✅ Вы успешно записаны!", show_alert=True)
+    await safe_answer(callback, "✅ Вы успешно записаны!", show_alert=True)
     if bot and callback.message:
         await bot.send_message(
             business_connection_id=connection_id,
@@ -465,7 +506,7 @@ async def cb_book_service(callback: types.CallbackQuery):
 
     row = await resolve_business_owner(connection_id)
     if not row:
-        await callback.answer("Сервис записи недоступен.", show_alert=True)
+        await safe_answer(callback, "Сервис записи недоступен.", show_alert=True)
         return
 
     if bot and callback.message:
@@ -475,7 +516,7 @@ async def cb_book_service(callback: types.CallbackQuery):
             text="Выберите подходящий слот для записи:",
             reply_markup=build_slots_keyboard(connection_id)
         )
-    await callback.answer()
+    await safe_answer(callback)
 
 
 @business_router.callback_query(F.data.startswith("pay_service#"))
@@ -485,7 +526,7 @@ async def cb_pay_service(callback: types.CallbackQuery):
 
     row = await resolve_business_owner(connection_id)
     if not row:
-        await callback.answer("Оплата недоступна.", show_alert=True)
+        await safe_answer(callback, "Оплата недоступна.", show_alert=True)
         return
     _, owner = row
 
@@ -518,7 +559,7 @@ async def cb_pay_service(callback: types.CallbackQuery):
             text="Счет на оплату консультации сформирован (3 000 ₽):",
             reply_markup=kb.as_markup()
         )
-    await callback.answer()
+    await safe_answer(callback)
 
 
 # ---------------------------------------------------------

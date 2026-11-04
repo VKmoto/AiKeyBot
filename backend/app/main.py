@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -12,6 +13,20 @@ from app.api.payments import router as payments_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("aikeybot")
+
+# Защита от повторной доставки одного и того же обновления Telegram.
+# Если обработчик упадёт и Telegram повторит запрос — ответы не продублируются.
+_seen_update_ids: "OrderedDict[int, None]" = OrderedDict()
+_SEEN_UPDATES_LIMIT = 2000
+
+
+def _is_duplicate_update(update_id: int) -> bool:
+    if update_id in _seen_update_ids:
+        return True
+    _seen_update_ids[update_id] = None
+    if len(_seen_update_ids) > _SEEN_UPDATES_LIMIT:
+        _seen_update_ids.popitem(last=False)
+    return False
 
 
 @asynccontextmanager
@@ -70,8 +85,19 @@ async def telegram_webhook(request: Request):
             return JSONResponse(status_code=403, content={"status": "forbidden"})
 
         update_dict = await request.json()
-        update = Update.model_validate(update_dict, context={"bot": bot})
-        await dp.feed_update(bot, update)
+        update_id = update_dict.get("update_id")
+
+        # Повторная доставка того же обновления — молча подтверждаем и не обрабатываем.
+        if isinstance(update_id, int) and _is_duplicate_update(update_id):
+            logger.info("Повторное обновление %s проигнорировано", update_id)
+            return {"status": "ok"}
+
+        try:
+            update = Update.model_validate(update_dict, context={"bot": bot})
+            await dp.feed_update(bot, update)
+        except Exception:
+            # Всегда отвечаем 200: иначе Telegram повторяет доставку и ответы дублируются.
+            logger.exception("Ошибка обработки обновления %s", update_id)
     return {"status": "ok"}
 
 
