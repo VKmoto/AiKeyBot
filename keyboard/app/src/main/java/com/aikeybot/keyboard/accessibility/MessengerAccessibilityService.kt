@@ -106,7 +106,7 @@ class MessengerAccessibilityService : AccessibilityService() {
         if (className.contains("Button", ignoreCase = true)) return false
 
         // Не интерактивные элементы (кнопки, чекбоксы, переключатели, кликабельные строки).
-        if (node.isButton || node.isCheckable || node.isEditable || node.isClickable) return false
+        if (node.isCheckable || node.isEditable || node.isClickable) return false
         if (hasClickableParent(node)) return false
 
         // Только внутри списка сообщений.
@@ -118,10 +118,11 @@ class MessengerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    /** Родитель-контейнер кликабельный → это пункт меню / строка настройки, а не сообщение. */
+    /** Родитель-контейнер кликабельный или кнопка → это пункт меню / строка настройки, а не сообщение. */
     private fun hasClickableParent(node: AccessibilityNodeInfo): Boolean {
         val parent = node.parent ?: return false
-        return parent.isClickable || parent.isButton
+        val parentClass = parent.className?.toString() ?: ""
+        return parent.isClickable || parentClass.contains("Button", ignoreCase = true)
     }
 
     private fun isInsideScrollableList(node: AccessibilityNodeInfo): Boolean {
