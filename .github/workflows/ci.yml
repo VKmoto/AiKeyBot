@@ -27,7 +27,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-          pip install pytest pytest-asyncio flake8 httpx greenlet aiosqlite python-multipart
+          pip install pytest pytest-asyncio pytest-cov flake8 httpx greenlet aiosqlite python-multipart
 
       - name: Lint with Flake8
         run: |
@@ -44,7 +44,7 @@ jobs:
           DATABASE_URL: sqlite+aiosqlite:///./test.db
           PYTHONPATH: backend
         run: |
-          pytest backend/tests -v -o asyncio_default_fixture_loop_scope=function
+          pytest backend/tests -v --cov=app --cov-report=term-missing -o asyncio_default_fixture_loop_scope=function
 
   # -------------------------------------------------------------
   # Job 2: Android Keyboard CI (Kotlin / Gradle Check)
