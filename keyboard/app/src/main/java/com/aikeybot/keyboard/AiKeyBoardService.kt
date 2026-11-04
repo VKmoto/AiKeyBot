@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -86,6 +87,9 @@ class AiKeyBoardService : InputMethodService(),
     private val swipeControllerState = mutableStateOf<SwipeGestureController?>(null)
     private var swipeKeys: List<SwipeKey> = emptyList()
     private var swipeWords: List<WordEntry> = emptyList()
+    private var swipeWordsLoaded = false
+    private var swipeBuildInProgress = false
+    private var swipeBuiltForKeys: List<SwipeKey> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
@@ -100,6 +104,16 @@ class AiKeyBoardService : InputMethodService(),
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.apiKey = settingsManager.apiKey
+
+        // Словарь свайп-набора большой — читаем и индексируем в фоне.
+        serviceScope.launch(Dispatchers.Default) {
+            val words = loadSwipeWords()
+            withContext(Dispatchers.Main) {
+                swipeWords = words
+                swipeWordsLoaded = true
+                buildSwipeEngine()
+            }
+        }
     }
 
     override fun onInit(status: Int) {
@@ -115,6 +129,9 @@ class AiKeyBoardService : InputMethodService(),
         ApiClient.apiKey = settingsManager.apiKey
         if (!settingsManager.isSwipeTypingEnabled) {
             swipeControllerState.value = null
+            swipeBuiltForKeys = emptyList()
+        } else {
+            buildSwipeEngine()
         }
         checkClipboard()
     }
@@ -167,7 +184,7 @@ class AiKeyBoardService : InputMethodService(),
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
                     swipeController = swipeControllerState.value,
-                    onSwipeGeometry = { keys -> ensureSwipeEngine(keys) },
+                    onSwipeGeometry = { keys -> onSwipeGeometry(keys) },
                     onSwipeDecoded = { candidates -> insertTopSwipeCandidate(candidates) },
                     onCloseSheet = { activeSheet.value = ModalSheetType.None },
                     onToneSelected = { tone -> handleApplyTone(tone) },
@@ -484,21 +501,41 @@ class AiKeyBoardService : InputMethodService(),
         }
     }
 
+    /** Пришла новая геометрия клавиш — запоминаем и (пере)собираем движок. */
+    private fun onSwipeGeometry(keys: List<SwipeKey>) {
+        if (!settingsManager.isSwipeTypingEnabled || keys.isEmpty()) return
+        if (keys == swipeKeys) return
+        swipeKeys = keys
+        buildSwipeEngine()
+    }
+
     /**
-     * Создаёт/пересоздаёт движок свайп-набора под текущую геометрию клавиш.
+     * Создаёт движок свайп-набора в фоне (словарь ~70k слов) и публикует контроллер.
      * Точка замены движка (AnySoftKeyboard ↔ CleverKeys) — [SwipeTypingProvider].
      */
-    private fun ensureSwipeEngine(keys: List<SwipeKey>) {
-        if (!settingsManager.isSwipeTypingEnabled || keys.isEmpty()) return
-        if (keys == swipeKeys && swipeControllerState.value != null) return
+    private fun buildSwipeEngine() {
+        if (!settingsManager.isSwipeTypingEnabled) return
+        if (swipeKeys.isEmpty() || !swipeWordsLoaded || swipeWords.isEmpty()) return
+        if (swipeBuildInProgress) return
+        if (swipeBuiltForKeys == swipeKeys && swipeControllerState.value != null) return
 
-        swipeKeys = keys
-        if (swipeWords.isEmpty()) swipeWords = loadSwipeWords()
-        if (swipeWords.isEmpty()) return
+        val keys = swipeKeys
+        val words = swipeWords
+        swipeBuildInProgress = true
 
-        val engine = SwipeTypingProvider.create(SwipeEngineType.ANYSOFT_KEYBOARD, keys) ?: return
-        engine.setDictionary(swipeWords)
-        swipeControllerState.value = SwipeGestureController(engine)
+        serviceScope.launch(Dispatchers.Default) {
+            val engine = SwipeTypingProvider.create(SwipeEngineType.ANYSOFT_KEYBOARD, keys)
+            if (engine != null) engine.setDictionary(words)
+            withContext(Dispatchers.Main) {
+                swipeBuildInProgress = false
+                if (engine != null) {
+                    swipeBuiltForKeys = keys
+                    swipeControllerState.value = SwipeGestureController(engine)
+                }
+                // Геометрия могла измениться, пока шла сборка (поворот/смена раскладки).
+                if (swipeKeys != keys) buildSwipeEngine()
+            }
+        }
     }
 
     private fun loadSwipeWords(): List<WordEntry> = try {
