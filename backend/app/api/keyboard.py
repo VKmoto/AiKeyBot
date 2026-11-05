@@ -206,10 +206,18 @@ async def _ai_complete(prompt: str, system_prompt: str, model: str | None = None
     """Вызов LLM с понятной 502-ошибкой вместо 500 и стектрейса."""
     try:
         return await ai_router.complete(prompt=prompt, system_prompt=system_prompt, model=model)
+    except HTTPException:
+        raise
     except AIProviderError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"AI-провайдер отклонил запрос ({exc.status_code}): {exc.message}",
+        ) from exc
+    except Exception as exc:
+        # Любая неожиданная ошибка AI-слоя тоже должна быть 502, а не 500.
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI недоступен: {exc}",
         ) from exc
 
 
