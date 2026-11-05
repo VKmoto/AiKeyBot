@@ -161,6 +161,8 @@ POST /api/v1/keyboard/fix-spelling
 
 Это сделано через механизм **зависимостей (dependencies)** FastAPI: общая проверка подключается к роутеру, а Pro-проверка — к конкретным эндпоинтам.
 
+**Лимиты длины в DTO** (Pydantic): `text` и `context_text` — до 4000 символов, `style` — до `MAX_STYLE_LENGTH = 600` (это строка «Название: промпт» из клавиатуры), `target_language` — 32, `/places` — 1000. Превышение даёт `422`, поэтому клиент проверяет длину до отправки и показывает понятное сообщение. Если меняете лимит на сервере — обновите его и в `AiKeyBoardService` (`MAX_AI_TEXT`, `MAX_PLACES_TEXT`).
+
 ### 5.2. aiogram — Telegram-бот
 
 [aiogram](https://docs.aiogram.dev) — библиотека для создания Telegram-ботов.

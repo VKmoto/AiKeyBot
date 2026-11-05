@@ -195,6 +195,14 @@ object UiStrings {
     val aiNoNetwork get() = tr("Нет Интернета или сервер недоступен.", "No internet or the server is unreachable.")
     val aiTimeout get() =
         tr("AI не ответила за 15 секунд — попробуйте ещё раз.", "AI did not respond within 15 seconds — try again.")
+    val serverRejected get() = tr(
+        "Сервер отклонил запрос: текст или стиль слишком длинные либо пустые.",
+        "The server rejected the request: the text or style is too long or empty."
+    )
+    fun textTooLong(limit: Int) = tr(
+        "Текст длиннее $limit символов — AI его не примет. Сократите текст и повторите.",
+        "The text is longer than $limit characters and cannot be sent to AI."
+    )
 
     val promoNotFound get() = tr("Промокод не найден.", "Promo code not found.")
     val promoUsed get() = tr("Промокод уже использован.", "Promo code already used.")

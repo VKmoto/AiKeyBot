@@ -128,6 +128,49 @@ async def test_text_too_long_returns_422(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_stylize_accepts_long_custom_style(monkeypatch):
+    """Пользовательский стиль в пару предложений — штатный сценарий, а не 422.
+
+    Регрессия: лимит поля style был 64 символа, поэтому стиль вида
+    «Название: промпт» длиннее одного предложения падал с 422, и в клавиатуре
+    это выглядело как «нажал — и ничего не произошло».
+    """
+    _testing(monkeypatch)
+    captured = {}
+
+    async def fake_complete(*args, **kwargs):
+        captured["system"] = kwargs.get("system_prompt", "")
+        return "  готовый текст  "
+
+    monkeypatch.setattr(ai_router, "complete", fake_complete)
+    long_style = "Дружелюбный продавец: " + "Пиши тепло и коротко, с эмодзи. " * 15
+    assert 64 < len(long_style) <= kb.MAX_STYLE_LENGTH
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/stylize",
+            json={"text": "привет", "style": long_style},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["stylized"] == "готовый текст"
+    assert body["style_used"] == long_style
+    assert long_style in captured["system"]
+
+
+@pytest.mark.asyncio
+async def test_stylize_rejects_style_over_limit(monkeypatch):
+    _testing(monkeypatch)
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/stylize",
+            json={"text": "привет", "style": "я" * (kb.MAX_STYLE_LENGTH + 1)},
+        )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_stt_too_large_returns_413(monkeypatch):
     _testing(monkeypatch)
     monkeypatch.setattr(settings, "MAX_STT_UPLOAD_BYTES", 10)

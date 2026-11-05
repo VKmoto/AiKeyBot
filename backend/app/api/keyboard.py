@@ -180,9 +180,15 @@ class TranslateResponse(BaseModel):
     translated: str
     detected_source: str = "auto"
 
+# Пользовательский стиль приходит из клавиатуры одной строкой «Название: промпт»
+# (в приложении название ≤ 40 символов, промпт ≤ 500). Старый лимит 64 символа
+# отбрасывал любой стиль длиннее одного предложения: запрос падал с 422, а в
+# клавиатуре это выглядело как «нажал — и ничего не произошло».
+MAX_STYLE_LENGTH = 600
+
 class StylizeRequest(BaseModel):
     text: str = Field(..., max_length=4000)
-    style: str = Field(..., max_length=64)
+    style: str = Field(..., max_length=MAX_STYLE_LENGTH)
 
 class StylizeResponse(BaseModel):
     original: str

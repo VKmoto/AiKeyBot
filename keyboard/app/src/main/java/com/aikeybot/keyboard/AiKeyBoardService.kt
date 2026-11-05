@@ -33,6 +33,7 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
+import com.aikeybot.keyboard.network.ApiException
 import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeDictionary
 import com.aikeybot.keyboard.swipe.SwipeEngineType
@@ -137,6 +138,12 @@ class AiKeyBoardService : InputMethodService(),
 
         /** Сколько символов читаем из поля, когда оно выбрано источником действия. */
         const val INPUT_SOURCE_LIMIT = 600
+
+        /** Лимит текста на стороне сервера (backend/app/api/keyboard.py): длиннее — 422. */
+        const val MAX_AI_TEXT = 4000
+
+        /** У `/keyboard/places` лимит ниже — 1000 символов. */
+        const val MAX_PLACES_TEXT = 1000
     }
 
     override fun onCreate() {
@@ -514,6 +521,7 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
+        if (!ensureSourceFits(source)) return
 
         isLoadingAi.value = true
         serviceScope.launch {
@@ -524,7 +532,7 @@ class AiKeyBoardService : InputMethodService(),
                 replaceAllInput(corrected)
                 Toast.makeText(this@AiKeyBoardService, UiStrings.fixDone, Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, UiStrings.error(err.message), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.error(describeAiFailure(err)), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -574,6 +582,7 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
+        if (!ensureSourceFits(source)) return
 
         // Пользовательский стиль — отдельная запись в списке; его промпт уходит в LLM.
         val custom = settingsManager.customStyles().firstOrNull { it.title == toneName }
@@ -593,7 +602,7 @@ class AiKeyBoardService : InputMethodService(),
                 replaceAllInput(stylized)
                 Toast.makeText(this@AiKeyBoardService, UiStrings.toneChanged(toneName), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, UiStrings.styleError(err.message), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.styleError(describeAiFailure(err)), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -610,6 +619,7 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
+        if (!ensureSourceFits(source)) return
 
         settingsManager.recordLanguageUsage(targetLang)
         languageUsageState.value = settingsManager.languageUsage()
@@ -622,7 +632,7 @@ class AiKeyBoardService : InputMethodService(),
                 replaceAllInput(translated)
                 Toast.makeText(this@AiKeyBoardService, UiStrings.translatedTo(targetLang), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, UiStrings.translateError(err.message), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.translateError(describeAiFailure(err)), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -651,6 +661,7 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
+        if (!ensureSourceFits(source, MAX_PLACES_TEXT)) return
         isLoadingAi.value = true
         serviceScope.launch {
             val result = ApiClient.findPlaces(source)
@@ -664,7 +675,7 @@ class AiKeyBoardService : InputMethodService(),
             }.onFailure { error ->
                 Toast.makeText(
                     this@AiKeyBoardService,
-                    UiStrings.searchError(error.message),
+                    UiStrings.searchError(describeAiFailure(error)),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -722,6 +733,7 @@ class AiKeyBoardService : InputMethodService(),
      * При ошибке честно сообщаем, а не подставляем стандартные ответы.
      */
     private fun handleSmartReply(contextText: String) {
+        if (!ensureSourceFits(contextText)) return
         isLoadingAi.value = true
         serviceScope.launch {
             val result = ApiClient.getSmartReplies(contextText)
@@ -735,11 +747,32 @@ class AiKeyBoardService : InputMethodService(),
             }.onFailure { err ->
                 Toast.makeText(
                     this@AiKeyBoardService,
-                    UiStrings.aiError(err.message),
+                    UiStrings.aiError(describeAiFailure(err)),
                     Toast.LENGTH_LONG
                 ).show()
             }
         }
+    }
+
+    /**
+     * Проверяет длину текста под лимит конкретного эндпоинта, чтобы не получить 422,
+     * который раньше выглядел как «нажал — и ничего не произошло».
+     */
+    private fun ensureSourceFits(source: String, limit: Int = MAX_AI_TEXT): Boolean {
+        if (source.length <= limit) return true
+        Toast.makeText(this, UiStrings.textTooLong(limit), Toast.LENGTH_LONG).show()
+        return false
+    }
+
+    /** Понятный текст ошибки AI-запроса вместо сырого JSON от сервера. */
+    private fun describeAiFailure(error: Throwable): String = when {
+        error is ApiException && error.code == 422 -> UiStrings.serverRejected
+        error is ApiException && error.code == 403 -> UiStrings.aiTierDenied
+        error is ApiException && error.code == 401 -> UiStrings.aiInvalidKey
+        error is ApiException && error.code == 502 -> UiStrings.aiOffline
+        error is java.net.SocketTimeoutException -> UiStrings.aiTimeout
+        error is ApiException -> UiStrings.connCode(error.code)
+        else -> error.message ?: UiStrings.aiNoNetwork
     }
 
     private fun openSettingsScreen() {
