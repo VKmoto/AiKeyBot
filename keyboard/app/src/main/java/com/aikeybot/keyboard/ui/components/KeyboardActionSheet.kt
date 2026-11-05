@@ -306,10 +306,33 @@ private fun ToneItem(name: String, desc: String, bg: Color, textColor: Color, on
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Text(text = name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = textColor)
-            Text(text = desc, fontSize = 10.sp, color = textColor.copy(alpha = 0.6f))
+        // weight(1f) обязателен: без него длинный промпт занимал всю ширину строки,
+        // и подпись «Выбрать» измерялась последней и сжималась в ноль — её не было видно.
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = desc,
+                fontSize = 10.sp,
+                color = textColor.copy(alpha = 0.6f),
+                // Промпт может быть длиной в пару предложений; строка должна
+                // оставаться компактной, чтобы в шторку влезало несколько стилей.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Text(text = UiStrings.choose, fontSize = 11.sp, color = AiAccent, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = UiStrings.choose,
+            fontSize = 11.sp,
+            color = AiAccent,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 8.dp)
+        )
     }
 }
