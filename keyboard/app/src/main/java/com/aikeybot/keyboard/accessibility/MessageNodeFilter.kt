@@ -52,24 +52,6 @@ object MessageNodeFilter {
         return true
     }
 
-    private val ACTION_PREFIXES = listOf(
-        "ответить, ",
-        "ответить: ",
-        "reply, ",
-        "reply: "
-    )
-
-    /** Убирает служебные префиксы TalkBack вроде «Ответить, ». */
-    fun cleanText(raw: String): String {
-        var text = raw.trim()
-        for (prefix in ACTION_PREFIXES) {
-            if (text.startsWith(prefix, ignoreCase = true)) {
-                text = text.substring(prefix.length).trim()
-            }
-        }
-        return text
-    }
-
     fun isServiceLabel(text: String): Boolean {
         // Таймстемпы: 12:34, 12.34, 12:34:56
         if (text.matches(Regex("^\\d{1,2}[:.]\\d{2}([:.]\\d{2})?$"))) return true

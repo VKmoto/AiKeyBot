@@ -123,7 +123,7 @@ class MessengerAccessibilityService : AccessibilityService() {
             // contentDescription (кастомная ячейка сообщения, TalkBack-описание).
             val rawText = child.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             val description = child.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            val text = (rawText ?: description)?.let { MessageNodeFilter.cleanText(it) }
+            val text = rawText ?: description
             val fromDescription = rawText == null && description != null
 
             if (isMessageCandidate(child, text, fromDescription)) {
