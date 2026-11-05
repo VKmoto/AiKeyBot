@@ -1,17 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Два подтипа (ru/en) — это штатный механизм Android для языков IME:
-  системный переключатель (глобус) умеет переключать только подтипы,
-  а о внутренней раскладке клавиатуры он не знает.
+  Один нейтральный подтип: система показывает одну клавиатуру.
+  Язык RU/EN переключается нашей клавишей 🌐 внутри клавиатуры.
 -->
-<input-method xmlns:android="http://schemas.android.com/apk/res/android"
-    android:supportsSwitchingToNextInputMethod="true">
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
     <subtype
-        android:label="@string/subtype_ru"
-        android:imeSubtypeLocale="ru_RU"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="@string/subtype_en"
-        android:imeSubtypeLocale="en_US"
+        android:label="@string/keyboard_label"
         android:imeSubtypeMode="keyboard" />
 </input-method>
