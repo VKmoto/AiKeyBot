@@ -199,3 +199,25 @@ async def test_tier_switch_updates_owner(monkeypatch):
     async with async_session() as session:
         user = (await session.execute(select(User).where(User.telegram_id == 4242))).scalar_one()
     assert user.tier == "pro"
+
+
+@pytest.mark.asyncio
+async def test_fix_spelling_provider_error_returns_502(monkeypatch):
+    """403/429 от AI-провайдера должны превращаться в 502 с причиной, а не в 500."""
+    _testing(monkeypatch)
+    from app.core.ai import AIProviderError
+
+    async def boom(*args, **kwargs):
+        raise AIProviderError(403, "model not available")
+
+    monkeypatch.setattr(kb.ai_router, "complete", boom)
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/fix-spelling",
+            json={"text": "привет"},
+        )
+
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert "403" in detail
+    assert "AI-провайдер" in detail
