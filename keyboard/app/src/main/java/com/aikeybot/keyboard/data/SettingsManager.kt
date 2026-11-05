@@ -33,7 +33,7 @@ class SettingsManager(context: Context) {
     }
 
     /** Стабильный идентификатор устройства (для промо-PRO). */
-    var deviceId: String
+    val deviceId: String
         get() {
             prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
             val generated = java.util.UUID.randomUUID().toString()
