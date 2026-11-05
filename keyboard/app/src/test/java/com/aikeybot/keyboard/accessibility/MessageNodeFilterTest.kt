@@ -16,7 +16,8 @@ class MessageNodeFilterTest {
         parentClassName: String = "android.widget.LinearLayout",
         insideScrollableList: Boolean = true,
         widthPx: Int = 300,
-        screenWidthPx: Int = 1080
+        screenWidthPx: Int = 1080,
+        fromContentDescription: Boolean = false
     ) = MessageNode(
         className = className,
         text = text,
@@ -27,7 +28,8 @@ class MessageNodeFilterTest {
         parentClassName = parentClassName,
         insideScrollableList = insideScrollableList,
         widthPx = widthPx,
-        screenWidthPx = screenWidthPx
+        screenWidthPx = screenWidthPx,
+        fromContentDescription = fromContentDescription
     )
 
     @Test
@@ -52,6 +54,33 @@ class MessageNodeFilterTest {
         // Пузырь может быть кликабельным, но текст сообщения — нет.
         assertTrue(MessageNodeFilter.isMessage(node(parentClickable = true)))
         assertTrue(MessageNodeFilter.isMessage(node(isClickable = true)))
+    }
+
+    @Test
+    fun acceptsCustomCellWithContentDescription() {
+        // Telegram/MAX отдают текст сообщения в contentDescription кастомной ячейки.
+        assertTrue(
+            MessageNodeFilter.isMessage(
+                node(
+                    className = "org.telegram.ui.Cells.ChatMessageCell",
+                    fromContentDescription = true
+                )
+            )
+        )
+    }
+
+    @Test
+    fun rejectsNonTextViewWithoutContentDescription() {
+        assertFalse(
+            MessageNodeFilter.isMessage(
+                node(className = "android.widget.FrameLayout", fromContentDescription = false)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsUnreadSeparator() {
+        assertFalse(MessageNodeFilter.isMessage(node(text = "Непрочитанные сообщения")))
     }
 
     @Test

@@ -14,14 +14,17 @@ data class MessageNode(
     val parentClassName: String,
     val insideScrollableList: Boolean,
     val widthPx: Int = 0,
-    val screenWidthPx: Int = 0
+    val screenWidthPx: Int = 0,
+    /** Текст взят из contentDescription, а не из text (кастомная ячейка сообщения). */
+    val fromContentDescription: Boolean = false
 )
 
 /**
  * Чистый фильтр: сообщение vs пункт меню/кнопка/служебная подпись.
  *
- * Сообщением считается TextView внутри прокручиваемого списка, НЕ кнопка/меню
- * (не кликабельный сам и не в кликабельном контейнере), без таймстемпов/дат.
+ * Сообщением считается текст внутри прокручиваемого списка, не кнопка/поле ввода.
+ * Текст может приходить как из [MessageNode.text], так и из contentDescription —
+ * кастомные ячейки мессенджеров часто отдают его только в contentDescription.
  */
 object MessageNodeFilter {
 
@@ -29,21 +32,23 @@ object MessageNodeFilter {
         val text = node.text?.trim()
         if (text.isNullOrBlank() || text.length < 2) return false
 
-        if (!node.className.contains("TextView", ignoreCase = true)) return false
-        if (node.className.contains("EditText", ignoreCase = true)) return false
+        // Кнопки и поля ввода отбрасываем всегда.
         if (node.className.contains("Button", ignoreCase = true)) return false
-
+        if (node.className.contains("EditText", ignoreCase = true)) return false
         if (node.isCheckable || node.isEditable) return false
 
-        // Инлайн-кнопки: кликабельный TextView внутри кликабельного контейнера.
-        // Текст обычного сообщения не кликабелен (кликабелен может быть пузырь-родитель).
+        // Обычный текст должен быть TextView; contentDescription допускает
+        // кастомные ViewGroup-ячейки (например, ChatMessageCell).
+        if (!node.fromContentDescription && !node.className.contains("TextView", ignoreCase = true)) {
+            return false
+        }
+
+        // Инлайн-кнопки: кликабельный узел внутри кликабельного контейнера.
         if (node.isClickable && node.parentClickable) return false
 
         if (!node.insideScrollableList) return false
         if (isServiceLabel(text)) return false
 
-        // Ширину не проверяем: у сообщения текстовый узел часто во всю ширину
-        // (фон пузыря рисует родитель), из-за чего отсекались все сообщения.
         return true
     }
 
@@ -51,7 +56,12 @@ object MessageNodeFilter {
         // Таймстемпы: 12:34, 12.34, 12:34:56
         if (text.matches(Regex("^\\d{1,2}[:.]\\d{2}([:.]\\d{2})?$"))) return true
         val lower = text.lowercase()
-        return lower == "сегодня" || lower == "вчера" ||
-            lower == "today" || lower == "yesterday"
+        if (lower == "сегодня" || lower == "вчера" || lower == "today" || lower == "yesterday") {
+            return true
+        }
+        // Разделители истории, а не сообщения.
+        if (lower.contains("непрочитанн") || lower.contains("unread")) return true
+        if (lower.contains("новые сообщения") || lower.contains("new messages")) return true
+        return false
     }
 }

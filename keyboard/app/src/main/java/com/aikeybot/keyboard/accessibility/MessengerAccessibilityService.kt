@@ -118,9 +118,15 @@ class MessengerAccessibilityService : AccessibilityService() {
     ) {
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val text = child.text?.toString()?.trim()
 
-            if (isMessageCandidate(child, text)) {
+            // Текст может быть в text (обычный TextView) или только в
+            // contentDescription (кастомная ячейка сообщения, TalkBack-описание).
+            val rawText = child.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val description = child.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val text = rawText ?: description
+            val fromDescription = rawText == null && description != null
+
+            if (isMessageCandidate(child, text, fromDescription)) {
                 val bounds = Rect()
                 child.getBoundsInScreen(bounds)
                 val isIncoming = bounds.width() > 0 && bounds.left < centerX
@@ -135,7 +141,11 @@ class MessengerAccessibilityService : AccessibilityService() {
      * Превращает Android-узел в плоское описание и отдаёт его чистому фильтру
      * [MessageNodeFilter] — логика покрыта unit-тестами.
      */
-    private fun isMessageCandidate(node: AccessibilityNodeInfo, text: String?): Boolean {
+    private fun isMessageCandidate(
+        node: AccessibilityNodeInfo,
+        text: String?,
+        fromContentDescription: Boolean
+    ): Boolean {
         val parent = node.parent
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
@@ -150,7 +160,8 @@ class MessengerAccessibilityService : AccessibilityService() {
                 parentClassName = parent?.className?.toString() ?: "",
                 insideScrollableList = isInsideScrollableList(node),
                 widthPx = bounds.width(),
-                screenWidthPx = resources.displayMetrics.widthPixels
+                screenWidthPx = resources.displayMetrics.widthPixels,
+                fromContentDescription = fromContentDescription
             )
         )
     }
