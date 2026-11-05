@@ -6,7 +6,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -16,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -67,14 +67,12 @@ fun KeyButton(
         modifier = modifier
             .padding(horizontal = 1.5.dp, vertical = 5.dp)
             .scale(scale)
-            // Тень у каждой клавиши — это отдельный слой (RenderNode) на каждый кадр,
-            // а их на экране 33. Тонкий бордер даёт тот же «объём» без слоёв.
-            .background(color = keyBg, shape = RoundedCornerShape(8.dp))
-            .border(
-                width = 1.dp,
-                color = if (isDark) DarkKeyShadow.copy(alpha = 0.45f) else LightKeyShadow.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(8.dp)
+            .shadow(
+                elevation = if (isPressed) 0.5.dp else 2.dp,
+                shape = RoundedCornerShape(8.dp),
+                spotColor = if (isDark) DarkKeyShadow else LightKeyShadow
             )
+            .background(color = keyBg, shape = RoundedCornerShape(8.dp))
             .pointerInput(key) {
                 detectTapGestures(
                     onPress = {
