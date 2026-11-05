@@ -20,8 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.ApiException
@@ -54,7 +56,9 @@ fun ApiConnectionCard(
     var aiMessage by remember { mutableStateOf<String?>(null) }
     var promoMessage by remember { mutableStateOf<String?>(null) }
     var promoCode by remember { mutableStateOf("") }
+    var isCheckingAi by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     // Сохраняем с задержкой, чтобы не писать в SharedPreferences на каждое нажатие.
@@ -242,28 +246,41 @@ fun ApiConnectionCard(
             }
 
             Button(
+                enabled = !isCheckingAi,
                 onClick = {
+                    isCheckingAi = true
                     ApiClient.baseUrl = serverUrl
                     ApiClient.apiKey = apiKey
                     scope.launch {
-                        val result = ApiClient.checkAi()
-                        aiMessage = result.fold(
-                            onSuccess = { response ->
-                                if (response.tier == "pro" || response.tier == "business") {
-                                    UiStrings.aiWorksPro(response.tier.uppercase())
-                                } else {
-                                    UiStrings.aiWorksStart(response.tier.uppercase())
-                                }
-                            },
-                            onFailure = { error -> describeAiError(error) }
-                        )
+                        val message = try {
+                            ApiClient.checkAi().fold(
+                                onSuccess = { response ->
+                                    if (response.tier == "pro" || response.tier == "business") {
+                                        UiStrings.aiWorksPro(response.tier.uppercase())
+                                    } else {
+                                        UiStrings.aiWorksStart(response.tier.uppercase())
+                                    }
+                                },
+                                onFailure = { error -> describeAiError(error) }
+                            )
+                        } catch (e: Exception) {
+                            describeAiError(e)
+                        }
+                        isCheckingAi = false
+                        aiMessage = message
+                        // Тост гарантирует ответ, даже если диалог перекрыт.
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(UiStrings.checkAi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (isCheckingAi) UiStrings.checkingAi else UiStrings.checkAi,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -312,6 +329,7 @@ private fun describeConnectionError(error: Throwable): String = when {
 }
 
 private fun describeAiError(error: Throwable): String = when {
+    error is java.net.SocketTimeoutException -> UiStrings.aiTimeout
     error is ApiException && error.code == 401 -> UiStrings.aiInvalidKey
     error is ApiException && error.code == 403 -> UiStrings.aiTierDenied
     error is ApiException && error.code == 502 -> UiStrings.aiOffline

@@ -143,6 +143,7 @@ object UiStrings {
     val promoLabel get() = tr("Промокод на PRO (30 дней)", "PRO promo code (30 days)")
     val promoActivate get() = tr("Активировать промокод", "Activate promo code")
     val checkAi get() = tr("Проверить AI", "Check AI")
+    val checkingAi get() = tr("Проверяю…", "Checking…")
     val aiTitle get() = tr("Проверка AI", "AI check")
     val promoTitle get() = tr("Промокод", "Promo code")
 
@@ -165,6 +166,8 @@ object UiStrings {
     val aiOffline get() =
         tr("AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL.", "AI is unavailable on the server. Check AI_API_KEY and AI_BASE_URL.")
     val aiNoNetwork get() = tr("Нет Интернета или сервер недоступен.", "No internet or the server is unreachable.")
+    val aiTimeout get() =
+        tr("AI не ответила за 15 секунд — попробуйте ещё раз.", "AI did not respond within 15 seconds — try again.")
 
     val promoNotFound get() = tr("Промокод не найден.", "Promo code not found.")
     val promoUsed get() = tr("Промокод уже использован.", "Promo code already used.")
