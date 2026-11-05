@@ -3,7 +3,7 @@ package com.aikeybot.keyboard.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -25,7 +25,18 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
  */
 class MessengerAccessibilityService : AccessibilityService() {
 
-    private val handler = Handler(Looper.getMainLooper())
+    /**
+     * Обход дерева окон — это десятки-сотни binder-вызовов в чужие процессы, и раньше
+     * он выполнялся на главном потоке сервиса. Сервис живёт в том же процессе, что
+     * клавиатура и настройки, поэтому такой скан подвешивал ввод. Теперь обход идёт
+     * в отдельном потоке, а главный поток только ставит задачи.
+     */
+    private var scanThread: HandlerThread? = null
+    private var scanHandler: Handler? = null
+
+    @Volatile
+    private var screenWidthPx = 0
+
     private val powerManager: PowerManager? by lazy { getSystemService(PowerManager::class.java) }
 
     private val periodicScan = object : Runnable {
@@ -34,7 +45,7 @@ class MessengerAccessibilityService : AccessibilityService() {
             if (powerManager?.isInteractive != false) {
                 scanActiveWindow()
             }
-            handler.postDelayed(this, SCAN_INTERVAL_MS)
+            scanHandler?.postDelayed(this, SCAN_INTERVAL_MS)
         }
     }
 
@@ -43,8 +54,15 @@ class MessengerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        handler.removeCallbacks(periodicScan)
-        handler.post(periodicScan)
+        if (scanThread == null) {
+            val thread = HandlerThread("AiKeyBot-a11y-scan").apply { start() }
+            scanThread = thread
+            scanHandler = Handler(thread.looper)
+        }
+        // Ширину экрана читаем один раз на главном потоке: в фоновом она не нужна.
+        screenWidthPx = resources.displayMetrics.widthPixels
+        scanHandler?.removeCallbacks(periodicScan)
+        scanHandler?.post(periodicScan)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -55,9 +73,16 @@ class MessengerAccessibilityService : AccessibilityService() {
         val eventPackage = event.packageName?.toString() ?: return
         if (eventPackage == packageName) return
         if (!MessengerApps.isMessenger(eventPackage)) return
+        val handler = scanHandler ?: return
+        // Сами сканы ставим в очередь фонового потока — обработчик события не блокируется.
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> scanActiveWindow()
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                // Пачка событий от одного экрана не должна превращаться в пачку сканов:
+                // снимаем ещё не начатый и ставим один.
+                handler.removeCallbacks(scrollScan)
+                handler.post(scrollScan)
+            }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 // Пока прокручивают — история подгружается; читаем после паузы.
                 handler.removeCallbacks(scrollScan)
@@ -70,7 +95,7 @@ class MessengerAccessibilityService : AccessibilityService() {
         val roots = messengerRoots()
         if (roots.isEmpty()) return
 
-        val centerX = resources.displayMetrics.widthPixels / 2
+        val centerX = screenWidthPx / 2
         val found = mutableListOf<Triple<String, Boolean, String>>() // (text, isIncoming, pkg)
         for ((root, packageName) in roots) {
             collectMessages(root, centerX, found, packageName)
@@ -178,7 +203,7 @@ class MessengerAccessibilityService : AccessibilityService() {
                     parentClassName = parent?.className?.toString() ?: "",
                     insideScrollableList = isInsideScrollableList(node),
                     widthPx = bounds.width(),
-                    screenWidthPx = resources.displayMetrics.widthPixels,
+                    screenWidthPx = screenWidthPx,
                     fromContentDescription = fromContentDescription
                 )
             )
@@ -222,8 +247,11 @@ class MessengerAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(periodicScan)
-        handler.removeCallbacks(scrollScan)
+        scanHandler?.removeCallbacks(periodicScan)
+        scanHandler?.removeCallbacks(scrollScan)
+        scanThread?.quitSafely()
+        scanHandler = null
+        scanThread = null
         super.onDestroy()
     }
 

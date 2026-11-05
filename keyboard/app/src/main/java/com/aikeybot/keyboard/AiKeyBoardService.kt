@@ -131,6 +131,14 @@ class AiKeyBoardService : InputMethodService(),
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val symbolVariantsState = mutableStateOf<List<String>>(emptyList())
 
+    private companion object {
+        /** Сколько символов до курсора показываем в чипсе «Поле ввода» (превью для ленты). */
+        const val INPUT_PREVIEW_LIMIT = 80
+
+        /** Сколько символов читаем из поля, когда оно выбрано источником действия. */
+        const val INPUT_SOURCE_LIMIT = 600
+    }
+
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
@@ -302,9 +310,7 @@ class AiKeyBoardService : InputMethodService(),
                     onWebSearch = { selectedSource.value?.text?.let { handleWebSearch(it) } },
                     onPlacesClick = { handlePlacesClick() },
                     onSmartReply = { handleSmartReplySelected() },
-                    onSelectSource = { source ->
-                        selectedSource.value = if (selectedSource.value == source) null else source
-                    },
+                    onSelectSource = { source -> toggleSource(source) },
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
                     swipeController = swipeControllerState.value,
@@ -771,14 +777,42 @@ class AiKeyBoardService : InputMethodService(),
             suggestions.value = emptyList()
             return
         }
-        val before = currentInputConnection?.getTextBeforeCursor(600, 0)?.toString().orEmpty()
+        // Читаем из поля ровно столько, сколько нужно: для чипса в ленте хватает
+        // превью, а полный текст нужен только когда поле выбрано источником.
+        // Раньше на каждое изменение курсора читалось 600 символов, и стоимость
+        // нажатия росла вместе с длиной текста.
+        val inputSelected = selectedSource.value?.type == SourceType.INPUT
+        val limit = if (inputSelected) INPUT_SOURCE_LIMIT else INPUT_PREVIEW_LIMIT
+        val before = currentInputConnection?.getTextBeforeCursor(limit, 0)?.toString().orEmpty()
         val text = before.trim().takeIf { it.isNotEmpty() }
         inputSnippet.value = text
-        if (selectedSource.value?.type == SourceType.INPUT) {
+        if (inputSelected) {
             selectedSource.value = text?.let { SourceSelection(SourceType.INPUT, it) }
         }
         // Один read на изменение выделения вместо двух-трёх.
         updateSuggestionsFor(before.takeLastWhile { it.isLetter() })
+    }
+
+    /**
+     * Текст выбранного источника. Для «Поля ввода» полный текст читается только
+     * в момент выбора: в ленте показывается короткое превью, а не весь текст.
+     */
+    private fun resolveSource(source: SourceSelection): SourceSelection {
+        if (source.type != SourceType.INPUT) return source
+        val full = currentInputConnection
+            ?.getTextBeforeCursor(INPUT_SOURCE_LIMIT, 0)
+            ?.toString()
+            ?.trim()
+        return if (full.isNullOrEmpty()) source else SourceSelection(SourceType.INPUT, full)
+    }
+
+    /** Выбор источника в нижней ленте: повторный тап по тому же чипсу снимает выбор. */
+    private fun toggleSource(source: SourceSelection) {
+        val current = selectedSource.value
+        val same = current != null &&
+            current.type == source.type &&
+            (source.type == SourceType.INPUT || current.text == source.text)
+        selectedSource.value = if (same) null else resolveSource(source)
     }
 
     /** Текущее слово до курсора — по нему подбираются подсказки. */
