@@ -119,24 +119,12 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var hapticStrength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
     var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
     var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
-    var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
-    var apiKey by remember { mutableStateOf(settingsManager.apiKey) }
-    var showApiKey by remember { mutableStateOf(false) }
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
     var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
     var apiExpanded by remember { mutableStateOf(false) }
 
-    // Валидация полей подключения и постоянный индикатор связи.
-    var urlTouched by remember { mutableStateOf(false) }
-    var keyTouched by remember { mutableStateOf(false) }
-    var statusOk by remember { mutableStateOf<Boolean?>(null) }
-    var statusText by remember { mutableStateOf("Проверка связи…") }
-    var aiMessage by remember { mutableStateOf<String?>(null) }
     var tierMessage by remember { mutableStateOf<String?>(null) }
-    var promoMessage by remember { mutableStateOf<String?>(null) }
-    var promoCode by remember { mutableStateOf("") }
     var serverTier by remember { mutableStateOf<String?>(null) }
-    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
     val bg = if (isDark) DarkBackground else LightBackground
@@ -145,23 +133,13 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     // Показываем серверный тариф, если связь есть; иначе локальный.
     val displayTier = serverTier ?: userTier
 
-    // Постоянная проверка связи с сервером (зелёный/красный огонёк).
+    // Один раз при открытии экрана: чтобы карточка тарифа знала серверный тариф.
+    // Постоянного пинга больше нет.
     LaunchedEffect(Unit) {
-        while (true) {
-            ApiClient.baseUrl = serverUrl
-            ApiClient.apiKey = apiKey
-            ApiClient.checkStatus()
-                .onSuccess { status ->
-                    statusOk = true
-                    serverTier = status.tier
-                    statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
-                }
-                .onFailure { error ->
-                    statusOk = false
-                    statusText = describeConnectionError(error)
-                }
-            delay(10_000)
-        }
+        ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
+        ApiClient.checkStatus().onSuccess { status -> serverTier = status.tier }
     }
 
     // Счётчик тапов по логотипу для разблокировки режима разработчика (как в Android сборке)
@@ -226,8 +204,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                             Button(
                                 onClick = {
                                     val newTier = if (currentTier == "pro") "start" else "pro"
-                                    ApiClient.baseUrl = serverUrl
-                                    ApiClient.apiKey = apiKey
+                                    ApiClient.baseUrl = settingsManager.serverUrl
+                                    ApiClient.apiKey = settingsManager.apiKey
+                                    ApiClient.deviceId = settingsManager.deviceId
                                     scope.launch {
                                         ApiClient.setTier(newTier)
                                             .onSuccess { applied ->
@@ -325,184 +304,11 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 )
             }
             AnimatedVisibility(visible = apiExpanded) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Постоянный индикатор связи с сервером.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (statusOk) {
-                                        true -> SuccessGreen
-                                        false -> RecordingRed
-                                        else -> Color.Gray
-                                    }
-                                )
-                        )
-                        Text(text = statusText, fontSize = 12.sp, color = textColor)
-                    }
-
-                    val urlValid = isValidServerUrl(serverUrl)
-                    OutlinedTextField(
-                        value = serverUrl,
-                        onValueChange = {
-                            serverUrl = it
-                            settingsManager.serverUrl = it
-                        },
-                        label = { Text("URL API-сервера") },
-                        placeholder = { Text("https://aikeybot.ru/api/v1") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { if (!it.isFocused) urlTouched = true },
-                        maxLines = 1,
-                        singleLine = true,
-                        isError = urlTouched && !urlValid,
-                        supportingText = {
-                            if (urlTouched) {
-                                Text(
-                                    text = if (urlValid) "Адрес корректен" else "Нужен полный URL, например https://aikeybot.ru/api/v1",
-                                    color = if (urlValid) SuccessGreen else RecordingRed
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = {
-                            urlTouched = true
-                            focusManager.clearFocus()
-                        }),
-                        colors = if (urlTouched && urlValid) {
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SuccessGreen,
-                                unfocusedBorderColor = SuccessGreen,
-                                focusedContainerColor = SuccessGreen.copy(alpha = 0.08f),
-                                unfocusedContainerColor = SuccessGreen.copy(alpha = 0.08f)
-                            )
-                        } else {
-                            OutlinedTextFieldDefaults.colors()
-                        }
-                    )
-
-                    val keyValid = isValidApiKey(apiKey)
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = {
-                            apiKey = it
-                            settingsManager.apiKey = it
-                        },
-                        label = { Text("API-ключ (X-API-Key)") },
-                        placeholder = { Text("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { if (!it.isFocused) keyTouched = true },
-                        maxLines = 1,
-                        singleLine = true,
-                        isError = keyTouched && !keyValid,
-                        supportingText = {
-                            if (keyTouched) {
-                                Text(
-                                    text = if (keyValid) "Ключ заполнен" else "Ключ пустой или слишком короткий",
-                                    color = if (keyValid) SuccessGreen else RecordingRed
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = {
-                            keyTouched = true
-                            focusManager.clearFocus()
-                        }),
-                        // Секрет скрыт звёздочками, но поле редактируемое.
-                        visualTransformation = if (showApiKey) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            TextButton(onClick = { showApiKey = !showApiKey }) {
-                                Text(if (showApiKey) "🙈" else "👁")
-                            }
-                        },
-                        colors = if (keyTouched && keyValid) {
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SuccessGreen,
-                                unfocusedBorderColor = SuccessGreen,
-                                focusedContainerColor = SuccessGreen.copy(alpha = 0.08f),
-                                unfocusedContainerColor = SuccessGreen.copy(alpha = 0.08f)
-                            )
-                        } else {
-                            OutlinedTextFieldDefaults.colors()
-                        }
-                    )
-
-                    OutlinedTextField(
-                        value = promoCode,
-                        onValueChange = { promoCode = it.uppercase() },
-                        label = { Text("Промокод на PRO (30 дней)") },
-                        placeholder = { Text("AIKEY-XXXXXXXX") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-
-                    Button(
-                        onClick = {
-                            ApiClient.baseUrl = serverUrl
-                            ApiClient.apiKey = apiKey
-                            ApiClient.deviceId = settingsManager.deviceId
-                            scope.launch {
-                                ApiClient.redeemPromo(promoCode.trim(), settingsManager.deviceId)
-                                    .onSuccess { proUntil ->
-                                        promoMessage = "PRO активирован до ${proUntil.take(10)}"
-                                        promoCode = ""
-                                        ApiClient.checkStatus().onSuccess { status ->
-                                            serverTier = status.tier
-                                            statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
-                                        }
-                                    }
-                                    .onFailure { error -> promoMessage = describePromoError(error) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Активировать промокод", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Button(
-                        onClick = {
-                            ApiClient.baseUrl = serverUrl
-                            ApiClient.apiKey = apiKey
-                            scope.launch {
-                                val result = ApiClient.checkAi()
-                                aiMessage = result.fold(
-                                    onSuccess = { response ->
-                                        if (response.tier == "pro" || response.tier == "business") {
-                                            "AI работает ✅ (тариф ${response.tier.uppercase()})"
-                                        } else {
-                                            "AI работает ✅, но тариф ${response.tier.uppercase()}: голос (Whisper) и стилизация недоступны — нужен PRO."
-                                        }
-                                    },
-                                    onFailure = { error -> describeAiError(error) }
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Проверить AI", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+                ApiConnectionCard(
+                    settingsManager = settingsManager,
+                    isDark = isDark,
+                    onServerTierChanged = { serverTier = it }
+                )
             }
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
@@ -620,17 +426,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            aiMessage?.let { message ->
-                AlertDialog(
-                    onDismissRequest = { aiMessage = null },
-                    title = { Text("Проверка AI") },
-                    text = { Text(message) },
-                    confirmButton = {
-                        TextButton(onClick = { aiMessage = null }) { Text("OK") }
-                    }
-                )
-            }
-
             tierMessage?.let { message ->
                 AlertDialog(
                     onDismissRequest = { tierMessage = null },
@@ -642,16 +437,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 )
             }
 
-            promoMessage?.let { message ->
-                AlertDialog(
-                    onDismissRequest = { promoMessage = null },
-                    title = { Text("Промокод") },
-                    text = { Text(message) },
-                    confirmButton = {
-                        TextButton(onClick = { promoMessage = null }) { Text("OK") }
-                    }
-                )
-            }
         }
     }
 }
