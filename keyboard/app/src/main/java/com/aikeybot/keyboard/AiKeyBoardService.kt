@@ -91,6 +91,11 @@ class AiKeyBoardService : InputMethodService(),
     // Состояния клавиатуры
     private val currentLayout = mutableStateOf(KeyboardLayoutType.RU)
     private val shiftState = mutableStateOf(ShiftState.OFF)
+    // Пользователь явно попросил строчную букву там, где сработала бы автозаглавная.
+    private var forceLowercaseOnce = false
+
+    // Закрывающая пунктуация, которую прижимаем к предыдущему слову.
+    private val ATTACHED_PUNCTUATION = setOf('.', ',', '!', '?', ';', ':', ')', ']', '}', '»', '"', '\'')
     private val clipboardSnippet = mutableStateOf<String?>(null)
     private val isLoadingAi = mutableStateOf(false)
     private val isRecordingVoice = mutableStateOf(false)
@@ -295,13 +300,22 @@ class AiKeyBoardService : InputMethodService(),
                 }
             }
             KeyAction.SHIFT -> {
-                shiftState.value = when (shiftState.value) {
-                    ShiftState.OFF -> ShiftState.ONCE
-                    ShiftState.ONCE -> ShiftState.CAPS_LOCK
-                    ShiftState.CAPS_LOCK -> ShiftState.OFF
+                // Если следующая буква была бы автозаглавной — тап по Shift делает её строчной.
+                if (shiftState.value == ShiftState.OFF && !forceLowercaseOnce && isAutoCapContext(ic)) {
+                    forceLowercaseOnce = true
+                } else if (forceLowercaseOnce) {
+                    forceLowercaseOnce = false
+                    shiftState.value = ShiftState.ONCE
+                } else {
+                    shiftState.value = when (shiftState.value) {
+                        ShiftState.OFF -> ShiftState.ONCE
+                        ShiftState.ONCE -> ShiftState.CAPS_LOCK
+                        ShiftState.CAPS_LOCK -> ShiftState.OFF
+                    }
                 }
             }
             KeyAction.SPACE -> {
+                forceLowercaseOnce = false
                 ic.commitText(" ", 1)
             }
             KeyAction.ENTER -> {
@@ -323,11 +337,30 @@ class AiKeyBoardService : InputMethodService(),
                 currentLayout.value = KeyboardLayoutType.RU
             }
             KeyAction.NONE -> {
-                val charToCommit = if (shiftState.value != ShiftState.OFF && key.primaryText.length == 1) {
-                    key.primaryText.uppercase()
-                } else {
-                    key.primaryText
+                var charToCommit = key.primaryText
+
+                // Закрывающая пунктуация — вплотную к предыдущему слову.
+                if (charToCommit.length == 1 && charToCommit[0] in ATTACHED_PUNCTUATION) {
+                    var removed = 0
+                    while (removed < 3 && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
+                        ic.deleteSurroundingText(1, 0)
+                        removed++
+                    }
                 }
+
+                val isLetter = charToCommit.length == 1 && charToCommit[0].isLetter()
+                val autoCapitalize = isLetter &&
+                    shiftState.value == ShiftState.OFF &&
+                    !forceLowercaseOnce &&
+                    isAutoCapContext(ic)
+
+                charToCommit = when {
+                    forceLowercaseOnce && isLetter -> charToCommit.lowercase()
+                    shiftState.value != ShiftState.OFF && isLetter -> charToCommit.uppercase()
+                    autoCapitalize -> charToCommit.uppercase()
+                    else -> charToCommit
+                }
+                forceLowercaseOnce = false
                 ic.commitText(charToCommit, 1)
 
                 if (shiftState.value == ShiftState.ONCE) {
@@ -640,6 +673,14 @@ class AiKeyBoardService : InputMethodService(),
         if (prefix == lastSuggestionPrefix) return
         lastSuggestionPrefix = prefix
         suggestions.value = if (prefix.isEmpty()) emptyList() else predictor.suggest(prefix, 4)
+    }
+
+    /** Автозаглавная: пустое поле или после . , ! ? ; : */
+    private fun isAutoCapContext(ic: InputConnection): Boolean {
+        val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: return true
+        val trimmed = before.trimEnd()
+        if (trimmed.isEmpty()) return true
+        return trimmed.last() in ".!?,;:"
     }
 
     private fun syncApiClient() {
