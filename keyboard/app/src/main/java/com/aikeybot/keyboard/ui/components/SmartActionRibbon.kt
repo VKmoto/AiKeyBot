@@ -211,7 +211,7 @@ fun IncomingSourcesStrip(
             SourceChip(
                 icon = "💬",
                 text = message,
-                selected = selectedSource?.type == SourceType.CAPTURE && selectedSource.text == message,
+                selected = selectedSource?.type == SourceType.CAPTURE && selectedSource?.text == message,
                 enabled = true,
                 isDark = isDark,
                 onClick = { onSelect(SourceSelection(SourceType.CAPTURE, message)) }
@@ -247,6 +247,7 @@ private fun SourceChip(
     Row(
         modifier = Modifier
             .height(30.dp)
+            .widthIn(max = 190.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(
                 if (selected) AiAccent.copy(alpha = 0.22f)
@@ -258,7 +259,7 @@ private fun SourceChip(
     ) {
         Text(text = "$icon ", fontSize = 12.sp)
         Text(
-            text = if (text.length > 42) text.take(42) + "…" else text,
+            text = if (text.length > 24) text.take(24) + "…" else text,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -81,6 +81,7 @@ class AiKeyBoardService : InputMethodService(),
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var settingsManager: SettingsManager
     private var tts: TextToSpeech? = null
+    private var accessibilityHintShown = false
 
     // Состояния клавиатуры
     private val currentLayout = mutableStateOf(KeyboardLayoutType.RU)
@@ -153,6 +154,26 @@ class AiKeyBoardService : InputMethodService(),
         }
         checkClipboard()
         updateInputSnippet()
+        hintIfAccessibilityDisabled()
+    }
+
+    /** Один раз за сессию подсказываем, если служба доступности выключена. */
+    private fun hintIfAccessibilityDisabled() {
+        if (accessibilityHintShown) return
+        val enabled = android.provider.Settings.Secure.getString(
+            contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return
+        val serviceId = "$packageName/${com.aikeybot.keyboard.accessibility.MessengerAccessibilityService::class.java.name}"
+        val isOn = enabled.split(':').any { it.equals(serviceId, ignoreCase = true) }
+        if (!isOn) {
+            accessibilityHintShown = true
+            Toast.makeText(
+                this,
+                "Служба доступности AiKeyBot выключена — включите её в Настройки → Спец. возможности",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     override fun onUpdateSelection(

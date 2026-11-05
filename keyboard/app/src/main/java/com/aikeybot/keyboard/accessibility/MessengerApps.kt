@@ -16,8 +16,9 @@ object MessengerApps {
         // WhatsApp
         "com.whatsapp",
         "com.whatsapp.w4b",
-        // VK
+        // VK / VK Messenger
         "com.vkontakte.android",
+        "com.vk.messenger",
         // Viber
         "com.viber.voip",
         // Signal
@@ -32,6 +33,13 @@ object MessengerApps {
         "ru.ok.tamtam",
         // Яндекс Мессенджер
         "ru.yandex.messenger",
+        "com.yandex.messenger",
+        // MAX
+        "ru.max",
+        "com.max.messenger",
+        // Google Messages / Samsung Messages
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
         // Mail.ru
         "ru.mail",
         // Element (Matrix)

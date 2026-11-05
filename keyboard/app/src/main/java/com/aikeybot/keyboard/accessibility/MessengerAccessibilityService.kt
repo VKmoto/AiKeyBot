@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityWindowInfo
 import com.aikeybot.keyboard.data.CapturedMessage
 import com.aikeybot.keyboard.data.IncomingContextRepository
 
@@ -79,21 +78,27 @@ class MessengerAccessibilityService : AccessibilityService() {
      */
     private fun messengerRoots(): List<Pair<AccessibilityNodeInfo, String>> {
         val result = mutableListOf<Pair<AccessibilityNodeInfo, String>>()
+        val seen = mutableSetOf<String>()
+
+        // Все окна (не только TYPE_APPLICATION): на разных прошивках мессенджер
+        // может оказаться в окне другого типа, а root доступен и у фонового окна.
         for (window in windows) {
-            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = window.root ?: continue
             val packageName = root.packageName?.toString() ?: continue
             if (packageName == this.packageName) continue
             if (!MessengerApps.isMessenger(packageName)) continue
-            result.add(root to packageName)
+            if (seen.add(packageName)) result.add(root to packageName)
         }
-        if (result.isEmpty()) {
-            // Фолбэк: активное окно (например, если список окон пуст).
-            val root = rootInActiveWindow ?: return result
-            val packageName = root.packageName?.toString() ?: return result
-            if (packageName != this.packageName && MessengerApps.isMessenger(packageName)) {
-                result.add(root to packageName)
-            }
+
+        // Дополнительно активное окно — иногда его нет в списке windows.
+        val active = rootInActiveWindow
+        val activePackage = active?.packageName?.toString()
+        if (active != null && activePackage != null &&
+            activePackage != this.packageName &&
+            MessengerApps.isMessenger(activePackage) &&
+            seen.add(activePackage)
+        ) {
+            result.add(active to activePackage)
         }
         return result
     }
