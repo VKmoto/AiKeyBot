@@ -680,7 +680,7 @@ class AiKeyBoardService : InputMethodService(),
         val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: return true
         val trimmed = before.trimEnd()
         if (trimmed.isEmpty()) return true
-        return trimmed.last() in ".!?,;:"
+        return trimmed.last() in ".!?"
     }
 
     private fun syncApiClient() {

@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.components
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -68,7 +70,7 @@ fun SmartActionRibbon(
         } else {
             ActionChip(
                 icon = "✨",
-                label = "Исправить текст",
+                label = UiStrings.fix,
                 accentColor = AiAccent,
                 onClick = onFixSpelling,
                 isDark = isDark
@@ -77,7 +79,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "💡",
-            label = "Smart Reply",
+            label = UiStrings.smartReply,
             accentColor = SuccessGreen,
             onClick = onSmartReply,
             isDark = isDark
@@ -85,7 +87,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "🔍",
-            label = "Найти в интернете",
+            label = UiStrings.webSearch,
             accentColor = SearchBlue,
             onClick = onWebSearch,
             isDark = isDark
@@ -93,7 +95,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "📍",
-            label = "Место",
+            label = UiStrings.place,
             accentColor = Color(0xFF10B981),
             onClick = onPlacesClick,
             isDark = isDark
@@ -101,7 +103,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "🌐",
-            label = "Перевод",
+            label = UiStrings.translate,
             accentColor = Color(0xFF3B82F6),
             onClick = onTranslateClick,
             isDark = isDark
@@ -109,7 +111,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "🎭",
-            label = "Стилизация",
+            label = UiStrings.style,
             accentColor = Color(0xFFEC4899),
             onClick = onToneClick,
             isDark = isDark
@@ -117,7 +119,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "😊",
-            label = "Эмодзи",
+            label = UiStrings.emoji,
             accentColor = Color(0xFFF59E0B),
             onClick = onEmojiClick,
             isDark = isDark
@@ -125,7 +127,7 @@ fun SmartActionRibbon(
 
         ActionChip(
             icon = "⚙️",
-            label = "Настройки",
+            label = UiStrings.settings,
             accentColor = Color(0xFF9CA3AF),
             onClick = onOpenSettings,
             isDark = isDark
@@ -190,7 +192,7 @@ fun IncomingSourcesStrip(
         // 1. Буфер обмена — всегда первый.
         SourceChip(
             icon = "📋",
-            text = clipboardSnippet?.takeIf { it.isNotBlank() } ?: "Буфер пуст",
+            text = clipboardSnippet?.takeIf { it.isNotBlank() } ?: UiStrings.bufferEmpty,
             selected = selectedSource?.type == SourceType.CLIPBOARD,
             enabled = !clipboardSnippet.isNullOrBlank(),
             isDark = isDark,
@@ -204,7 +206,7 @@ fun IncomingSourcesStrip(
         // 2. Текст в поле ввода до курсора.
         SourceChip(
             icon = "✏️",
-            text = inputSnippet?.takeIf { it.isNotBlank() } ?: "Поле ввода",
+            text = inputSnippet?.takeIf { it.isNotBlank() } ?: UiStrings.inputField,
             selected = selectedSource?.type == SourceType.INPUT,
             enabled = !inputSnippet.isNullOrBlank(),
             isDark = isDark,
@@ -230,7 +232,7 @@ fun IncomingSourcesStrip(
         // 4. Голос — самый правый: аудио как источник текста.
         SourceChip(
             icon = if (isRecordingVoice) "⏹" else "🎙",
-            text = if (isRecordingVoice) "Запись…" else "Голос",
+            text = if (isRecordingVoice) UiStrings.recordingShort else UiStrings.voice,
             selected = isRecordingVoice,
             enabled = true,
             isDark = isDark,

@@ -1,0 +1,115 @@
+package com.aikeybot.keyboard.ui
+
+import java.util.Locale
+
+/**
+ * Все строки интерфейса в одном месте.
+ * Пока два языка: русский (по умолчанию) и английский — выбор по системной локали.
+ * Чтобы добавить язык, достаточно расширить [tr].
+ */
+object UiStrings {
+
+    private fun tr(ru: String, en: String): String =
+        if (Locale.getDefault().language.equals("en", ignoreCase = true)) en else ru
+
+    // ---------- Настройки ----------
+    val settingsTitle get() = tr("Настройки AiKeyBot", "AiKeyBot Settings")
+    val devModeTitle get() = tr("AiKeyBot ⚙️ [DEV-MODE]", "AiKeyBot ⚙️ [DEV-MODE]")
+    val devModeUnlocked get() = tr("🔓 Режим разработчика активирован!", "🔓 Developer mode enabled!")
+    val systemCategory get() = tr("Системная интеграция", "System integration")
+    val enableKeyboard get() = tr("Включить клавиатуру в системе", "Enable the keyboard")
+    val enableKeyboardSub get() = tr("Открыть настройки методов ввода Android", "Open Android input settings")
+    val accessibility get() = tr("Авточтение чатов (Accessibility)", "Auto-read chats (Accessibility)")
+    val accessibilitySub get() =
+        tr("Позволяет предлагать ответы без ручного копирования", "Suggests replies without manual copying")
+    val apiCategory get() = tr("Подключение к API-серверу", "API server connection")
+
+    // ---------- Тариф ----------
+    val tariffCurrent get() = tr("Ваш текущий тариф:", "Your current plan:")
+    val tariffPro get() = tr("Тариф PRO ✨", "PRO plan ✨")
+    val tariffStart get() = tr("Тариф START 🚀", "START plan 🚀")
+    val enableStart get() = tr("Включить START", "Switch to START")
+    val enablePro get() = tr("Включить PRO", "Switch to PRO")
+    val goPro get() = tr("Перейти на PRO (390 ₽)", "Upgrade to PRO (390 ₽)")
+    val activeUnlimited get() = tr("Активен безлимит", "Unlimited active")
+    val proBenefits get() = tr(
+        "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили.",
+        "Included: unlimited Whisper STT, web search, the Telegram AI secretary and all styles."
+    )
+    val startBenefits get() = tr(
+        "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
+        "Included: unlimited spelling and punctuation check, basic translation and the FAQ bot."
+    )
+    val tierChangeTitle get() = tr("Смена тарифа", "Plan change")
+
+    // ---------- Карточки ----------
+    val hapticsCategory get() = tr("Тактильный отклик (Haptics)", "Haptic feedback")
+    val hapticsLabel get() = tr("Виброотклик при нажатии клавиш", "Vibration on key press")
+    val hapticsStrength get() = tr("Сила вибрации:", "Vibration strength:")
+    val aiCategory get() = tr("Настройки AI и стили", "AI and style settings")
+    val autoEmoji get() = tr("Авто-эмодзи при диктовке (Whisper)", "Auto-emoji for dictation (Whisper)")
+    val customPromptLabel get() =
+        tr("Кастомный промпт для стиля (опционально)", "Custom style prompt (optional)")
+    val customPromptPlaceholder get() =
+        tr("Например: Отвечай саркастично, но с юмором", "e.g. Reply with light sarcasm")
+    val searchEngineLabel get() =
+        tr("Поисковик для кнопки «Найти в интернете»:", "Search engine for “Search the web”:")
+    val swipeTyping get() = tr("Свайп-набор (скольжение по клавишам)", "Swipe typing")
+
+    // ---------- Верхняя лента ----------
+    val fix get() = tr("Исправить текст", "Fix text")
+    val smartReply get() = tr("Smart Reply", "Smart Reply")
+    val webSearch get() = tr("Найти в интернете", "Search the web")
+    val place get() = tr("Место", "Place")
+    val translate get() = tr("Перевод", "Translate")
+    val style get() = tr("Стилизация", "Style")
+    val emoji get() = tr("Эмодзи", "Emoji")
+    val settings get() = tr("Настройки", "Settings")
+
+    // ---------- Нижняя лента ----------
+    val bufferEmpty get() = tr("Буфер пуст", "Clipboard empty")
+    val inputField get() = tr("Поле ввода", "Input field")
+    val voice get() = tr("Голос", "Voice")
+    val recordingShort get() = tr("Запись…", "Recording…")
+
+    // ---------- Шторки ----------
+    val toneTitle get() = tr("🎭 Выберите тон сообщения", "🎭 Choose the message tone")
+    val translateTitle get() = tr("🌐 Перевести текст на", "🌐 Translate into")
+    val smartReplyTitle get() = tr("💡 Варианты быстрого ответа", "💡 Quick reply options")
+    val emojiTitle get() = tr("😊 Эмодзи", "😊 Emoji")
+    val placesTitle get() = tr("📍 Выберите место", "📍 Choose a place")
+    val close get() = tr("Закрыть", "Close")
+    val choose get() = tr("Выбрать", "Choose")
+
+    val toneBusiness get() = tr("Деловой / Формальный", "Business / Formal")
+    val toneFriendly get() = tr("Дружелюбный / Вежливый", "Friendly / Polite")
+    val toneShort get() = tr("Краткий / По делу", "Concise / To the point")
+    val toneSelling get() = tr("Продающий оффер", "Sales offer")
+    val toneBusinessDesc get() =
+        tr("💼 Переписать официально для клиентов и руководства", "💼 Rewrite formally for clients and management")
+    val toneFriendlyDesc get() =
+        tr("🤝 Смягчить формулировки, добавить теплоты", "🤝 Soften the wording, add warmth")
+    val toneShortDesc get() =
+        tr("⚡ Выжимка сути, убрать лишнюю воду", "⚡ Get to the point, remove fluff")
+    val toneSellingDesc get() =
+        tr("🔥 Добавить выгоды и призыв к покупке", "🔥 Add benefits and a call to action")
+
+    // ---------- Онбординг ----------
+    fun onboardingTitle(step: Int, total: Int) =
+        tr("Настройка доступа ($step из $total)", "Access setup ($step of $total)")
+
+    val onboardingMicTitle get() = tr("🎙 Микрофон", "🎙 Microphone")
+    val onboardingMicText get() = tr(
+        "Нужен для голосовой диктовки (Whisper). Аудио записывается только пока вы держите кнопку «Голос» и отправляется на ваш сервер — нигде не сохраняется.",
+        "Used for voice dictation (Whisper). Audio is recorded only while you hold the Voice button and is sent to your server — it is not stored anywhere."
+    )
+    val onboardingAccTitle get() = tr("♿ Служба доступности (опционально)", "♿ Accessibility service (optional)")
+    val onboardingAccText get() = tr(
+        "Позволяет читать входящие сообщения в любом мессенджере и предлагать ответы без ручного копирования. Включается отдельно в системных настройках и в любой момент отключается.",
+        "Lets the keyboard read incoming messages in any messenger and suggest replies without manual copying. Enabled separately in system settings and can be turned off at any time."
+    )
+    val allow get() = tr("Разрешить", "Allow")
+    val skip get() = tr("Пропустить", "Skip")
+    val openSettings get() = tr("Открыть настройки", "Open settings")
+    val done get() = tr("Готово", "Done")
+}

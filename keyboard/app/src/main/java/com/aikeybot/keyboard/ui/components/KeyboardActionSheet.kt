@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.components
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -81,11 +83,11 @@ fun KeyboardActionSheet(
             ) {
                 Text(
                     text = when (sheetType) {
-                        is ModalSheetType.ToneOfVoice -> "🎭 Выберите тон сообщения"
-                        is ModalSheetType.Translate -> "🌐 Перевести текст на"
-                        is ModalSheetType.SmartReply -> "💡 Варианты быстрого ответа"
-                        is ModalSheetType.Emoji -> "😊 Эмодзи"
-                        is ModalSheetType.Places -> "📍 Выберите место"
+                        is ModalSheetType.ToneOfVoice -> UiStrings.toneTitle
+                        is ModalSheetType.Translate -> UiStrings.translateTitle
+                        is ModalSheetType.SmartReply -> UiStrings.smartReplyTitle
+                        is ModalSheetType.Emoji -> UiStrings.emojiTitle
+                        is ModalSheetType.Places -> UiStrings.placesTitle
                         else -> ""
                     },
                     fontWeight = FontWeight.Bold,
@@ -96,7 +98,7 @@ fun KeyboardActionSheet(
                 IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Закрыть",
+                        contentDescription = UiStrings.close,
                         tint = textColor.copy(alpha = 0.6f)
                     )
                 }
@@ -112,10 +114,10 @@ fun KeyboardActionSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val tones = listOf(
-                            "Деловой / Формальный" to "💼 Переписать официально для клиентов и руководства",
-                            "Дружелюбный / Вежливый" to "🤝 Смягчить формулировки, добавить теплоты",
-                            "Краткий / По делу" to "⚡ Выжимка сути, убрать лишнюю воду",
-                            "Продающий оффер" to "🔥 Добавить выгоды и призыв к покупке"
+                            UiStrings.toneBusiness to UiStrings.toneBusinessDesc,
+                            UiStrings.toneFriendly to UiStrings.toneFriendlyDesc,
+                            UiStrings.toneShort to UiStrings.toneShortDesc,
+                            UiStrings.toneSelling to UiStrings.toneSellingDesc
                         )
                         tones.forEach { (name, desc) ->
                             ToneItem(name = name, desc = desc, bg = cardBg, textColor = textColor) {
@@ -299,6 +301,6 @@ private fun ToneItem(name: String, desc: String, bg: Color, textColor: Color, on
             Text(text = name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = textColor)
             Text(text = desc, fontSize = 10.sp, color = textColor.copy(alpha = 0.6f))
         }
-        Text(text = "Выбрать", fontSize = 11.sp, color = AiAccent, fontWeight = FontWeight.SemiBold)
+        Text(text = UiStrings.choose, fontSize = 11.sp, color = AiAccent, fontWeight = FontWeight.SemiBold)
     }
 }

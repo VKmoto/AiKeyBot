@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.settings
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,7 +38,7 @@ fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Виброотклик при нажатии клавиш",
+                    UiStrings.hapticsLabel,
                     fontSize = 14.sp,
                     color = textColor,
                     modifier = Modifier.weight(1f)
@@ -51,7 +53,7 @@ fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
             }
 
             if (enabled) {
-                Text("Сила вибрации:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                Text(UiStrings.hapticsStrength, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                 Slider(
                     value = strength,
                     onValueChange = {
@@ -86,7 +88,7 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Авто-эмодзи при диктовке (Whisper)",
+                    UiStrings.autoEmoji,
                     fontSize = 14.sp,
                     color = textColor,
                     modifier = Modifier.weight(1f)
@@ -102,7 +104,7 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
 
             CustomPromptField(settingsManager)
 
-            Text("Поисковик для кнопки «Найти в интернете»:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+            Text(UiStrings.searchEngineLabel, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Яндекс" to "yandex", "Google" to "google", "DuckDuckGo" to "duckduckgo").forEach { (label, key) ->
                     val selected = searchEngine == key
@@ -125,7 +127,7 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Свайп-набор (скольжение по клавишам)",
+                    UiStrings.swipeTyping,
                     fontSize = 14.sp,
                     color = textColor,
                     maxLines = 2,
@@ -163,8 +165,8 @@ private fun CustomPromptField(settingsManager: SettingsManager) {
     OutlinedTextField(
         value = text,
         onValueChange = { if (it.length <= 500) text = it },
-        label = { Text("Кастомный промпт для стиля (опционально)") },
-        placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
+        label = { Text(UiStrings.customPromptLabel) },
+        placeholder = { Text(UiStrings.customPromptPlaceholder) },
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { if (!it.isFocused) save() },

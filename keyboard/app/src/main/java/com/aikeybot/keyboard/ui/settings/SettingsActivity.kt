@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.settings
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -145,14 +147,14 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isDevUnlocked) "AiKeyBot ⚙️ [DEV-MODE]" else "Настройки AiKeyBot",
+                        text = if (isDevUnlocked) UiStrings.devModeTitle else UiStrings.settingsTitle,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
                             logoTapCount++
                             if (logoTapCount >= 5) {
                                 isDevUnlocked = true
                                 settingsManager.isDevModeUnlocked = true
-                                android.widget.Toast.makeText(context, "🔓 Режим разработчика активирован!", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, UiStrings.devModeUnlocked, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -183,9 +185,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Ваш текущий тариф:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                            Text(UiStrings.tariffCurrent, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                             Text(
-                                text = if (displayTier == "pro") "Тариф PRO ✨" else "Тариф START 🚀",
+                                text = if (displayTier == "pro") UiStrings.tariffPro else UiStrings.tariffStart,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (displayTier == "pro") AiAccent else SuccessGreen
@@ -219,7 +221,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                                 colors = ButtonDefaults.buttonColors(containerColor = if (currentTier == "pro") SuccessGreen else AiAccent),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text(if (currentTier == "pro") "Включить START" else "Включить PRO", fontSize = 12.sp)
+                                Text(if (currentTier == "pro") UiStrings.enableStart else UiStrings.enablePro, fontSize = 12.sp)
                             }
                         } else {
                             if (displayTier != "pro") {
@@ -231,10 +233,10 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                                     colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Перейти на PRO (390 ₽)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(UiStrings.goPro, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                Text("Активен безлимит", fontSize = 12.sp, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
+                                Text(UiStrings.activeUnlimited, fontSize = 12.sp, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -243,9 +245,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
                     Text(
                         text = if (displayTier == "pro")
-                            "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили."
+                            UiStrings.proBenefits
                         else
-                            "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
+                            UiStrings.startBenefits,
                         fontSize = 11.sp,
                         color = textColor.copy(alpha = 0.7f)
                     )
@@ -253,11 +255,11 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             }
 
             // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
-            SettingsCategoryTitle("Системная интеграция")
+            SettingsCategoryTitle(UiStrings.systemCategory)
             SettingsActionItem(
                 icon = Icons.Default.Keyboard,
-                title = "Включить клавиатуру в системе",
-                subtitle = "Открыть настройки методов ввода Android",
+                title = UiStrings.enableKeyboard,
+                subtitle = UiStrings.enableKeyboardSub,
                 onClick = {
                     context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                 },
@@ -267,8 +269,8 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
             SettingsActionItem(
                 icon = Icons.Default.Accessibility,
-                title = "Авточтение чатов (Accessibility)",
-                subtitle = "Позволяет предлагать ответы без ручного копирования",
+                title = UiStrings.accessibility,
+                subtitle = UiStrings.accessibilitySub,
                 onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 },
@@ -286,7 +288,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Подключение к API-серверу",
+                    text = UiStrings.apiCategory,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = AiAccent
@@ -306,11 +308,11 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             }
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
-            SettingsCategoryTitle("Тактильный отклик (Haptics)")
+            SettingsCategoryTitle(UiStrings.hapticsCategory)
             HapticsCard(settingsManager = settingsManager, isDark = isDark)
 
             // БЛОК 4: AI И TONE OF VOICE
-            SettingsCategoryTitle("Настройки AI и стили")
+            SettingsCategoryTitle(UiStrings.aiCategory)
             AiToneCard(settingsManager = settingsManager, isDark = isDark)
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -318,7 +320,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             tierMessage?.let { message ->
                 AlertDialog(
                     onDismissRequest = { tierMessage = null },
-                    title = { Text("Смена тарифа") },
+                    title = { Text(UiStrings.tierChangeTitle) },
                     text = { Text(message) },
                     confirmButton = {
                         TextButton(onClick = { tierMessage = null }) { Text("OK") }
@@ -399,20 +401,20 @@ private fun OnboardingStepDialog(
     val total = 2
     AlertDialog(
         onDismissRequest = { /* требуем осознанный выбор */ },
-        title = { Text("Настройка доступа (${step + 1} из $total)") },
+        title = { Text(UiStrings.onboardingTitle(step + 1, total)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (step == 0) {
-                    Text("🎙 Микрофон", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(UiStrings.onboardingMicTitle, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
-                        "Нужен для голосовой диктовки (Whisper). Аудио записывается только пока вы держите кнопку «Голос» и отправляется на ваш сервер — нигде не сохраняется.",
+                        UiStrings.onboardingMicText,
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
                 } else {
-                    Text("♿ Служба доступности (опционально)", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(UiStrings.onboardingAccTitle, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
-                        "Позволяет читать входящие сообщения в любом мессенджере и предлагать ответы без ручного копирования. Включается отдельно в системных настройках и в любой момент отключается.",
+                        UiStrings.onboardingAccText,
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
@@ -421,16 +423,16 @@ private fun OnboardingStepDialog(
         },
         confirmButton = {
             if (step == 0) {
-                TextButton(onClick = onGrantMic) { Text("Разрешить") }
+                TextButton(onClick = onGrantMic) { Text(UiStrings.allow) }
             } else {
-                TextButton(onClick = onOpenAccessibility) { Text("Открыть настройки") }
+                TextButton(onClick = onOpenAccessibility) { Text(UiStrings.openSettings) }
             }
         },
         dismissButton = {
             if (step == 0) {
-                TextButton(onClick = onNext) { Text("Пропустить") }
+                TextButton(onClick = onNext) { Text(UiStrings.skip) }
             } else {
-                TextButton(onClick = onFinish) { Text("Готово") }
+                TextButton(onClick = onFinish) { Text(UiStrings.done) }
             }
         }
     )
