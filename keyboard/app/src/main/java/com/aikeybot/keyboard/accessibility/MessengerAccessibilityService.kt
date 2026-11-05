@@ -49,6 +49,12 @@ class MessengerAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        // Реагируем только на события мессенджеров. Иначе каждое нажатие
+        // в наших же настройках (content-changed) запускало полный обход окон
+        // и настройки «дико тормозили» при вводе с любой клавиатуры.
+        val eventPackage = event.packageName?.toString() ?: return
+        if (eventPackage == packageName) return
+        if (!MessengerApps.isMessenger(eventPackage)) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> scanActiveWindow()
