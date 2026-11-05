@@ -307,7 +307,7 @@ private fun isValidApiKey(value: String): Boolean = value.trim().length >= 8
 private fun describeConnectionError(error: Throwable): String = when {
     error is ApiException && error.code == 401 -> UiStrings.connInvalidKey
     error is ApiException && error.code == 403 -> UiStrings.connTierDenied
-    error is ApiException -> "Сервер вернул код ${error.code}"
+    error is ApiException -> UiStrings.connCode(error.code)
     else -> UiStrings.connNoNetwork
 }
 
@@ -324,5 +324,5 @@ private fun describePromoError(error: Throwable): String = when {
     error is ApiException && error.code == 409 -> UiStrings.promoUsed
     error is ApiException && error.code == 400 -> UiStrings.promoEmpty
     error is ApiException -> UiStrings.connCode(error.code)
-    else -> "Нет связи с сервером."
+    else -> UiStrings.connNoNetwork
 }

@@ -454,7 +454,10 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
 
-        val effectiveTone = if (settingsManager.customTonePrompt.isNotBlank() && toneName == settingsManager.defaultTone) {
+        // Кастомный промпт добавляем к «деловому» тону — сравниваем и с локализованным
+        // названием, и с сохранённым значением по умолчанию.
+        val isDefaultTone = toneName == UiStrings.toneBusiness || toneName == settingsManager.defaultTone
+        val effectiveTone = if (settingsManager.customTonePrompt.isNotBlank() && isDefaultTone) {
             "${toneName}: ${settingsManager.customTonePrompt}"
         } else {
             toneName
