@@ -123,6 +123,9 @@ class AiKeyBoardService : InputMethodService(),
     private var lastSuggestionPrefix: String? = null
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
+    // Авто-заглавная для собственных форм считается по последнему введённому символу,
+    // а не чтением поля на каждое нажатие (null — состояние неизвестно, прочитаем один раз).
+    private var ownAppAutoCap: Boolean? = null
     private val customStylesState = mutableStateOf<List<CustomStyle>>(emptyList())
     private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
@@ -190,6 +193,8 @@ class AiKeyBoardService : InputMethodService(),
             lastSuggestionPrefix = null
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()
+            // Состояние авто-заглавной неизвестно — прочитаем поле один раз, при первом нажатии.
+            ownAppAutoCap = null
         } else {
             // Стили, частоты и языки нужны только для шторки в чужих приложениях.
             customStylesState.value = settingsManager.customStyles()
@@ -339,10 +344,12 @@ class AiKeyBoardService : InputMethodService(),
                 } else {
                     ic.deleteSurroundingText(1, 0)
                 }
+                // Что осталось перед курсором — неизвестно: прочитаем один раз при следующем нажатии.
+                ownAppAutoCap = null
             }
             KeyAction.SHIFT -> {
                 // Если следующая буква была бы автозаглавной — тап по Shift делает её строчной.
-                if (shiftState.value == ShiftState.OFF && !forceLowercaseOnce && isAutoCapContext(ic)) {
+                if (shiftState.value == ShiftState.OFF && !forceLowercaseOnce && autoCapNow(ic)) {
                     forceLowercaseOnce = true
                 } else if (forceLowercaseOnce) {
                     forceLowercaseOnce = false
@@ -362,6 +369,8 @@ class AiKeyBoardService : InputMethodService(),
             KeyAction.ENTER -> {
                 ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
+                // Новая строка — следующая буква снова заглавная.
+                ownAppAutoCap = true
             }
             KeyAction.SWITCH_LANGUAGE -> {
                 // Наш глобус 🌐: переключаем раскладку внутри клавиатуры.
@@ -397,7 +406,7 @@ class AiKeyBoardService : InputMethodService(),
                 val autoCapitalize = isLetter &&
                     shiftState.value == ShiftState.OFF &&
                     !forceLowercaseOnce &&
-                    isAutoCapContext(ic)
+                    autoCapNow(ic)
 
                 charToCommit = when {
                     forceLowercaseOnce && isLetter -> charToCommit.lowercase()
@@ -407,6 +416,9 @@ class AiKeyBoardService : InputMethodService(),
                 }
                 forceLowercaseOnce = false
                 ic.commitText(charToCommit, 1)
+
+                // В своих формах состояние авто-заглавной обновляем сами: без чтения поля.
+                if (isOwnAppInput) ownAppAutoCap = autoCapAfter(charToCommit)
 
                 if (shiftState.value == ShiftState.ONCE) {
                     shiftState.value = ShiftState.OFF
@@ -420,14 +432,45 @@ class AiKeyBoardService : InputMethodService(),
     /**
      * Показываем заглавные клавиши, если следующая буква будет заглавной
      * из-за автозаглавной, а не только из-за Shift.
+     *
+     * В собственных формах состояние берём из [ownAppAutoCap]: чтение поля ввода
+     * (`getTextBeforeCursor`) на каждое нажатие — это лишняя работа на каждый символ,
+     * и её стоимость растёт вместе с длиной текста.
      */
     private fun updateShiftVisual() {
-        val ic = currentInputConnection ?: return
+        val autoCap = if (isOwnAppInput) {
+            ownAppAutoCap ?: run {
+                val ic = currentInputConnection ?: return
+                isAutoCapContext(ic).also { ownAppAutoCap = it }
+            }
+        } else {
+            val ic = currentInputConnection ?: return
+            isAutoCapContext(ic)
+        }
         displayShift.value = when {
             forceLowercaseOnce -> ShiftState.OFF
             shiftState.value != ShiftState.OFF -> shiftState.value
-            isAutoCapContext(ic) -> ShiftState.ONCE
+            autoCap -> ShiftState.ONCE
             else -> ShiftState.OFF
+        }
+    }
+
+    /** Нужна ли заглавная «сейчас»: в своих формах — из локального состояния. */
+    private fun autoCapNow(ic: InputConnection): Boolean {
+        if (!isOwnAppInput) return isAutoCapContext(ic)
+        return ownAppAutoCap ?: isAutoCapContext(ic).also { ownAppAutoCap = it }
+    }
+
+    /**
+     * Состояние авто-заглавной после ввода символа (только для наших форм):
+     * «.», «!», «?» включают её, буква или цифра выключают, пробел не меняет.
+     */
+    private fun autoCapAfter(committed: CharSequence): Boolean? {
+        val last = committed.lastOrNull() ?: return ownAppAutoCap
+        return when {
+            last in ".!?" -> true
+            last.isLetterOrDigit() -> false
+            else -> ownAppAutoCap
         }
     }
 

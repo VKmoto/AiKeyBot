@@ -226,6 +226,21 @@ private fun StylesListContent(
     }
 }
 
+/**
+ * Черновик стиля. Название и промпт читаются **каждым полем по отдельности**, а не
+ * родителем: нажатие в промпте больше не перестраивает название, кнопки и подсказки.
+ *
+ * Раньше `StyleEditorContent` читал оба поля в своём теле, поэтому на каждый символ
+ * пересобирался весь экран целиком — обе многострочные раскладки текста, декорации
+ * полей и кнопки. Отсюда и симптом «чем длиннее промпт, тем сильнее тормозит»:
+ * стоимость нажатия росла вместе с длиной текста.
+ */
+@Stable
+private class StyleDraft(initialTitle: String, initialPrompt: String) {
+    var title by mutableStateOf(initialTitle)
+    var prompt by mutableStateOf(initialPrompt)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StyleEditorContent(
@@ -239,15 +254,11 @@ private fun StyleEditorContent(
 ) {
     val bg = if (isDark) DarkBackground else LightBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
-    val focusManager = LocalFocusManager.current
-
-    // Черновик: локальное состояние Compose. Ни настроек, ни сети — до onSave.
-    var title by remember { mutableStateOf(initialTitle) }
-    var prompt by remember { mutableStateOf(initialPrompt) }
+    val draft = remember { StyleDraft(initialTitle, initialPrompt) }
 
     // «Назад» сохраняет набранное, но только если стиль можно выбрать (есть название).
     val finish: () -> Unit = {
-        if (title.isNotBlank()) onSave(title, prompt) else onCancel()
+        if (draft.title.isNotBlank()) onSave(draft.title, draft.prompt) else onCancel()
     }
     BackHandler { finish() }
 
@@ -267,11 +278,7 @@ private fun StyleEditorContent(
                         Icon(imageVector = Icons.Default.ArrowBack, contentDescription = UiStrings.back, tint = textColor)
                     }
                 },
-                actions = {
-                    TextButton(onClick = finish, enabled = title.isNotBlank()) {
-                        Text(UiStrings.save, fontWeight = FontWeight.SemiBold)
-                    }
-                },
+                actions = { SaveAction(draft = draft, onFinish = finish) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = bg)
             )
         }
@@ -285,61 +292,14 @@ private fun StyleEditorContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(
-                value = title,
-                // Только локальное состояние: ни сохранений, ни запросов на нажатие.
-                onValueChange = { title = it },
-                label = { Text(UiStrings.customStyleTitleLabel) },
-                placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
-                singleLine = true,
-                isError = lengthLimitExceeded(title),
-                supportingText = {
-                    Text(
-                        when {
-                            title.isBlank() -> UiStrings.styleTitleRequired
-                            lengthLimitExceeded(title) -> UiStrings.styleTitleTooLong
-                            else -> UiStrings.styleTitleLimit
-                        }
-                    )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                label = { Text(UiStrings.customPromptLabel) },
-                placeholder = { Text(UiStrings.customPromptPlaceholder) },
-                minLines = 4,
-                maxLines = 8,
-                isError = lengthLimitExceeded(prompt, CustomStyles.MAX_PROMPT_LENGTH),
-                supportingText = {
-                    Text(
-                        if (lengthLimitExceeded(prompt, CustomStyles.MAX_PROMPT_LENGTH)) UiStrings.stylePromptTooLong
-                        else UiStrings.stylePromptLimit
-                    )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { finish() }),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = { onSave(title, prompt) },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(UiStrings.save)
-            }
-
+            StyleTitleField(draft = draft)
+            StylePromptField(draft = draft, onDone = finish)
+            SaveRow(draft = draft, onSave = onSave)
             if (canDelete) {
                 TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
                     Text(UiStrings.deleteStyle, color = RecordingRed)
                 }
             }
-
             Text(
                 UiStrings.styleSaveHint,
                 fontSize = 11.sp,
@@ -348,6 +308,78 @@ private fun StyleEditorContent(
             // Запас под клавиатуру: последнее поле и кнопки остаются видимыми.
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+/** «Сохранить» в шапке: читает только название, поэтому промпт его не перерисовывает. */
+@Composable
+private fun SaveAction(draft: StyleDraft, onFinish: () -> Unit) {
+    TextButton(onClick = onFinish, enabled = draft.title.isNotBlank()) {
+        Text(UiStrings.save, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun StyleTitleField(draft: StyleDraft) {
+    val focusManager = LocalFocusManager.current
+    val tooLong = lengthLimitExceeded(draft.title)
+
+    OutlinedTextField(
+        value = draft.title,
+        // Только локальное состояние: ни сохранений, ни запросов на нажатие.
+        onValueChange = { draft.title = it },
+        label = { Text(UiStrings.customStyleTitleLabel) },
+        placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
+        singleLine = true,
+        isError = tooLong,
+        supportingText = {
+            Text(
+                when {
+                    draft.title.isBlank() -> UiStrings.styleTitleRequired
+                    tooLong -> UiStrings.styleTitleTooLong
+                    else -> UiStrings.styleTitleLimit
+                }
+            )
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun StylePromptField(draft: StyleDraft, onDone: () -> Unit) {
+    val tooLong = lengthLimitExceeded(draft.prompt, CustomStyles.MAX_PROMPT_LENGTH)
+
+    OutlinedTextField(
+        value = draft.prompt,
+        onValueChange = { draft.prompt = it },
+        label = { Text(UiStrings.customPromptLabel) },
+        placeholder = { Text(UiStrings.customPromptPlaceholder) },
+        // Высота ограничена: длинный промпт прокручивается внутри поля и не
+        // заставляет пересобирать раскладку экрана на каждой новой строке.
+        minLines = 3,
+        maxLines = Int.MAX_VALUE,
+        isError = tooLong,
+        supportingText = {
+            Text(if (tooLong) UiStrings.stylePromptTooLong else UiStrings.stylePromptLimit)
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 120.dp, max = 220.dp)
+    )
+}
+
+@Composable
+private fun SaveRow(draft: StyleDraft, onSave: (String, String) -> Unit) {
+    Button(
+        onClick = { onSave(draft.title, draft.prompt) },
+        enabled = draft.title.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(UiStrings.save)
     }
 }
 
