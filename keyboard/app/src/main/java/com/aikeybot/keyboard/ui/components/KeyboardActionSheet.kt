@@ -58,7 +58,11 @@ fun KeyboardActionSheet(
     onEmojiSelected: (String) -> Unit,
     onPlaceSelected: (PlaceOption) -> Unit,
     modifier: Modifier = Modifier,
-    isDark: Boolean
+    isDark: Boolean,
+    customToneTitle: String = "",
+    customTonePrompt: String = "",
+    toneUsage: Map<String, Int> = emptyMap(),
+    languageUsage: Map<String, Int> = emptyMap()
 ) {
     if (sheetType is ModalSheetType.None) return
 
@@ -109,17 +113,24 @@ fun KeyboardActionSheet(
             // Содержимое шторки в зависимости от режима
             when (sheetType) {
                 is ModalSheetType.ToneOfVoice -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
+                    val baseTones = listOf(
+                        UiStrings.toneBusiness to UiStrings.toneBusinessDesc,
+                        UiStrings.toneFriendly to UiStrings.toneFriendlyDesc,
+                        UiStrings.toneShort to UiStrings.toneShortDesc,
+                        UiStrings.toneSelling to UiStrings.toneSellingDesc
+                    )
+                    val customTone = if (customToneTitle.isNotBlank()) {
+                        listOf(customToneTitle to customTonePrompt.ifBlank { UiStrings.customPromptLabel })
+                    } else {
+                        emptyList()
+                    }
+                    // Самые используемые стили — сверху; список прокручивается.
+                    val tones = (baseTones + customTone).sortedByDescending { (name, _) -> toneUsage[name] ?: 0 }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val tones = listOf(
-                            UiStrings.toneBusiness to UiStrings.toneBusinessDesc,
-                            UiStrings.toneFriendly to UiStrings.toneFriendlyDesc,
-                            UiStrings.toneShort to UiStrings.toneShortDesc,
-                            UiStrings.toneSelling to UiStrings.toneSellingDesc
-                        )
-                        tones.forEach { (name, desc) ->
+                        items(tones) { (name, desc) ->
                             ToneItem(name = name, desc = desc, bg = cardBg, textColor = textColor) {
                                 onToneSelected(name)
                             }
@@ -166,7 +177,7 @@ fun KeyboardActionSheet(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(languages.chunked(2)) { rowLanguages ->
+                        items(languages.sortedByDescending { (_, code) -> languageUsage[code] ?: 0 }.chunked(2)) { rowLanguages ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)

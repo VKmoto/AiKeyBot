@@ -1,7 +1,5 @@
 package com.aikeybot.keyboard.ui.settings
 
-import com.aikeybot.keyboard.ui.UiStrings
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,13 +15,64 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.ui.UiStrings
 import com.aikeybot.keyboard.ui.theme.*
 
+/** Общее состояние тумблеров, чтобы блок переключателей и карточки были синхронны. */
+class SettingsUiState(settingsManager: SettingsManager) {
+    var hapticEnabled by mutableStateOf(settingsManager.isHapticEnabled)
+    var autoEmoji by mutableStateOf(settingsManager.isAutoEmojiEnabled)
+    var swipeTyping by mutableStateOf(settingsManager.isSwipeTypingEnabled)
+}
+
 @Composable
-fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
+fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
-    var enabled by remember { mutableStateOf(settingsManager.isHapticEnabled) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToggleRow(UiStrings.hapticsLabel, state.hapticEnabled, textColor) {
+                state.hapticEnabled = it
+                settingsManager.isHapticEnabled = it
+            }
+            ToggleRow(UiStrings.autoEmoji, state.autoEmoji, textColor) {
+                state.autoEmoji = it
+                settingsManager.isAutoEmojiEnabled = it
+            }
+            ToggleRow(UiStrings.swipeTyping, state.swipeTyping, textColor) {
+                state.swipeTyping = it
+                settingsManager.isSwipeTypingEnabled = it
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, textColor: Color, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            fontSize = 14.sp,
+            color = textColor,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
     var strength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
 
     Card(
@@ -32,27 +81,9 @@ fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    UiStrings.hapticsLabel,
-                    fontSize = 14.sp,
-                    color = textColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = {
-                        enabled = it
-                        settingsManager.isHapticEnabled = it
-                    }
-                )
-            }
-
-            if (enabled) {
+            if (!state.hapticEnabled) {
+                Text(UiStrings.hapticsOff, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+            } else {
                 Text(UiStrings.hapticsStrength, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                 Slider(
                     value = strength,
@@ -72,9 +103,7 @@ fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
 fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
-    var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
-    var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -82,27 +111,7 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    UiStrings.autoEmoji,
-                    fontSize = 14.sp,
-                    color = textColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = autoEmoji,
-                    onCheckedChange = {
-                        autoEmoji = it
-                        settingsManager.isAutoEmojiEnabled = it
-                    }
-                )
-            }
-
-            CustomPromptField(settingsManager)
+            CustomStyleFields(settingsManager)
 
             Text(UiStrings.searchEngineLabel, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,42 +129,25 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
                     }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    UiStrings.swipeTyping,
-                    fontSize = 14.sp,
-                    color = textColor,
-                    maxLines = 2,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = swipeTyping,
-                    onCheckedChange = {
-                        swipeTyping = it
-                        settingsManager.isSwipeTypingEnabled = it
-                    }
-                )
-            }
         }
     }
 }
 
+/**
+ * Пользовательский стиль: название + промпт. Добавляется в список стилей под названием.
+ * Сохраняем при потере фокуса/Done/закрытии, без записи на каждое нажатие.
+ */
 @Composable
-private fun CustomPromptField(settingsManager: SettingsManager) {
-    var text by remember { mutableStateOf(settingsManager.customTonePrompt) }
+private fun CustomStyleFields(settingsManager: SettingsManager) {
+    var title by remember { mutableStateOf(settingsManager.customToneTitle) }
+    var prompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
     val focusManager = LocalFocusManager.current
 
-    // Никаких корутин и записей на каждое нажатие: сохраняем при потере фокуса/Done.
     fun save() {
-        val value = text.take(500)
-        if (value != settingsManager.customTonePrompt) {
-            settingsManager.customTonePrompt = value
-        }
+        val newTitle = title.take(40)
+        val newPrompt = prompt.take(500)
+        if (newTitle != settingsManager.customToneTitle) settingsManager.customToneTitle = newTitle
+        if (newPrompt != settingsManager.customTonePrompt) settingsManager.customTonePrompt = newPrompt
     }
 
     DisposableEffect(Unit) {
@@ -163,18 +155,29 @@ private fun CustomPromptField(settingsManager: SettingsManager) {
     }
 
     OutlinedTextField(
-        value = text,
-        onValueChange = { if (it.length <= 500) text = it },
-        label = { Text(UiStrings.customPromptLabel) },
-        placeholder = { Text(UiStrings.customPromptPlaceholder) },
+        value = title,
+        onValueChange = { if (it.length <= 40) title = it },
+        label = { Text(UiStrings.customStyleTitleLabel) },
+        placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { if (!it.isFocused) save() },
-        maxLines = 2,
+        singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
             save()
             focusManager.clearFocus()
         })
+    )
+
+    OutlinedTextField(
+        value = prompt,
+        onValueChange = { if (it.length <= 500) prompt = it },
+        label = { Text(UiStrings.customPromptLabel) },
+        placeholder = { Text(UiStrings.customPromptPlaceholder) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { if (!it.isFocused) save() },
+        maxLines = 2
     )
 }

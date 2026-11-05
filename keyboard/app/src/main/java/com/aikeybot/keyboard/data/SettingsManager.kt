@@ -18,6 +18,9 @@ class SettingsManager(context: Context) {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_DEFAULT_TONE = "default_tone"
         private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
+        private const val KEY_CUSTOM_TITLE = "custom_tone_title"
+        private const val KEY_TONE_USAGE = "tone_usage"
+        private const val KEY_LANGUAGE_USAGE = "language_usage"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
@@ -76,6 +79,49 @@ class SettingsManager(context: Context) {
     var customTonePrompt: String
         get() = prefs.getString(KEY_CUSTOM_PROMPT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CUSTOM_PROMPT, value).apply()
+
+    /** Название пользовательского стиля — под ним он добавляется в список стилей. */
+    var customToneTitle: String
+        get() = prefs.getString(KEY_CUSTOM_TITLE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_TITLE, value).apply()
+
+    private fun loadUsage(key: String): MutableMap<String, Int> {
+        val raw = prefs.getString(key, null) ?: return mutableMapOf()
+        return try {
+            val json = org.json.JSONObject(raw)
+            val result = mutableMapOf<String, Int>()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                result[name] = json.optInt(name, 0)
+            }
+            result
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveUsage(key: String, usage: Map<String, Int>) {
+        val json = org.json.JSONObject()
+        usage.forEach { (name, count) -> json.put(name, count) }
+        prefs.edit().putString(key, json.toString()).apply()
+    }
+
+    fun toneUsage(): Map<String, Int> = loadUsage(KEY_TONE_USAGE)
+
+    fun recordToneUsage(name: String) {
+        val usage = loadUsage(KEY_TONE_USAGE)
+        usage[name] = (usage[name] ?: 0) + 1
+        saveUsage(KEY_TONE_USAGE, usage)
+    }
+
+    fun languageUsage(): Map<String, Int> = loadUsage(KEY_LANGUAGE_USAGE)
+
+    fun recordLanguageUsage(code: String) {
+        val usage = loadUsage(KEY_LANGUAGE_USAGE)
+        usage[code] = (usage[code] ?: 0) + 1
+        saveUsage(KEY_LANGUAGE_USAGE, usage)
+    }
 
     var isAutoEmojiEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_EMOJI, true)

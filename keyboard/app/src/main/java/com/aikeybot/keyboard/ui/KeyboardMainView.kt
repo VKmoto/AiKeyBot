@@ -59,7 +59,11 @@ fun KeyboardMainView(
     isHapticEnabled: Boolean = true,
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
-    isDark: Boolean = isSystemInDarkTheme()
+    isDark: Boolean = isSystemInDarkTheme(),
+    customToneTitle: String = "",
+    customTonePrompt: String = "",
+    toneUsage: Map<String, Int> = emptyMap(),
+    languageUsage: Map<String, Int> = emptyMap()
 ) {
     val rows = remember(layoutType) {
         when (layoutType) {
@@ -184,7 +188,11 @@ fun KeyboardMainView(
                 onReplySelected = onReplySelected,
                 onEmojiSelected = onEmojiSelected,
                 onPlaceSelected = onPlaceSelected,
-                isDark = isDark
+                isDark = isDark,
+                customToneTitle = customToneTitle,
+                customTonePrompt = customTonePrompt,
+                toneUsage = toneUsage,
+                languageUsage = languageUsage
             )
         }
     }

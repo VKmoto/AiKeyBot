@@ -48,8 +48,13 @@ object UiStrings {
     val hapticsStrength get() = tr("Сила вибрации:", "Vibration strength:")
     val aiCategory get() = tr("Настройки AI и стили", "AI and style settings")
     val autoEmoji get() = tr("Авто-эмодзи при диктовке (Whisper)", "Auto-emoji for dictation (Whisper)")
+    val togglesCategory get() = tr("Переключатели", "Toggles")
+    val hapticsOff get() =
+        tr("Включите вибрацию в блоке «Переключатели»", "Enable vibration in the Toggles block")
+    val customStyleTitleLabel get() = tr("Название стиля", "Style name")
+    val customStyleTitlePlaceholder get() = tr("Например: Дружелюбный продавец", "e.g. Friendly seller")
     val customPromptLabel get() =
-        tr("Кастомный промпт для стиля (опционально)", "Custom style prompt (optional)")
+        tr("Промпт стиля (опционально)", "Style prompt (optional)")
     val customPromptPlaceholder get() =
         tr("Например: Отвечай саркастично, но с юмором", "e.g. Reply with light sarcasm")
     val searchEngineLabel get() =
@@ -58,7 +63,7 @@ object UiStrings {
 
     // ---------- Верхняя лента ----------
     val fix get() = tr("Исправить текст", "Fix text")
-    val smartReply get() = tr("Smart Reply", "Smart Reply")
+    val smartReply get() = tr("Быстрый ответ", "Smart Reply")
     val webSearch get() = tr("Найти в интернете", "Search the web")
     val place get() = tr("Место", "Place")
     val translate get() = tr("Перевод", "Translate")

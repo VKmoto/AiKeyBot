@@ -122,6 +122,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var tierMessage by remember { mutableStateOf<String?>(null) }
     var serverTier by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val uiState = remember { SettingsUiState(settingsManager) }
 
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
@@ -278,6 +279,10 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 textColor = textColor
             )
 
+            // БЛОК 2.0: ПЕРЕКЛЮЧАТЕЛИ
+            SettingsCategoryTitle(UiStrings.togglesCategory)
+            TogglesCard(uiState, settingsManager, isDark)
+
             // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ (гармошка — свёрнута по умолчанию)
             Row(
                 modifier = Modifier
@@ -309,7 +314,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
             SettingsCategoryTitle(UiStrings.hapticsCategory)
-            HapticsCard(settingsManager = settingsManager, isDark = isDark)
+            HapticsCard(state = uiState, settingsManager = settingsManager, isDark = isDark)
 
             // БЛОК 4: AI И TONE OF VOICE
             SettingsCategoryTitle(UiStrings.aiCategory)

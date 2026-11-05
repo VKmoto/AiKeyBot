@@ -123,6 +123,10 @@ class AiKeyBoardService : InputMethodService(),
     private var lastSuggestionPrefix: String? = null
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
+    private val customToneTitleState = mutableStateOf("")
+    private val customTonePromptState = mutableStateOf("")
+    private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
+    private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
 
     override fun onCreate() {
         super.onCreate()
@@ -132,6 +136,10 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
+        customToneTitleState.value = settingsManager.customToneTitle
+        customTonePromptState.value = settingsManager.customTonePrompt
+        toneUsageState.value = settingsManager.toneUsage()
+        languageUsageState.value = settingsManager.languageUsage()
         try {
             clipboardManager.addPrimaryClipChangedListener(clipboardListener)
         } catch (_: Exception) {
@@ -168,6 +176,10 @@ class AiKeyBoardService : InputMethodService(),
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
         syncApiClient()
+        customToneTitleState.value = settingsManager.customToneTitle
+        customTonePromptState.value = settingsManager.customTonePrompt
+        toneUsageState.value = settingsManager.toneUsage()
+        languageUsageState.value = settingsManager.languageUsage()
         isOwnAppInput = info?.packageName == packageName
         if (isOwnAppInput) {
             suggestions.value = emptyList()
@@ -281,7 +293,11 @@ class AiKeyBoardService : InputMethodService(),
                     onReplySelected = { reply -> replaceAllInput(reply); activeSheet.value = ModalSheetType.None },
                     onPlaceSelected = { place -> handlePlaceSelected(place) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
-                    hapticStrength = settingsManager.hapticStrength
+                    hapticStrength = settingsManager.hapticStrength,
+                    customToneTitle = customToneTitleState.value,
+                    customTonePrompt = customTonePromptState.value,
+                    toneUsage = toneUsageState.value,
+                    languageUsage = languageUsageState.value
                 )
             }
         }
@@ -454,14 +470,16 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
 
-        // Кастомный промпт добавляем к «деловому» тону — сравниваем и с локализованным
-        // названием, и с сохранённым значением по умолчанию.
-        val isDefaultTone = toneName == UiStrings.toneBusiness || toneName == settingsManager.defaultTone
-        val effectiveTone = if (settingsManager.customTonePrompt.isNotBlank() && isDefaultTone) {
-            "${toneName}: ${settingsManager.customTonePrompt}"
+        // Пользовательский стиль — отдельная запись в списке; его промпт уходит в LLM.
+        val customTitle = settingsManager.customToneTitle
+        val customPrompt = settingsManager.customTonePrompt
+        val effectiveTone = if (customTitle.isNotBlank() && toneName == customTitle && customPrompt.isNotBlank()) {
+            "$customTitle: $customPrompt"
         } else {
             toneName
         }
+        settingsManager.recordToneUsage(toneName)
+        toneUsageState.value = settingsManager.toneUsage()
 
         isLoadingAi.value = true
         serviceScope.launch {
@@ -488,6 +506,9 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
+
+        settingsManager.recordLanguageUsage(targetLang)
+        languageUsageState.value = settingsManager.languageUsage()
 
         isLoadingAi.value = true
         serviceScope.launch {
