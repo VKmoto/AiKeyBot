@@ -125,32 +125,53 @@ fun KeyboardActionSheet(
                 }
 
                 is ModalSheetType.Translate -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Языки, которые понимает LLM-переводчик (ISO-коды).
+                    val languages = listOf(
+                        "🇬🇧 EN" to "en",
+                        "🇪🇸 ES" to "es",
+                        "🇩🇪 DE" to "de",
+                        "🇫🇷 FR" to "fr",
+                        "🇮🇹 IT" to "it",
+                        "🇵🇹 PT" to "pt",
+                        "🇹🇷 TR" to "tr",
+                        "🇵🇱 PL" to "pl",
+                        "🇺🇦 UK" to "uk",
+                        "🇨🇳 ZH" to "zh",
+                        "🇯🇵 JA" to "ja",
+                        "🇰🇷 KO" to "ko",
+                        "🇸🇦 AR" to "ar",
+                        "🇮🇳 HI" to "hi",
+                        "🇮🇱 HE" to "he"
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Короткие индексы с флагом — не ломаются по буквам на узких кнопках.
-                        val languages = listOf(
-                            "🇬🇧 EN" to "en",
-                            "🇪🇸 ES" to "es",
-                            "🇨🇳 ZH" to "zh",
-                            "🇩🇪 DE" to "de"
-                        )
-                        languages.forEach { (label, langCode) ->
-                            Button(
-                                onClick = { onLanguageSelected(langCode) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = cardBg),
-                                shape = RoundedCornerShape(8.dp)
+                        items(languages.chunked(3)) { rowLanguages ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = label,
-                                    color = textColor,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                rowLanguages.forEach { (label, langCode) ->
+                                    Button(
+                                        onClick = { onLanguageSelected(langCode) },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = cardBg),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = textColor,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                repeat(3 - rowLanguages.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
