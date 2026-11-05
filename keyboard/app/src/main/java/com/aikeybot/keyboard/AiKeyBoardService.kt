@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
+import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -188,6 +190,21 @@ class AiKeyBoardService : InputMethodService(),
         updateInputSnippet()
     }
 
+    /**
+     * Система переключила подтип (глобус/настройки) — приводим раскладку в соответствие.
+     * Без этого системный переключатель языка «не работает»: он меняет подтип,
+     * а не нашу внутреннюю раскладку.
+     */
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        val languageTag = newSubtype?.languageTag ?: return
+        currentLayout.value = if (languageTag.startsWith("en", ignoreCase = true)) {
+            KeyboardLayoutType.EN
+        } else {
+            KeyboardLayoutType.RU
+        }
+    }
+
     override fun onCreateInputView(): View {
         window?.window?.decorView?.let { decorView ->
             decorView.setViewTreeLifecycleOwner(this)
@@ -273,10 +290,19 @@ class AiKeyBoardService : InputMethodService(),
                 ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
             }
             KeyAction.SWITCH_LANGUAGE -> {
-                currentLayout.value = when (currentLayout.value) {
-                    KeyboardLayoutType.RU -> KeyboardLayoutType.EN
-                    KeyboardLayoutType.EN -> KeyboardLayoutType.RU
-                    KeyboardLayoutType.SYMBOLS -> KeyboardLayoutType.RU
+                // На API 28+ переключаем именно подтип — тогда системный глобус
+                // и наша клавиша остаются синхронными. Иначе — локальный фолбэк.
+                val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    switchToNextInputMethod(true)
+                } else {
+                    false
+                }
+                if (!switched) {
+                    currentLayout.value = when (currentLayout.value) {
+                        KeyboardLayoutType.RU -> KeyboardLayoutType.EN
+                        KeyboardLayoutType.EN -> KeyboardLayoutType.RU
+                        KeyboardLayoutType.SYMBOLS -> KeyboardLayoutType.RU
+                    }
                 }
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
