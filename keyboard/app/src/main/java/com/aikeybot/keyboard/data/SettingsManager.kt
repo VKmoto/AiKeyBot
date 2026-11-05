@@ -11,7 +11,8 @@ class SettingsManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("aikeybot_settings", Context.MODE_PRIVATE)
 
     companion object {
-        const val MAX_CUSTOM_STYLES = 10
+        /** Лимит живёт в [CustomStyles], здесь оставлен для совместимости с UI. */
+        const val MAX_CUSTOM_STYLES = CustomStyles.MAX_COUNT
         private const val KEY_TIER = "user_tier" // "start" or "pro"
         private const val KEY_DEV_MODE = "dev_mode_unlocked"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
@@ -93,12 +94,15 @@ class SettingsManager(context: Context) {
         if (raw != null) {
             return try {
                 val array = org.json.JSONArray(raw)
-                (0 until array.length()).mapNotNull { index ->
+                val parsed = (0 until array.length()).mapNotNull { index ->
                     val item = array.optJSONObject(index) ?: return@mapNotNull null
-                    val title = item.optString("title", "").trim()
-                    val prompt = item.optString("prompt", "")
-                    if (title.isBlank() && prompt.isBlank()) null else CustomStyle(title, prompt)
-                }.take(MAX_CUSTOM_STYLES)
+                    CustomStyle(
+                        title = item.optString("title", ""),
+                        prompt = item.optString("prompt", "")
+                    )
+                }
+                // Нормализация — в чистых правилах: обрезка, дедуп, лимит 10.
+                CustomStyles.sanitize(parsed)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -106,16 +110,12 @@ class SettingsManager(context: Context) {
         // Миграция старого одиночного стиля.
         val legacyTitle = prefs.getString(KEY_CUSTOM_TITLE, "") ?: ""
         val legacyPrompt = prefs.getString(KEY_CUSTOM_PROMPT, "") ?: ""
-        return if (legacyTitle.isNotBlank() || legacyPrompt.isNotBlank()) {
-            listOf(CustomStyle(legacyTitle, legacyPrompt))
-        } else {
-            emptyList()
-        }
+        return CustomStyles.sanitize(listOf(CustomStyle(legacyTitle, legacyPrompt)))
     }
 
     fun saveCustomStyles(styles: List<CustomStyle>) {
         val array = org.json.JSONArray()
-        styles.take(MAX_CUSTOM_STYLES).forEach { style ->
+        CustomStyles.sanitize(styles).forEach { style ->
             array.put(
                 org.json.JSONObject().apply {
                     put("title", style.title)

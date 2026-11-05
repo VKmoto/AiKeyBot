@@ -1,5 +1,6 @@
 package com.aikeybot.keyboard.ui
 
+import com.aikeybot.keyboard.data.CustomStyles
 import java.util.Locale
 
 /**
@@ -91,6 +92,32 @@ object UiStrings {
     val noStyles get() = tr("Стилей пока нет", "No styles yet")
     val styleLimitReached get() = tr("Можно до 10 стилей", "Up to 10 styles")
     val deleteStyle get() = tr("Удалить", "Delete")
+    val newStyle get() = tr("Новый стиль", "New style")
+    val editStyle get() = tr("Стиль", "Style")
+    val styleSaved get() = tr("Стиль сохранён", "Style saved")
+    val styleDeleted get() = tr("Стиль удалён", "Style deleted")
+    val styleTitleLimit get() =
+        tr("До ${CustomStyles.MAX_TITLE_LENGTH} символов", "Up to ${CustomStyles.MAX_TITLE_LENGTH} characters")
+    val styleTitleRequired get() =
+        tr("Укажите название — по нему стиль выбирается в списке", "Enter a name — the style is picked by it")
+    val stylePromptLimit get() =
+        tr("До ${CustomStyles.MAX_PROMPT_LENGTH} символов", "Up to ${CustomStyles.MAX_PROMPT_LENGTH} characters")
+    val styleTitleTooLong get() = tr(
+        "Название длиннее ${CustomStyles.MAX_TITLE_LENGTH} символов — лишнее обрежется при сохранении",
+        "The name is longer than ${CustomStyles.MAX_TITLE_LENGTH} characters — it will be trimmed on save"
+    )
+    val stylePromptTooLong get() = tr(
+        "Промпт длиннее ${CustomStyles.MAX_PROMPT_LENGTH} символов — лишнее обрежется при сохранении",
+        "The prompt is longer than ${CustomStyles.MAX_PROMPT_LENGTH} characters — it will be trimmed on save"
+    )
+    val styleSaveHint get() = tr(
+        "Текст сохраняется по кнопке «Сохранить», «Назад» или «Готово» — во время набора ничего не отправляется.",
+        "The text is saved by “Save”, “Back” or “Done” — nothing is sent while you type."
+    )
+    val confirmDeleteTitle get() = tr("Удалить стиль?", "Delete the style?")
+    fun confirmDeleteStyle(name: String) =
+        tr("Стиль «$name» будет удалён. Это действие нельзя отменить.", "The style “$name” will be deleted. This cannot be undone.")
+    val yesDelete get() = tr("Удалить", "Delete")
     val save get() = tr("Сохранить", "Save")
     val cancel get() = tr("Отмена", "Cancel")
     val back get() = tr("Назад", "Back")

@@ -28,7 +28,6 @@ import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.ApiException
 import com.aikeybot.keyboard.ui.theme.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -61,20 +60,17 @@ fun ApiConnectionCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Сохраняем с задержкой, чтобы не писать в SharedPreferences на каждое нажатие.
-    LaunchedEffect(serverUrl) {
-        delay(300)
-        settingsManager.serverUrl = serverUrl
+    // Ничего не пишем в настройки, пока пользователь набирает: сохраняем по завершении
+    // ввода — Done, потеря фокуса, закрытие карточки — и только если значение реально
+    // изменилось. Раньше здесь висели корутины с задержкой 300 мс, и SharedPreferences
+    // писались почти на каждое нажатие.
+    fun saveDraft() {
+        if (serverUrl != settingsManager.serverUrl) settingsManager.serverUrl = serverUrl
+        if (apiKey != settingsManager.apiKey) settingsManager.apiKey = apiKey
     }
-    LaunchedEffect(apiKey) {
-        delay(300)
-        settingsManager.apiKey = apiKey
-    }
+
     DisposableEffect(Unit) {
-        onDispose {
-            settingsManager.serverUrl = serverUrl
-            settingsManager.apiKey = apiKey
-        }
+        onDispose { saveDraft() }
     }
 
     suspend fun runStatusCheck() {
@@ -138,7 +134,12 @@ fun ApiConnectionCard(
                 placeholder = { Text("https://aikeybot.ru/api/v1") },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { if (!it.isFocused) urlTouched = true },
+                    .onFocusChanged {
+                        if (!it.isFocused) {
+                            urlTouched = true
+                            saveDraft()
+                        }
+                    },
                 maxLines = 1,
                 singleLine = true,
                 isError = urlTouched && !urlValid,
@@ -153,6 +154,7 @@ fun ApiConnectionCard(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     urlTouched = true
+                    saveDraft()
                     focusManager.clearFocus()
                 }),
                 colors = if (urlTouched && urlValid) {
@@ -175,7 +177,12 @@ fun ApiConnectionCard(
                 placeholder = { Text(UiStrings.keyPlaceholder) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { if (!it.isFocused) keyTouched = true },
+                    .onFocusChanged {
+                        if (!it.isFocused) {
+                            keyTouched = true
+                            saveDraft()
+                        }
+                    },
                 maxLines = 1,
                 singleLine = true,
                 isError = keyTouched && !keyValid,
@@ -190,6 +197,7 @@ fun ApiConnectionCard(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     keyTouched = true
+                    saveDraft()
                     focusManager.clearFocus()
                 }),
                 visualTransformation = if (showApiKey) {

@@ -170,6 +170,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp)
+                // Клавиатура сжимает окно (adjustResize в манифесте) и добавляет
+                // отступ под себя: поля ввода не оказываются под клавиатурой.
+                .imePadding()
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {

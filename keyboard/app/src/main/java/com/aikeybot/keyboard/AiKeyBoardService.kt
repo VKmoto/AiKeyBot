@@ -8,7 +8,6 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Process
-import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -53,7 +52,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
-import java.util.Locale
 
 /**
  * Главный системный сервис Android AI-Клавиатуры AiKeyBot
@@ -63,8 +61,7 @@ import java.util.Locale
 class AiKeyBoardService : InputMethodService(),
     LifecycleOwner,
     ViewModelStoreOwner,
-    SavedStateRegistryOwner,
-    TextToSpeech.OnInitListener {
+    SavedStateRegistryOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
@@ -90,7 +87,6 @@ class AiKeyBoardService : InputMethodService(),
     }
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var settingsManager: SettingsManager
-    private var tts: TextToSpeech? = null
     private var accessibilityHintShown = false
 
     // Состояния клавиатуры
@@ -148,8 +144,6 @@ class AiKeyBoardService : InputMethodService(),
         } catch (_: Exception) {
             // На некоторых прошивках слушатель недоступен — остаётся обновление по onStartInputView.
         }
-        tts = TextToSpeech(this, this)
-
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
         syncApiClient()
         // Словарь грузим не здесь, а при первом вводе в чужом приложении:
@@ -179,36 +173,39 @@ class AiKeyBoardService : InputMethodService(),
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale("ru", "RU")
-        }
-    }
-
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
         syncApiClient()
-        customStylesState.value = settingsManager.customStyles()
-        toneUsageState.value = settingsManager.toneUsage()
-        languageUsageState.value = settingsManager.languageUsage()
         isOwnAppInput = info?.packageName == packageName
         if (isOwnAppInput) {
+            // Ввод в наших же формах (стили, URL, API-ключ, промокод).
+            // Здесь клавиатуре нечего делать: ни подсказок, ни свайпа, ни буфера,
+            // ни разбора JSON-настроек — всё это только нагружает главный поток,
+            // пока пользователь печатает.
             suggestions.value = emptyList()
             selectedSource.value = null
+            inputSnippet.value = null
+            clipboardSnippet.value = null
             lastSuggestionPrefix = null
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()
         } else {
+            // Стили, частоты и языки нужны только для шторки в чужих приложениях.
+            customStylesState.value = settingsManager.customStyles()
+            toneUsageState.value = settingsManager.toneUsage()
+            languageUsageState.value = settingsManager.languageUsage()
             ensureDictionaryLoaded()
             if (settingsManager.isSwipeTypingEnabled && swipeWordsLoaded) {
                 buildSwipeEngine()
             }
+            checkClipboard()
+            updateInputSnippet()
+            // Подсказку про Accessibility показываем в чужих приложениях, а не в наших
+            // формах: иначе Toast вылезает прямо во время набора.
+            hintIfAccessibilityDisabled()
         }
-        checkClipboard()
-        updateInputSnippet()
         updateShiftVisual()
-        hintIfAccessibilityDisabled()
     }
 
     /** Один раз за сессию подсказываем, если служба доступности выключена. */
@@ -239,6 +236,12 @@ class AiKeyBoardService : InputMethodService(),
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (isOwnAppInput) {
+            // В наших формах читаем из поля только для подсветки регистра:
+            // лента источников и подсказки здесь не нужны.
+            updateShiftVisual()
+            return
+        }
         updateInputSnippet()
         updateShiftVisual()
     }
@@ -778,6 +781,11 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     private fun checkClipboard() {
+        // В своих формах буфер не нужен: лишние обращения к системе при каждом старте ввода.
+        if (isOwnAppInput) {
+            clipboardSnippet.value = null
+            return
+        }
         // Буфер отслеживаем всегда: это основной источник Smart Reply.
 
         // Системный буфер обмена (входящий контекст диалога теперь приходит отдельным
@@ -801,6 +809,8 @@ class AiKeyBoardService : InputMethodService(),
 
     /** Пришла новая геометрия клавиш — запоминаем и (пере)собираем движок. */
     private fun onSwipeGeometry(keys: List<SwipeKey>) {
+        // В своих формах свайп-набор не нужен: не собираем движок на 70k слов.
+        if (isOwnAppInput) return
         if (!settingsManager.isSwipeTypingEnabled || keys.isEmpty()) return
         if (keys == swipeKeys) return
         swipeKeys = keys
@@ -812,6 +822,7 @@ class AiKeyBoardService : InputMethodService(),
      * Точка замены движка (AnySoftKeyboard ↔ CleverKeys) — [SwipeTypingProvider].
      */
     private fun buildSwipeEngine() {
+        if (isOwnAppInput) return
         if (!settingsManager.isSwipeTypingEnabled) return
         if (swipeKeys.isEmpty() || !swipeWordsLoaded || swipeWords.isEmpty()) return
         if (swipeBuildInProgress) return
@@ -871,8 +882,6 @@ class AiKeyBoardService : InputMethodService(),
         } catch (_: Exception) {
         }
         store.clear()
-        tts?.stop()
-        tts?.shutdown()
         super.onDestroy()
     }
 }

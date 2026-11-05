@@ -34,7 +34,8 @@
             android:name=".ui.settings.SettingsActivity"
             android:exported="true"
             android:label="Настройки AiKeyBot"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -46,7 +47,8 @@
             android:name=".ui.settings.CustomStylesActivity"
             android:exported="false"
             android:label="@string/my_styles"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Опциональный сервис доступности для авто-считывания контекста мессенджеров -->
         <service

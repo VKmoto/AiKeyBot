@@ -91,7 +91,12 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
                     value = strength,
                     onValueChange = {
                         strength = it
-                        settingsManager.hapticStrength = it.toInt()
+                        // Пишем только когда ступень действительно изменилась:
+                        // слайдер шлёт события на каждый пиксель перетаскивания.
+                        val rounded = it.toInt()
+                        if (rounded != settingsManager.hapticStrength) {
+                            settingsManager.hapticStrength = rounded
+                        }
                     },
                     valueRange = 1f..3f,
                     steps = 1
