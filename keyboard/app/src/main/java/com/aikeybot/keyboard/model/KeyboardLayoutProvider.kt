@@ -23,7 +23,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
-            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
+            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
@@ -46,7 +46,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
-            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
+            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
@@ -90,7 +90,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = "АБВ", action = KeyAction.SWITCH_TO_LETTERS, weight = 1.4f),
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
-            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
+            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
         )
     )
