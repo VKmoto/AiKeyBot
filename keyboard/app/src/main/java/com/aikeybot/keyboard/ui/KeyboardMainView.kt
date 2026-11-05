@@ -1,6 +1,8 @@
 package com.aikeybot.keyboard.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -24,8 +26,9 @@ fun KeyboardMainView(
     layoutType: KeyboardLayoutType,
     shiftState: ShiftState,
     clipboardSnippet: String?,
+    inputSnippet: String? = null,
     incomingMessages: List<String> = emptyList(),
-    selectedIncomingMessage: String? = null,
+    selectedSource: SourceSelection? = null,
     isLoadingAi: Boolean,
     isRecordingVoice: Boolean,
     activeSheet: ModalSheetType,
@@ -36,9 +39,9 @@ fun KeyboardMainView(
     onOpenTranslateSheet: () -> Unit,
     onOpenToneSheet: () -> Unit,
     onOpenSettings: () -> Unit,
-    onWebSearch: (String) -> Unit,
+    onWebSearch: () -> Unit,
     onSmartReply: () -> Unit,
-    onSelectIncoming: (String) -> Unit,
+    onSelectSource: (SourceSelection) -> Unit,
     onEmojiClick: () -> Unit,
     onEmojiSelected: (String) -> Unit,
     swipeController: SwipeGestureController? = null,
@@ -67,29 +70,34 @@ fun KeyboardMainView(
             .background(if (isDark) DarkBackground else LightBackground)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Зона 1: AI Smart Action Ribbon (Умный тулбар)
-            SmartActionRibbon(
-                clipboardSnippet = clipboardSnippet,
-                selectedCapture = selectedIncomingMessage,
-                isLoadingAi = isLoadingAi,
-                isRecordingVoice = isRecordingVoice,
-                onFixSpelling = onFixSpelling,
-                onVoiceClick = onVoiceToggle,
-                onTranslateClick = onOpenTranslateSheet,
-                onToneClick = onOpenToneSheet,
-                onOpenSettings = onOpenSettings,
-                onWebSearch = onWebSearch,
-                onSmartReply = onSmartReply,
-                onEmojiClick = onEmojiClick,
-                isDark = isDark
-            )
+            // Верхняя лента появляется только при выбранном источнике (плавный выезд).
+            AnimatedVisibility(
+                visible = selectedSource != null,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+            ) {
+                SmartActionRibbon(
+                    isLoadingAi = isLoadingAi,
+                    onFixSpelling = onFixSpelling,
+                    onTranslateClick = onOpenTranslateSheet,
+                    onToneClick = onOpenToneSheet,
+                    onOpenSettings = onOpenSettings,
+                    onWebSearch = onWebSearch,
+                    onSmartReply = onSmartReply,
+                    onEmojiClick = onEmojiClick,
+                    isDark = isDark
+                )
+            }
 
-            // Лента: буфер первым чипсом + захваченные сообщения. Только выбор.
-            IncomingMessagesStrip(
+            // Нижняя лента источников: буфер, поле ввода, сообщения, голос (справа).
+            IncomingSourcesStrip(
                 clipboardSnippet = clipboardSnippet,
+                inputSnippet = inputSnippet,
                 messages = incomingMessages,
-                selectedMessage = selectedIncomingMessage,
-                onSelect = onSelectIncoming,
+                selectedSource = selectedSource,
+                isRecordingVoice = isRecordingVoice,
+                onSelect = onSelectSource,
+                onVoiceClick = onVoiceToggle,
                 isDark = isDark
             )
 

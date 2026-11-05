@@ -72,6 +72,11 @@ class AiKeyBoardService : InputMethodService(),
     // обновляем нижнюю ленту сразу, а не только при следующем onStartInputView.
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
         checkClipboard()
+        if (selectedSource.value?.type == SourceType.CLIPBOARD) {
+            selectedSource.value = clipboardSnippet.value?.let {
+                SourceSelection(SourceType.CLIPBOARD, it)
+            }
+        }
     }
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var settingsManager: SettingsManager
@@ -84,10 +89,12 @@ class AiKeyBoardService : InputMethodService(),
     private val isLoadingAi = mutableStateOf(false)
     private val isRecordingVoice = mutableStateOf(false)
     private val activeSheet = mutableStateOf<ModalSheetType>(ModalSheetType.None)
-    // Выбранное захваченное сообщение (для действий «Ответить» / «Перевести»).
-    private val selectedIncomingMessage = mutableStateOf<String?>(null)
-    // Сообщение, выбранное для перевода через шторку.
-    private val selectedForTranslate = mutableStateOf<String?>(null)
+    // Выбранный источник текста в нижней ленте (буфер / поле ввода / сообщение).
+    private val selectedSource = mutableStateOf<SourceSelection?>(null)
+    // Текст в поле ввода до курсора — для чипса «Поле ввода».
+    private val inputSnippet = mutableStateOf<String?>(null)
+    // Источник, выбранный для перевода/стилизации через шторку.
+    private val pendingSourceText = mutableStateOf<String?>(null)
 
     // Свайп-набор: движок создаётся, когда известна геометрия клавиш.
     private val swipeControllerState = mutableStateOf<SwipeGestureController?>(null)
@@ -145,6 +152,19 @@ class AiKeyBoardService : InputMethodService(),
             buildSwipeEngine()
         }
         checkClipboard()
+        updateInputSnippet()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        updateInputSnippet()
     }
 
     override fun onCreateInputView(): View {
@@ -169,8 +189,9 @@ class AiKeyBoardService : InputMethodService(),
                     layoutType = currentLayout.value,
                     shiftState = shiftState.value,
                     clipboardSnippet = clipboardSnippet.value,
+                    inputSnippet = inputSnippet.value,
                     incomingMessages = incomingTexts,
-                    selectedIncomingMessage = selectedIncomingMessage.value,
+                    selectedSource = selectedSource.value,
                     isLoadingAi = isLoadingAi.value,
                     isRecordingVoice = isRecordingVoice.value,
                     activeSheet = activeSheet.value,
@@ -179,13 +200,12 @@ class AiKeyBoardService : InputMethodService(),
                     onFixSpelling = { handleFixSpelling() },
                     onVoiceToggle = { handleVoiceToggle() },
                     onOpenTranslateSheet = { handleTranslateClick() },
-                    onOpenToneSheet = { activeSheet.value = ModalSheetType.ToneOfVoice },
+                    onOpenToneSheet = { handleOpenToneSheet() },
                     onOpenSettings = { openSettingsScreen() },
-                    onWebSearch = { query -> handleWebSearch(query) },
+                    onWebSearch = { selectedSource.value?.text?.let { handleWebSearch(it) } },
                     onSmartReply = { handleSmartReplySelected() },
-                    onSelectIncoming = { msg ->
-                        selectedIncomingMessage.value =
-                            if (selectedIncomingMessage.value == msg) null else msg
+                    onSelectSource = { source ->
+                        selectedSource.value = if (selectedSource.value == source) null else source
                     },
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
@@ -195,7 +215,7 @@ class AiKeyBoardService : InputMethodService(),
                     onCloseSheet = { activeSheet.value = ModalSheetType.None },
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
-                    onReplySelected = { reply -> insertText(reply); activeSheet.value = ModalSheetType.None },
+                    onReplySelected = { reply -> replaceAllInput(reply); activeSheet.value = ModalSheetType.None },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength
                 )
@@ -275,27 +295,19 @@ class AiKeyBoardService : InputMethodService(),
      * Безлимитная проверка орфографии и пунктуации (Тариф Start)
      */
     private fun handleFixSpelling() {
-        val ic = currentInputConnection ?: return
-        val textBefore = ic.getTextBeforeCursor(600, 0)?.toString() ?: ""
-        if (textBefore.isBlank()) {
-            Toast.makeText(this, "Сначала наберите текст для проверки", Toast.LENGTH_SHORT).show()
+        val source = selectedSource.value?.text
+        if (source.isNullOrBlank()) {
+            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
             return
         }
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.fixSpelling(textBefore)
+            val result = ApiClient.fixSpelling(source)
             isLoadingAi.value = false
 
             result.onSuccess { corrected ->
-                // Перечитываем соединение после await — за время запроса оно могло устареть.
-                val conn = currentInputConnection
-                if (conn == null) {
-                    Toast.makeText(this@AiKeyBoardService, "Поле ввода закрыто", Toast.LENGTH_SHORT).show()
-                    return@onSuccess
-                }
-                conn.deleteSurroundingText(textBefore.length, 0)
-                conn.commitText(corrected, 1)
+                replaceAllInput(corrected)
                 Toast.makeText(this@AiKeyBoardService, "Орфография исправлена ✨", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -324,7 +336,7 @@ class AiKeyBoardService : InputMethodService(),
                     val result = ApiClient.transcribeAudio(audioFile)
                     isLoadingAi.value = false
                     result.onSuccess { transcribed ->
-                        insertText("$transcribed ")
+                        replaceAllInput(transcribed)
                     }.onFailure { err ->
                         Toast.makeText(this@AiKeyBoardService, "Ошибка распознавания: ${err.message}", Toast.LENGTH_SHORT).show()
                     }
@@ -342,10 +354,10 @@ class AiKeyBoardService : InputMethodService(),
      */
     private fun handleApplyTone(toneName: String) {
         activeSheet.value = ModalSheetType.None
-        val ic = currentInputConnection ?: return
-        val textBefore = ic.getTextBeforeCursor(600, 0)?.toString() ?: ""
-        if (textBefore.isBlank()) {
-            Toast.makeText(this, "Сначала наберите текст для стилизации", Toast.LENGTH_SHORT).show()
+        val source = pendingSourceText.value
+        pendingSourceText.value = null
+        if (source.isNullOrBlank()) {
+            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -357,12 +369,10 @@ class AiKeyBoardService : InputMethodService(),
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.stylize(textBefore, effectiveTone)
+            val result = ApiClient.stylize(source, effectiveTone)
             isLoadingAi.value = false
             result.onSuccess { stylized ->
-                val conn = currentInputConnection ?: return@onSuccess
-                conn.deleteSurroundingText(textBefore.length, 0)
-                conn.commitText(stylized, 1)
+                replaceAllInput(stylized)
                 Toast.makeText(this@AiKeyBoardService, "Тон изменён: $toneName", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка стилизации: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -376,39 +386,19 @@ class AiKeyBoardService : InputMethodService(),
      */
     private fun handleApplyTranslation(targetLang: String) {
         activeSheet.value = ModalSheetType.None
-
-        val selectedText = selectedForTranslate.value
-        if (!selectedText.isNullOrBlank()) {
-            selectedForTranslate.value = null
-            isLoadingAi.value = true
-            serviceScope.launch {
-                val result = ApiClient.translate(selectedText, targetLang)
-                isLoadingAi.value = false
-                result.onSuccess { translated ->
-                    insertText(translated)
-                    Toast.makeText(this@AiKeyBoardService, "Переведено на $targetLang", Toast.LENGTH_SHORT).show()
-                }.onFailure { err ->
-                    Toast.makeText(this@AiKeyBoardService, "Ошибка перевода: ${err.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-            return
-        }
-
-        val ic = currentInputConnection ?: return
-        val textBefore = ic.getTextBeforeCursor(600, 0)?.toString() ?: ""
-        if (textBefore.isBlank()) {
-            Toast.makeText(this, "Сначала наберите текст для перевода", Toast.LENGTH_SHORT).show()
+        val source = pendingSourceText.value
+        pendingSourceText.value = null
+        if (source.isNullOrBlank()) {
+            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
             return
         }
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.translate(textBefore, targetLang)
+            val result = ApiClient.translate(source, targetLang)
             isLoadingAi.value = false
             result.onSuccess { translated ->
-                val conn = currentInputConnection ?: return@onSuccess
-                conn.deleteSurroundingText(textBefore.length, 0)
-                conn.commitText(translated, 1)
+                replaceAllInput(translated)
                 Toast.makeText(this@AiKeyBoardService, "Переведено на $targetLang", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(this@AiKeyBoardService, "Ошибка перевода: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -446,21 +436,26 @@ class AiKeyBoardService : InputMethodService(),
         }
     }
 
-    /** Smart Reply по выбранному захваченному сообщению, иначе — по тексту из буфера. */
+    /** Smart Reply по выбранному источнику (буфер/поле ввода/сообщение). */
     private fun handleSmartReplySelected() {
-        val text = selectedIncomingMessage.value ?: clipboardSnippet.value
+        val text = selectedSource.value?.text
         if (text.isNullOrBlank()) {
-            Toast.makeText(this, "Скопируйте текст или выберите сообщение", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
             return
         }
         handleSmartReply(text)
     }
 
-    /** Перевод: если выбрано захваченное сообщение — переводим его, иначе текст в поле ввода. */
+    /** Перевод: запоминаем выбранный источник и открываем выбор языка. */
     private fun handleTranslateClick() {
-        val selected = selectedIncomingMessage.value
-        selectedForTranslate.value = selected?.takeIf { it.isNotBlank() }
+        pendingSourceText.value = selectedSource.value?.text
         activeSheet.value = ModalSheetType.Translate
+    }
+
+    /** Стилизация: запоминаем выбранный источник и открываем выбор тона. */
+    private fun handleOpenToneSheet() {
+        pendingSourceText.value = selectedSource.value?.text
+        activeSheet.value = ModalSheetType.ToneOfVoice
     }
 
     /**
@@ -497,6 +492,33 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun insertText(text: String) {
         currentInputConnection?.commitText(text, 1)
+        updateInputSnippet()
+    }
+
+    /**
+     * Полностью заменяет текст в поле ввода результатом действия:
+     * стирает всё до и после курсора и вставляет результат.
+     */
+    private fun replaceAllInput(text: String) {
+        val ic = currentInputConnection ?: return
+        val limit = 10000
+        val before = ic.getTextBeforeCursor(limit, 0)?.length ?: 0
+        val after = ic.getTextAfterCursor(limit, 0)?.length ?: 0
+        if (before > 0 || after > 0) {
+            ic.deleteSurroundingText(before, after)
+        }
+        ic.commitText(text, 1)
+        updateInputSnippet()
+    }
+
+    /** Обновляет чипс «Поле ввода» (текст до курсора) и синхронизирует выбор. */
+    private fun updateInputSnippet() {
+        val text = currentInputConnection?.getTextBeforeCursor(600, 0)?.toString()?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        inputSnippet.value = text
+        if (selectedSource.value?.type == SourceType.INPUT) {
+            selectedSource.value = text?.let { SourceSelection(SourceType.INPUT, it) }
+        }
     }
 
     private fun checkClipboard() {

@@ -18,20 +18,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.model.SourceSelection
+import com.aikeybot.keyboard.model.SourceType
 import com.aikeybot.keyboard.ui.theme.*
 
+/**
+ * Верхняя лента действий. Показывается только когда в нижней ленте выбран источник
+ * (буфер/поле ввода/сообщение) — действия применяются к выбранному источнику.
+ */
 @Composable
 fun SmartActionRibbon(
-    clipboardSnippet: String?,
-    selectedCapture: String? = null,
     isLoadingAi: Boolean,
-    isRecordingVoice: Boolean = false,
     onFixSpelling: () -> Unit,
-    onVoiceClick: () -> Unit,
     onTranslateClick: () -> Unit,
     onToneClick: () -> Unit,
     onOpenSettings: () -> Unit,
-    onWebSearch: (String) -> Unit,
+    onWebSearch: () -> Unit,
     onSmartReply: () -> Unit,
     onEmojiClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
@@ -48,7 +50,6 @@ fun SmartActionRibbon(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Кнопка статуса / загрузки AI
         if (isLoadingAi) {
             Box(
                 modifier = Modifier
@@ -64,7 +65,6 @@ fun SmartActionRibbon(
                 )
             }
         } else {
-            // Кнопка AI Исправления (Тариф Start: Безлимитно)
             ActionChip(
                 icon = "✨",
                 label = "Исправить текст",
@@ -74,34 +74,19 @@ fun SmartActionRibbon(
             )
         }
 
-        // Smart Reply — для выбранного захваченного сообщения или для текста из буфера.
-        if (!clipboardSnippet.isNullOrBlank() || !selectedCapture.isNullOrBlank()) {
-            ActionChip(
-                icon = "💡",
-                label = "Smart Reply",
-                accentColor = SuccessGreen,
-                onClick = onSmartReply,
-                isDark = isDark
-            )
-        }
-
-        // Поиск в интернете — только по скопированному тексту из буфера.
-        if (!clipboardSnippet.isNullOrBlank()) {
-            ActionChip(
-                icon = "🔍",
-                label = "Найти в интернете",
-                accentColor = SearchBlue,
-                onClick = { onWebSearch(clipboardSnippet) },
-                isDark = isDark
-            )
-        }
-
-        // Базовые действия тулбара (с индикацией активной записи звука)
         ActionChip(
-            icon = if (isRecordingVoice) "⏹" else "🎙",
-            label = if (isRecordingVoice) "Запись... (стоп)" else "Голос (Whisper)",
-            accentColor = if (isRecordingVoice) RecordingRed else AiAccentLight,
-            onClick = onVoiceClick,
+            icon = "💡",
+            label = "Smart Reply",
+            accentColor = SuccessGreen,
+            onClick = onSmartReply,
+            isDark = isDark
+        )
+
+        ActionChip(
+            icon = "🔍",
+            label = "Найти в интернете",
+            accentColor = SearchBlue,
+            onClick = onWebSearch,
             isDark = isDark
         )
 
@@ -168,20 +153,21 @@ fun ActionChip(
 }
 
 /**
- * Горизонтальная лента: первым всегда идёт буфер обмена, затем захваченные сообщения.
- * Тап по чипсу выбирает его (подсветка). Действия с выбранным — в верхней ленте.
+ * Нижняя лента источников. Всегда видна. Порядок:
+ * [📋 буфер] → [✏️ поле ввода] → [💬 захваченные сообщения] → [🎙 голос] (самый правый).
+ * Тап по текстовому источнику выбирает его (подсветка) — появляется верхняя лента.
  */
 @Composable
-fun IncomingMessagesStrip(
+fun IncomingSourcesStrip(
     clipboardSnippet: String?,
+    inputSnippet: String?,
     messages: List<String>,
-    selectedMessage: String?,
-    onSelect: (String) -> Unit,
+    selectedSource: SourceSelection?,
+    isRecordingVoice: Boolean,
+    onSelect: (SourceSelection) -> Unit,
+    onVoiceClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
-    val hasClipboard = !clipboardSnippet.isNullOrBlank()
-    if (!hasClipboard && messages.isEmpty()) return
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -192,36 +178,72 @@ fun IncomingMessagesStrip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (hasClipboard && clipboardSnippet != null) {
-            MessageChip(
-                text = clipboardSnippet,
-                icon = "📋",
-                selected = selectedMessage == clipboardSnippet,
+        // 1. Буфер обмена — всегда первый.
+        SourceChip(
+            icon = "📋",
+            text = clipboardSnippet?.takeIf { it.isNotBlank() } ?: "Буфер пуст",
+            selected = selectedSource?.type == SourceType.CLIPBOARD,
+            enabled = !clipboardSnippet.isNullOrBlank(),
+            isDark = isDark,
+            onClick = {
+                clipboardSnippet?.takeIf { it.isNotBlank() }?.let {
+                    onSelect(SourceSelection(SourceType.CLIPBOARD, it))
+                }
+            }
+        )
+
+        // 2. Текст в поле ввода до курсора.
+        SourceChip(
+            icon = "✏️",
+            text = inputSnippet?.takeIf { it.isNotBlank() } ?: "Поле ввода",
+            selected = selectedSource?.type == SourceType.INPUT,
+            enabled = !inputSnippet.isNullOrBlank(),
+            isDark = isDark,
+            onClick = {
+                inputSnippet?.takeIf { it.isNotBlank() }?.let {
+                    onSelect(SourceSelection(SourceType.INPUT, it))
+                }
+            }
+        )
+
+        // 3. Захваченные сообщения.
+        messages.forEach { message ->
+            SourceChip(
+                icon = "💬",
+                text = message,
+                selected = selectedSource?.type == SourceType.CAPTURE && selectedSource.text == message,
+                enabled = true,
                 isDark = isDark,
-                onClick = { onSelect(clipboardSnippet) }
+                onClick = { onSelect(SourceSelection(SourceType.CAPTURE, message)) }
             )
         }
 
-        messages.forEach { message ->
-            MessageChip(
-                text = message,
-                icon = "💬",
-                selected = message == selectedMessage,
-                isDark = isDark,
-                onClick = { onSelect(message) }
-            )
-        }
+        // 4. Голос — самый правый: аудио как источник текста.
+        SourceChip(
+            icon = if (isRecordingVoice) "⏹" else "🎙",
+            text = if (isRecordingVoice) "Запись…" else "Голос",
+            selected = isRecordingVoice,
+            enabled = true,
+            isDark = isDark,
+            onClick = onVoiceClick
+        )
     }
 }
 
 @Composable
-private fun MessageChip(
-    text: String,
+private fun SourceChip(
     icon: String,
+    text: String,
     selected: Boolean,
+    enabled: Boolean,
     isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val contentColor = when {
+        selected -> AiAccent
+        !enabled -> (if (isDark) DarkKeyText else LightKeyText).copy(alpha = 0.4f)
+        else -> SuccessGreen
+    }
     Row(
         modifier = Modifier
             .height(30.dp)
@@ -230,7 +252,7 @@ private fun MessageChip(
                 if (selected) AiAccent.copy(alpha = 0.22f)
                 else if (isDark) DarkKeyBackground else LightKeyBackground
             )
-            .clickable(onClick = onClick)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -240,7 +262,7 @@ private fun MessageChip(
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (selected) AiAccent else SuccessGreen,
+            color = contentColor,
             fontWeight = FontWeight.Medium
         )
     }
