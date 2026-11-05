@@ -224,7 +224,7 @@ class MessengerAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
-        private const val SCAN_INTERVAL_MS = 4000L
+        private const val SCAN_INTERVAL_MS = 2000L
         private const val SCROLL_SCAN_DELAY_MS = 350L
         private const val MAX_DEPTH = 40
     }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
+import android.os.Process
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
@@ -114,6 +116,7 @@ class AiKeyBoardService : InputMethodService(),
     private var swipeWordsLoaded = false
     private var swipeBuildInProgress = false
     private var swipeBuiltForKeys: List<SwipeKey> = emptyList()
+    private var dictionaryLoadStarted = false
 
     // Подсказки слов по префиксу (как в Gboard).
     private var wordPredictor: WordPredictor? = null
@@ -148,11 +151,21 @@ class AiKeyBoardService : InputMethodService(),
 
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
         syncApiClient()
+        // Словарь грузим не здесь, а при первом вводе в чужом приложении:
+        // иначе первое открытие клавиатуры (например, в наших же настройках)
+        // занимает процессор разбором 70k слов.
+    }
 
-        // Словарь свайп-набора большой — читаем и индексируем в фоне.
+    /**
+     * Ленивая загрузка словаря/предиктора. В своих настройках не вызывается вовсе,
+     * в остальных приложениях стартует в фоне с низким приоритетом потока.
+     */
+    private fun ensureDictionaryLoaded() {
+        if (dictionaryLoadStarted) return
+        dictionaryLoadStarted = true
         serviceScope.launch(Dispatchers.Default) {
-            // Словарь и индекс подсказок кэшируем на процесс: при пересоздании
-            // сервиса не парсим 70k слов и не сортируем их заново.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            delay(700)
             val words = SwipeWordCache.words ?: loadSwipeWords().also { SwipeWordCache.words = it }
             val predictor = SwipeWordCache.predictor ?: WordPredictor(words).also { SwipeWordCache.predictor = it }
             withContext(Dispatchers.Main) {
@@ -184,12 +197,13 @@ class AiKeyBoardService : InputMethodService(),
             suggestions.value = emptyList()
             selectedSource.value = null
             lastSuggestionPrefix = null
-        }
-        if (!settingsManager.isSwipeTypingEnabled) {
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()
         } else {
-            buildSwipeEngine()
+            ensureDictionaryLoaded()
+            if (settingsManager.isSwipeTypingEnabled && swipeWordsLoaded) {
+                buildSwipeEngine()
+            }
         }
         checkClipboard()
         updateInputSnippet()
