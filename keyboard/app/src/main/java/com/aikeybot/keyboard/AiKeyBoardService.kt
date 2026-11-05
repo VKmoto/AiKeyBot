@@ -136,8 +136,11 @@ class AiKeyBoardService : InputMethodService(),
         /** Сколько символов до курсора показываем в чипсе «Поле ввода» (превью для ленты). */
         const val INPUT_PREVIEW_LIMIT = 80
 
-        /** Сколько символов читаем из поля, когда оно выбрано источником действия. */
-        const val INPUT_SOURCE_LIMIT = 600
+        /**
+         * Сколько символов читаем из поля, когда оно выбрано источником действия.
+         * Читается один раз — в момент выбора (снимок), а не на каждое движение курсора.
+         */
+        const val INPUT_SOURCE_LIMIT = 4000
 
         /** Лимит текста на стороне сервера (backend/app/api/keyboard.py): длиннее — 422. */
         const val MAX_AI_TEXT = 4000
@@ -521,11 +524,11 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!ensureSourceFits(source)) return
+        val text = fitSource(source)
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.fixSpelling(source)
+            val result = ApiClient.fixSpelling(text)
             isLoadingAi.value = false
 
             result.onSuccess { corrected ->
@@ -582,7 +585,7 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!ensureSourceFits(source)) return
+        val text = fitSource(source)
 
         // Пользовательский стиль — отдельная запись в списке; его промпт уходит в LLM.
         val custom = settingsManager.customStyles().firstOrNull { it.title == toneName }
@@ -596,7 +599,7 @@ class AiKeyBoardService : InputMethodService(),
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.stylize(source, effectiveTone)
+            val result = ApiClient.stylize(text, effectiveTone)
             isLoadingAi.value = false
             result.onSuccess { stylized ->
                 replaceAllInput(stylized)
@@ -619,14 +622,14 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!ensureSourceFits(source)) return
+        val text = fitSource(source)
 
         settingsManager.recordLanguageUsage(targetLang)
         languageUsageState.value = settingsManager.languageUsage()
 
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.translate(source, targetLang)
+            val result = ApiClient.translate(text, targetLang)
             isLoadingAi.value = false
             result.onSuccess { translated ->
                 replaceAllInput(translated)
@@ -661,10 +664,10 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!ensureSourceFits(source, MAX_PLACES_TEXT)) return
+        val text = fitSource(source, MAX_PLACES_TEXT)
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.findPlaces(source)
+            val result = ApiClient.findPlaces(text)
             isLoadingAi.value = false
             result.onSuccess { places ->
                 if (places.isEmpty()) {
@@ -733,10 +736,10 @@ class AiKeyBoardService : InputMethodService(),
      * При ошибке честно сообщаем, а не подставляем стандартные ответы.
      */
     private fun handleSmartReply(contextText: String) {
-        if (!ensureSourceFits(contextText)) return
+        val text = fitSource(contextText)
         isLoadingAi.value = true
         serviceScope.launch {
-            val result = ApiClient.getSmartReplies(contextText)
+            val result = ApiClient.getSmartReplies(text)
             isLoadingAi.value = false
             result.onSuccess { replies ->
                 if (replies.isEmpty()) {
@@ -755,13 +758,14 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     /**
-     * Проверяет длину текста под лимит конкретного эндпоинта, чтобы не получить 422,
-     * который раньше выглядел как «нажал — и ничего не произошло».
+     * Приводит текст источника к лимиту эндпоинта. Слишком длинный буфер или
+     * пересланное сообщение не должны упираться в 422: берём первые [limit]
+     * символов и честно сообщаем об этом, чтобы действие всё равно сработало.
      */
-    private fun ensureSourceFits(source: String, limit: Int = MAX_AI_TEXT): Boolean {
-        if (source.length <= limit) return true
-        Toast.makeText(this, UiStrings.textTooLong(limit), Toast.LENGTH_LONG).show()
-        return false
+    private fun fitSource(source: String, limit: Int = MAX_AI_TEXT): String {
+        if (source.length <= limit) return source
+        Toast.makeText(this, UiStrings.textTruncated(limit), Toast.LENGTH_LONG).show()
+        return source.take(limit)
     }
 
     /** Понятный текст ошибки AI-запроса вместо сырого JSON от сервера. */
@@ -810,17 +814,16 @@ class AiKeyBoardService : InputMethodService(),
             suggestions.value = emptyList()
             return
         }
-        // Читаем из поля ровно столько, сколько нужно: для чипса в ленте хватает
-        // превью, а полный текст нужен только когда поле выбрано источником.
-        // Раньше на каждое изменение курсора читалось 600 символов, и стоимость
-        // нажатия росла вместе с длиной текста.
-        val inputSelected = selectedSource.value?.type == SourceType.INPUT
-        val limit = if (inputSelected) INPUT_SOURCE_LIMIT else INPUT_PREVIEW_LIMIT
-        val before = currentInputConnection?.getTextBeforeCursor(limit, 0)?.toString().orEmpty()
+        // Здесь читаем только короткое превью для чипса. Полный текст берётся один раз —
+        // при выборе источника (см. [resolveSource]). Раньше на каждое движение курсора
+        // читалось 600 символов, и стоимость нажатия росла вместе с длиной текста.
+        val before = currentInputConnection?.getTextBeforeCursor(INPUT_PREVIEW_LIMIT, 0)?.toString().orEmpty()
         val text = before.trim().takeIf { it.isNotEmpty() }
         inputSnippet.value = text
-        if (inputSelected) {
-            selectedSource.value = text?.let { SourceSelection(SourceType.INPUT, it) }
+        // Поле опустело — выбранный источник «Поле ввода» больше не актуален
+        // (иначе чипс оказался бы выключенным и выбор нельзя было бы снять).
+        if (selectedSource.value?.type == SourceType.INPUT && text == null) {
+            selectedSource.value = null
         }
         // Один read на изменение выделения вместо двух-трёх.
         updateSuggestionsFor(before.takeLastWhile { it.isLetter() })
@@ -828,7 +831,8 @@ class AiKeyBoardService : InputMethodService(),
 
     /**
      * Текст выбранного источника. Для «Поля ввода» полный текст читается только
-     * в момент выбора: в ленте показывается короткое превью, а не весь текст.
+     * в момент выбора (снимок до 4000 символов): в ленте показывается короткое превью,
+     * а не весь текст, поэтому ввод остаётся дешёвым.
      */
     private fun resolveSource(source: SourceSelection): SourceSelection {
         if (source.type != SourceType.INPUT) return source

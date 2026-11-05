@@ -199,9 +199,9 @@ object UiStrings {
         "Сервер отклонил запрос: текст или стиль слишком длинные либо пустые.",
         "The server rejected the request: the text or style is too long or empty."
     )
-    fun textTooLong(limit: Int) = tr(
-        "Текст длиннее $limit символов — AI его не примет. Сократите текст и повторите.",
-        "The text is longer than $limit characters and cannot be sent to AI."
+    fun textTruncated(limit: Int) = tr(
+        "Текст длиннее $limit символов — взяты первые $limit.",
+        "The text is longer than $limit characters — the first $limit were used."
     )
 
     val promoNotFound get() = tr("Промокод не найден.", "Promo code not found.")
