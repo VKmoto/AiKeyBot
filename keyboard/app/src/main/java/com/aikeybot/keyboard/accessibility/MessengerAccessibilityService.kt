@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aikeybot.keyboard.data.CapturedMessage
@@ -20,15 +21,19 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
  *   - отбрасываем служебные подписи (таймстемпы, разделители «Сегодня/Вчера»).
  *
  * Входящее/исходящее определяется по левому краю пузыря относительно центра экрана.
- * Захват идёт по событиям (контент/скролл/смена окна) и по таймеру раз в 2 секунды.
+ * Захват идёт по событиям (контент/скролл/смена окна) и по таймеру раз в 4 секунды.
  */
 class MessengerAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val powerManager: PowerManager? by lazy { getSystemService(PowerManager::class.java) }
 
     private val periodicScan = object : Runnable {
         override fun run() {
-            scanActiveWindow()
+            // На выключенном экране сканировать нечего — не жжём батарею и не грузим процесс.
+            if (powerManager?.isInteractive != false) {
+                scanActiveWindow()
+            }
             handler.postDelayed(this, SCAN_INTERVAL_MS)
         }
     }
@@ -114,26 +119,33 @@ class MessengerAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo,
         centerX: Int,
         out: MutableList<Triple<String, Boolean, String>>,
-        packageName: String
+        packageName: String,
+        depth: Int = 0
     ) {
+        if (depth > MAX_DEPTH) return
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
+            try {
+                // Текст может быть в text (обычный TextView) или только в
+                // contentDescription (кастомная ячейка сообщения, TalkBack-описание).
+                val rawText = child.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val description = child.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val text = rawText ?: description
+                val fromDescription = rawText == null && description != null
 
-            // Текст может быть в text (обычный TextView) или только в
-            // contentDescription (кастомная ячейка сообщения, TalkBack-описание).
-            val rawText = child.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            val description = child.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            val text = rawText ?: description
-            val fromDescription = rawText == null && description != null
+                if (text != null) {
+                    val bounds = Rect()
+                    child.getBoundsInScreen(bounds)
+                    if (isMessageCandidate(child, text, fromDescription, bounds)) {
+                        val isIncoming = bounds.width() > 0 && bounds.left < centerX
+                        out.add(Triple(text, isIncoming, packageName))
+                    }
+                }
 
-            if (isMessageCandidate(child, text, fromDescription)) {
-                val bounds = Rect()
-                child.getBoundsInScreen(bounds)
-                val isIncoming = bounds.width() > 0 && bounds.left < centerX
-                out.add(Triple(text!!, isIncoming, packageName))
+                collectMessages(child, centerX, out, packageName, depth + 1)
+            } finally {
+                child.safeRecycle()
             }
-
-            collectMessages(child, centerX, out, packageName)
         }
     }
 
@@ -143,46 +155,64 @@ class MessengerAccessibilityService : AccessibilityService() {
      */
     private fun isMessageCandidate(
         node: AccessibilityNodeInfo,
-        text: String?,
-        fromContentDescription: Boolean
+        text: String,
+        fromContentDescription: Boolean,
+        bounds: Rect
     ): Boolean {
         val parent = node.parent
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        return MessageNodeFilter.isMessage(
-            MessageNode(
-                className = node.className?.toString() ?: "",
-                text = text,
-                isClickable = node.isClickable,
-                isCheckable = node.isCheckable,
-                isEditable = node.isEditable,
-                parentClickable = parent?.isClickable == true,
-                parentClassName = parent?.className?.toString() ?: "",
-                insideScrollableList = isInsideScrollableList(node),
-                widthPx = bounds.width(),
-                screenWidthPx = resources.displayMetrics.widthPixels,
-                fromContentDescription = fromContentDescription
+        return try {
+            MessageNodeFilter.isMessage(
+                MessageNode(
+                    className = node.className?.toString() ?: "",
+                    text = text,
+                    isClickable = node.isClickable,
+                    isCheckable = node.isCheckable,
+                    isEditable = node.isEditable,
+                    parentClickable = parent?.isClickable == true,
+                    parentClassName = parent?.className?.toString() ?: "",
+                    insideScrollableList = isInsideScrollableList(node),
+                    widthPx = bounds.width(),
+                    screenWidthPx = resources.displayMetrics.widthPixels,
+                    fromContentDescription = fromContentDescription
+                )
             )
-        )
+        } finally {
+            parent?.safeRecycle()
+        }
     }
 
     private fun isInsideScrollableList(node: AccessibilityNodeInfo): Boolean {
         var current = node.parent
         var depth = 0
-        while (current != null && depth < 25) {
-            val className = current.className?.toString() ?: ""
-            // "Recycler" покрывает RecyclerView и Telegram RecyclerListView.
-            if (className.contains("Recycler", ignoreCase = true) ||
-                className.contains("ListView", ignoreCase = true) ||
-                className.contains("AbsListView", ignoreCase = true) ||
-                className.contains("ScrollView", ignoreCase = true)
-            ) {
-                return true
+        try {
+            while (current != null && depth < 25) {
+                val className = current.className?.toString() ?: ""
+                // "Recycler" покрывает RecyclerView и Telegram RecyclerListView.
+                if (className.contains("Recycler", ignoreCase = true) ||
+                    className.contains("ListView", ignoreCase = true) ||
+                    className.contains("AbsListView", ignoreCase = true) ||
+                    className.contains("ScrollView", ignoreCase = true)
+                ) {
+                    return true
+                }
+                val next = current.parent
+                current.safeRecycle()
+                current = next
+                depth++
             }
-            current = current.parent
-            depth++
+        } finally {
+            current?.safeRecycle()
         }
         return false
+    }
+
+    @Suppress("DEPRECATION")
+    private fun AccessibilityNodeInfo.safeRecycle() {
+        try {
+            recycle()
+        } catch (_: IllegalStateException) {
+            // Узел уже освобождён — ничего страшного.
+        }
     }
 
     override fun onDestroy() {
@@ -194,7 +224,8 @@ class MessengerAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
-        private const val SCAN_INTERVAL_MS = 2000L
+        private const val SCAN_INTERVAL_MS = 4000L
         private const val SCROLL_SCAN_DELAY_MS = 350L
+        private const val MAX_DEPTH = 40
     }
 }

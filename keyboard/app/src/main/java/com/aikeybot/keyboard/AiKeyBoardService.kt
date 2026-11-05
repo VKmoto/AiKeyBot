@@ -96,8 +96,6 @@ class AiKeyBoardService : InputMethodService(),
     // Пользователь явно попросил строчную букву там, где сработала бы автозаглавная.
     private var forceLowercaseOnce = false
 
-    // Закрывающая пунктуация, которую прижимаем к предыдущему слову.
-    private val ATTACHED_PUNCTUATION = setOf('.', ',', '!', '?', ';', ':', ')', ']', '}', '»', '"', '\'')
     private val clipboardSnippet = mutableStateOf<String?>(null)
     private val isLoadingAi = mutableStateOf(false)
     private val isRecordingVoice = mutableStateOf(false)
@@ -128,28 +126,6 @@ class AiKeyBoardService : InputMethodService(),
     private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val symbolVariantsState = mutableStateOf<List<String>>(emptyList())
-
-    // Редкие варианты символов для долгого нажатия.
-    private val SYMBOL_VARIANTS = mapOf(
-        "$" to listOf("₹", "¥", "₽", "€", "¢", "£"),
-        "€" to listOf("£", "¥", "₽", "$", "¢"),
-        "₽" to listOf("$", "€", "¥", "£"),
-        "£" to listOf("€", "$", "¥", "₽"),
-        "%" to listOf("‰", "℅"),
-        "©" to listOf("®", "™"),
-        "®" to listOf("©", "™"),
-        "™" to listOf("©", "®"),
-        "=" to listOf("≈", "≠", "≤", "≥"),
-        "+" to listOf("±", "−", "×", "÷"),
-        "-" to listOf("—", "–", "−"),
-        "/" to listOf("\\", "|"),
-        "\"" to listOf("'", "«", "»", "„", "“"),
-        "'" to listOf("\"", "«", "»", "‘", "’"),
-        "!" to listOf("¡", "?"),
-        "?" to listOf("¿", "!"),
-        ":" to listOf(";", "…"),
-        ";" to listOf(":", "…")
-    )
 
     override fun onCreate() {
         super.onCreate()
@@ -391,7 +367,7 @@ class AiKeyBoardService : InputMethodService(),
                 var charToCommit = key.primaryText
 
                 // Закрывающая пунктуация — вплотную к предыдущему слову.
-                if (charToCommit.length == 1 && charToCommit[0] in ATTACHED_PUNCTUATION) {
+                if (charToCommit.length == 1 && charToCommit[0] in KeyboardTextRules.attachedPunctuation) {
                     var removed = 0
                     while (removed < 3 && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
                         ic.deleteSurroundingText(1, 0)
@@ -441,7 +417,7 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
         // Долгое нажатие на спецсимвол — редкие варианты.
-        val variants = SYMBOL_VARIANTS[key.primaryText]
+        val variants = KeyboardTextRules.symbolVariants[key.primaryText]
         if (!variants.isNullOrEmpty()) {
             symbolVariantsState.value = variants
         }
@@ -748,12 +724,10 @@ class AiKeyBoardService : InputMethodService(),
         suggestions.value = if (prefix.isEmpty()) emptyList() else predictor.suggest(prefix, 4)
     }
 
-    /** Автозаглавная: пустое поле или после . , ! ? ; : */
+    /** Автозаглавная: пустое поле или после . ! ? */
     private fun isAutoCapContext(ic: InputConnection): Boolean {
         val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: return true
-        val trimmed = before.trimEnd()
-        if (trimmed.isEmpty()) return true
-        return trimmed.last() in ".!?"
+        return KeyboardTextRules.isAutoCapContext(before)
     }
 
     private fun syncApiClient() {

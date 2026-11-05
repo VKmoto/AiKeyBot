@@ -67,26 +67,62 @@ async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-A
     return True
 
 
+# Небольшие TTL-кэши: тариф владельца и Pro устройства меняются редко,
+# а запросы к ним идут на каждый /status, /stylize и /stt.
+_TIER_TTL_SECONDS = 30.0
+_DEVICE_PRO_TTL_SECONDS = 30.0
+_DEVICE_PRO_CACHE_MAX = 1000
+
+_tier_cache: tuple[float, str] | None = None
+_device_pro_cache: dict[str, tuple[float, bool]] = {}
+
+
 async def resolve_owner_tier() -> str:
     """Тариф владельца (по MASTER_TELEGRAM_ID). Если владелец не зарегистрирован — 'start'."""
+    global _tier_cache
     if settings.MASTER_TELEGRAM_ID <= 0:
         return "start"
+
+    now = time.monotonic()
+    if _tier_cache is not None and now - _tier_cache[0] < _TIER_TTL_SECONDS:
+        return _tier_cache[1]
+
     async with async_session() as session:
         result = await session.execute(
             select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
         )
         user = result.scalar_one_or_none()
-        return user.tier if user else "start"
+        tier = user.tier if user else "start"
+    _tier_cache = (now, tier)
+    return tier
 
 
 async def resolve_device_pro(device_id: str | None) -> bool:
     """Активен ли Pro на устройстве (промокод на 30 дней)."""
     if not device_id:
         return False
+
+    now = time.monotonic()
+    cached = _device_pro_cache.get(device_id)
+    if cached is not None and now - cached[0] < _DEVICE_PRO_TTL_SECONDS:
+        return cached[1]
+
     async with async_session() as session:
         result = await session.execute(select(Device).where(Device.device_id == device_id))
         device = result.scalar_one_or_none()
-        return bool(device and device.pro_until and device.pro_until > utcnow())
+        is_pro = bool(device and device.pro_until and device.pro_until > utcnow())
+
+    if len(_device_pro_cache) >= _DEVICE_PRO_CACHE_MAX:
+        _device_pro_cache.clear()
+    _device_pro_cache[device_id] = (now, is_pro)
+    return is_pro
+
+
+def clear_auth_caches() -> None:
+    """Сбросить TTL-кэши тарифа/Pro (используется тестами и при смене тарифа)."""
+    global _tier_cache
+    _tier_cache = None
+    _device_pro_cache.clear()
 
 
 async def require_pro(
