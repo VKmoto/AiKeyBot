@@ -41,6 +41,16 @@ data class AiCheckResponse(
 data class TierRequest(val tier: String)
 data class TierResponse(val tier: String = "start")
 
+data class PlacesRequest(val text: String)
+data class PlaceOption(
+    val name: String,
+    val address: String,
+    val lat: Double,
+    val lon: Double,
+    val map_url: String
+)
+data class PlacesResponse(val options: List<PlaceOption> = emptyList())
+
 /** HTTP-ошибка сервера с кодом (401 — ключ, 403 — тариф, 502 — AI и т.п.). */
 class ApiException(val code: Int, message: String) : Exception(message)
 
@@ -112,6 +122,13 @@ object ApiClient {
     suspend fun setTier(tier: String): Result<String> = withContext(Dispatchers.IO) {
         postJson("/keyboard/tier", TierRequest(tier)) {
             gson.fromJson(it, TierResponse::class.java).tier
+        }
+    }
+
+    /** Поиск места по тексту сообщения (LLM + Nominatim, до 3 вариантов). */
+    suspend fun findPlaces(text: String): Result<List<PlaceOption>> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/places", PlacesRequest(text)) {
+            gson.fromJson(it, PlacesResponse::class.java).options
         }
     }
 

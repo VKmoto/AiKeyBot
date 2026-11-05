@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.aikeybot.keyboard.model.*
+import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeGeometry
 import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
@@ -42,6 +43,7 @@ fun KeyboardMainView(
     onOpenToneSheet: () -> Unit,
     onOpenSettings: () -> Unit,
     onWebSearch: () -> Unit,
+    onPlacesClick: () -> Unit = {},
     onSmartReply: () -> Unit,
     onSelectSource: (SourceSelection) -> Unit,
     onEmojiClick: () -> Unit,
@@ -53,6 +55,7 @@ fun KeyboardMainView(
     onToneSelected: (String) -> Unit,
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
+    onPlaceSelected: (PlaceOption) -> Unit = {},
     isHapticEnabled: Boolean = true,
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
@@ -98,6 +101,7 @@ fun KeyboardMainView(
                     onToneClick = onOpenToneSheet,
                     onOpenSettings = onOpenSettings,
                     onWebSearch = onWebSearch,
+                    onPlacesClick = onPlacesClick,
                     onSmartReply = onSmartReply,
                     onEmojiClick = onEmojiClick,
                     isDark = isDark
@@ -179,6 +183,7 @@ fun KeyboardMainView(
                 onLanguageSelected = onLanguageSelected,
                 onReplySelected = onReplySelected,
                 onEmojiSelected = onEmojiSelected,
+                onPlaceSelected = onPlaceSelected,
                 isDark = isDark
             )
         }

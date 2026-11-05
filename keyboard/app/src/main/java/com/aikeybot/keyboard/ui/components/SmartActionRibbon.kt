@@ -34,6 +34,7 @@ fun SmartActionRibbon(
     onToneClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onWebSearch: () -> Unit,
+    onPlacesClick: () -> Unit,
     onSmartReply: () -> Unit,
     onEmojiClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
@@ -87,6 +88,14 @@ fun SmartActionRibbon(
             label = "Найти в интернете",
             accentColor = SearchBlue,
             onClick = onWebSearch,
+            isDark = isDark
+        )
+
+        ActionChip(
+            icon = "📍",
+            label = "Место",
+            accentColor = Color(0xFF10B981),
+            onClick = onPlacesClick,
             isDark = isDark
         )
 

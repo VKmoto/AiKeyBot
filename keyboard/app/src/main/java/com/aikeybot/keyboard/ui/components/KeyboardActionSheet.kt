@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.ui.theme.*
 
 /**
@@ -29,6 +30,7 @@ sealed class ModalSheetType {
     object Translate : ModalSheetType()
     object Emoji : ModalSheetType()
     data class SmartReply(val replies: List<String>) : ModalSheetType()
+    data class Places(val options: List<PlaceOption>) : ModalSheetType()
 }
 
 /** Стандартный набор эмодзи для быстрой вставки. */
@@ -51,6 +53,7 @@ fun KeyboardActionSheet(
     onLanguageSelected: (String) -> Unit,
     onReplySelected: (String) -> Unit,
     onEmojiSelected: (String) -> Unit,
+    onPlaceSelected: (PlaceOption) -> Unit,
     modifier: Modifier = Modifier,
     isDark: Boolean
 ) {
@@ -81,6 +84,7 @@ fun KeyboardActionSheet(
                         is ModalSheetType.Translate -> "🌐 Перевести текст на"
                         is ModalSheetType.SmartReply -> "💡 Варианты быстрого ответа"
                         is ModalSheetType.Emoji -> "😊 Эмодзи"
+                        is ModalSheetType.Places -> "📍 Выберите место"
                         else -> ""
                     },
                     fontWeight = FontWeight.Bold,
@@ -171,6 +175,38 @@ fun KeyboardActionSheet(
                                     fontSize = 13.sp,
                                     color = textColor
                                 )
+                            }
+                        }
+                    }
+                }
+
+                is ModalSheetType.Places -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(sheetType.options) { place ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPlaceSelected(place) },
+                                colors = CardDefaults.cardColors(containerColor = cardBg),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = place.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textColor
+                                    )
+                                    Text(
+                                        text = place.address,
+                                        fontSize = 10.sp,
+                                        color = textColor.copy(alpha = 0.6f),
+                                        maxLines = 2
+                                    )
+                                }
                             }
                         }
                     }

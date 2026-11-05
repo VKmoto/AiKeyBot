@@ -29,6 +29,7 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
+import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeDictionary
 import com.aikeybot.keyboard.swipe.SwipeEngineType
 import com.aikeybot.keyboard.swipe.SwipeGestureController
@@ -240,6 +241,7 @@ class AiKeyBoardService : InputMethodService(),
                     onOpenToneSheet = { handleOpenToneSheet() },
                     onOpenSettings = { openSettingsScreen() },
                     onWebSearch = { selectedSource.value?.text?.let { handleWebSearch(it) } },
+                    onPlacesClick = { handlePlacesClick() },
                     onSmartReply = { handleSmartReplySelected() },
                     onSelectSource = { source ->
                         selectedSource.value = if (selectedSource.value == source) null else source
@@ -253,6 +255,7 @@ class AiKeyBoardService : InputMethodService(),
                     onToneSelected = { tone -> handleApplyTone(tone) },
                     onLanguageSelected = { langCode -> handleApplyTranslation(langCode) },
                     onReplySelected = { reply -> replaceAllInput(reply); activeSheet.value = ModalSheetType.None },
+                    onPlaceSelected = { place -> handlePlaceSelected(place) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength
                 )
@@ -459,6 +462,44 @@ class AiKeyBoardService : InputMethodService(),
         } catch (e: Exception) {
             Toast.makeText(this, "Не удалось открыть браузер", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Ищет место по выбранному источнику и показывает до 3 вариантов. */
+    private fun handlePlacesClick() {
+        val source = selectedSource.value?.text
+        if (source.isNullOrBlank()) {
+            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isLoadingAi.value = true
+        serviceScope.launch {
+            val result = ApiClient.findPlaces(source)
+            isLoadingAi.value = false
+            result.onSuccess { places ->
+                if (places.isEmpty()) {
+                    Toast.makeText(this@AiKeyBoardService, "Место не найдено", Toast.LENGTH_SHORT).show()
+                } else {
+                    activeSheet.value = ModalSheetType.Places(places)
+                }
+            }.onFailure { error ->
+                Toast.makeText(
+                    this@AiKeyBoardService,
+                    "Ошибка поиска: ${error.message}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    /** Вставляет выбранное место в поле ввода: название, адрес и ссылку на карту. */
+    private fun handlePlaceSelected(place: PlaceOption) {
+        activeSheet.value = ModalSheetType.None
+        val text = buildString {
+            append("📍 ").append(place.name).append('\n')
+            if (place.address.isNotBlank()) append(place.address).append('\n')
+            append(place.map_url)
+        }
+        replaceAllInput(text)
     }
 
     private fun buildSearchUrl(query: String): String {

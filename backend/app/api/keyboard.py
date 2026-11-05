@@ -5,6 +5,7 @@ import threading
 import time
 
 import aiofiles
+import httpx
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -280,6 +281,96 @@ async def ai_check():
             detail=f"AI недоступен: {exc}",
         )
     return AiCheckResponse(ok=True, tier=await resolve_owner_tier())
+
+
+class PlacesRequest(BaseModel):
+    text: str = Field(..., max_length=1000)
+
+
+class PlaceOption(BaseModel):
+    name: str
+    address: str
+    lat: float
+    lon: float
+    map_url: str
+
+
+class PlacesResponse(BaseModel):
+    options: list[PlaceOption]
+
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_HEADERS = {"User-Agent": "AiKeyBot/0.2 (support@aikeybot.ru)"}
+
+
+async def _nominatim_search(query: str) -> list[PlaceOption]:
+    """Поиск места через OpenStreetMap Nominatim (бесплатно, без ключа)."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(
+                NOMINATIM_URL,
+                params={
+                    "q": query,
+                    "format": "jsonv2",
+                    "limit": 5,
+                    "accept-language": "ru",
+                },
+                headers=NOMINATIM_HEADERS,
+            )
+            response.raise_for_status()
+            data = response.json()
+    except Exception:
+        return []
+
+    options: list[PlaceOption] = []
+    for item in data:
+        try:
+            lat = float(item["lat"])
+            lon = float(item["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        display = (item.get("display_name") or "").strip()
+        name = (item.get("name") or "").strip() or display.split(",")[0].strip() or query
+        options.append(
+            PlaceOption(
+                name=name,
+                address=display,
+                lat=lat,
+                lon=lon,
+                map_url=f"https://yandex.ru/maps/?pt={lon},{lat}&z=17&l=map",
+            )
+        )
+    return options
+
+
+@router.post("/places", response_model=PlacesResponse)
+async def find_places(payload: PlacesRequest):
+    """
+    Поиск места по тексту сообщения: LLM вытаскивает запрос, Nominatim — координаты.
+    Возвращает до 3 вариантов с готовой ссылкой на карту.
+    """
+    text = payload.text.strip()
+    if not text:
+        return PlacesResponse(options=[])
+
+    query = text
+    try:
+        extracted = await ai_router.complete(
+            prompt=text,
+            system_prompt=(
+                "Извлеки из сообщения название места, заведения или адрес для поиска на карте. "
+                "Верни ТОЛЬКО поисковый запрос без пояснений и кавычек."
+            ),
+            model=settings.AI_FAST_MODEL,
+        )
+        cleaned = extracted.strip().strip('"').strip()
+        if cleaned and len(cleaned) <= 200:
+            query = cleaned
+    except Exception:
+        pass
+
+    options = await _nominatim_search(query)
+    return PlacesResponse(options=options[:3])
 
 
 class TierRequest(BaseModel):
