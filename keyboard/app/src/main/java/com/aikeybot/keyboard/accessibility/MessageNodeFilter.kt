@@ -35,14 +35,15 @@ object MessageNodeFilter {
 
         if (node.isCheckable || node.isEditable) return false
 
+        // Инлайн-кнопки: кликабельный TextView внутри кликабельного контейнера.
+        // Текст обычного сообщения не кликабелен (кликабелен может быть пузырь-родитель).
+        if (node.isClickable && node.parentClickable) return false
+
         if (!node.insideScrollableList) return false
         if (isServiceLabel(text)) return false
 
-        // Строки меню/настроек обычно во всю ширину; пузырь сообщения — уже.
-        // Кликабельность не проверяем: пузыри в мессенджерах часто кликабельны
-        // (контекстное меню/выделение), и раньше это отсекало все сообщения.
-        if (node.screenWidthPx > 0 && node.widthPx >= (node.screenWidthPx * 0.93f)) return false
-
+        // Ширину не проверяем: у сообщения текстовый узел часто во всю ширину
+        // (фон пузыря рисует родитель), из-за чего отсекались все сообщения.
         return true
     }
 

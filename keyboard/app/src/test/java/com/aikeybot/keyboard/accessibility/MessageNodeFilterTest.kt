@@ -42,17 +42,22 @@ class MessageNodeFilterTest {
     }
 
     @Test
-    fun acceptsClickableBubble() {
-        // Пузыри в мессенджерах часто кликабельны — это не повод их отбрасывать.
-        assertTrue(MessageNodeFilter.isMessage(node(isClickable = true)))
-        assertTrue(MessageNodeFilter.isMessage(node(parentClickable = true)))
+    fun rejectsInlineButton() {
+        // Кликабельный TextView внутри кликабельного контейнера — инлайн-кнопка.
+        assertFalse(MessageNodeFilter.isMessage(node(isClickable = true, parentClickable = true)))
     }
 
     @Test
-    fun rejectsFullWidthMenuRow() {
-        // Строка меню во всю ширину — не сообщение; пузырь уже экрана.
-        assertFalse(MessageNodeFilter.isMessage(node(widthPx = 1080, screenWidthPx = 1080)))
-        assertFalse(MessageNodeFilter.isMessage(node(widthPx = 1020, screenWidthPx = 1080)))
+    fun acceptsMessageTextWithClickableBubble() {
+        // Пузырь может быть кликабельным, но текст сообщения — нет.
+        assertTrue(MessageNodeFilter.isMessage(node(parentClickable = true)))
+        assertTrue(MessageNodeFilter.isMessage(node(isClickable = true)))
+    }
+
+    @Test
+    fun acceptsFullWidthBubbleText() {
+        // Текст сообщения может занимать всю ширину — это нормально.
+        assertTrue(MessageNodeFilter.isMessage(node(widthPx = 1080, screenWidthPx = 1080)))
         assertTrue(MessageNodeFilter.isMessage(node(widthPx = 700, screenWidthPx = 1080)))
     }
 
