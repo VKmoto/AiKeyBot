@@ -17,13 +17,14 @@ object KeyboardLayoutProvider {
         ) + listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю").map { KeyModel(primaryText = it) } + listOf(
             KeyModel(action = KeyAction.DELETE, weight = 1.4f)
         ),
-        // Ряд 4: ?123, Язык, Пробел, Точка, Ввод
+        // Ряд 4: ?123, Язык, Запятая, Пробел, Запятая, Ввод
         listOf(
-            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.4f),
-            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
-            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
+            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
+            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
+            KeyModel(primaryText = ",", weight = 1.0f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
+            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
+            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
 
@@ -39,13 +40,14 @@ object KeyboardLayoutProvider {
         ) + listOf("z", "x", "c", "v", "b", "n", "m").map { KeyModel(primaryText = it) } + listOf(
             KeyModel(action = KeyAction.DELETE, weight = 1.4f)
         ),
-        // Ряд 4: ?123, Язык, Пробел, Точка, Ввод
+        // Ряд 4: ?123, Язык, Запятая, Пробел, Запятая, Ввод
         listOf(
-            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.4f),
-            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
-            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
+            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
+            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
+            KeyModel(primaryText = ",", weight = 1.0f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
+            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
+            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
 
@@ -57,7 +59,7 @@ object KeyboardLayoutProvider {
         listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/").map { KeyModel(primaryText = it) },
         // Ряд 3
         listOf(
-            KeyModel(primaryText = "=/<", weight = 1.2f)
+            KeyModel(primaryText = "=/<", action = KeyAction.SWITCH_TO_MORE_SYMBOLS, weight = 1.2f)
         ) + listOf("*", "\"", "'", ":", ";", "!", "?").map { KeyModel(primaryText = it) } + listOf(
             KeyModel(action = KeyAction.DELETE, weight = 1.4f)
         ),
@@ -67,6 +69,28 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
+            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
+        )
+    )
+
+    // Страница редких символов (переход по клавише «=/<»)
+    val symbols2Layout = listOf(
+        // Ряд 1
+        listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "Δ").map { KeyModel(primaryText = it) },
+        // Ряд 2
+        listOf("£", "€", "$", "¢", "^", "°", "=", "{", "}", "\\").map { KeyModel(primaryText = it) },
+        // Ряд 3
+        listOf(
+            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f)
+        ) + listOf("%", "©", "®", "™", "✓", "[", "]").map { KeyModel(primaryText = it) } + listOf(
+            KeyModel(action = KeyAction.DELETE, weight = 1.4f)
+        ),
+        // Ряд 4
+        listOf(
+            KeyModel(primaryText = "АБВ", action = KeyAction.SWITCH_TO_LETTERS, weight = 1.4f),
+            KeyModel(primaryText = ",", weight = 1.0f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
+            KeyModel(primaryText = ",", secondaryText = ".", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
         )
     )

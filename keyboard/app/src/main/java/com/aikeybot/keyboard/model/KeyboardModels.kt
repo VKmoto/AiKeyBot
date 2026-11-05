@@ -11,6 +11,7 @@ enum class KeyAction {
     ENTER,
     SWITCH_LANGUAGE,
     SWITCH_TO_SYMBOLS,
+    SWITCH_TO_MORE_SYMBOLS,
     SWITCH_TO_LETTERS,
     VOICE_INPUT,
     AI_MENU
@@ -32,7 +33,8 @@ data class KeyModel(
 enum class KeyboardLayoutType {
     RU,
     EN,
-    SYMBOLS
+    SYMBOLS,
+    SYMBOLS_2
 }
 
 /**

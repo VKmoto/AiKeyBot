@@ -6,12 +6,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeGeometry
@@ -63,13 +69,16 @@ fun KeyboardMainView(
     customToneTitle: String = "",
     customTonePrompt: String = "",
     toneUsage: Map<String, Int> = emptyMap(),
-    languageUsage: Map<String, Int> = emptyMap()
+    languageUsage: Map<String, Int> = emptyMap(),
+    symbolVariants: List<String> = emptyList(),
+    onSymbolVariant: (String) -> Unit = {}
 ) {
     val rows = remember(layoutType) {
         when (layoutType) {
             KeyboardLayoutType.RU -> KeyboardLayoutProvider.ruLayout
             KeyboardLayoutType.EN -> KeyboardLayoutProvider.enLayout
             KeyboardLayoutType.SYMBOLS -> KeyboardLayoutProvider.symbolsLayout
+            KeyboardLayoutType.SYMBOLS_2 -> KeyboardLayoutProvider.symbols2Layout
         }
     }
 
@@ -79,37 +88,47 @@ fun KeyboardMainView(
             .background(if (isDark) DarkBackground else LightBackground)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Пока верхняя лента скрыта — показываем подсказки слов по мере ввода.
-            AnimatedVisibility(
-                visible = selectedSource == null && suggestions.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut()
+            // Верхняя зона всегда на месте: подсказки, действия или пусто.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                SuggestionStrip(
-                    suggestions = suggestions,
-                    onSuggestion = onSuggestionClick,
-                    isDark = isDark
-                )
-            }
-
-            // Верхняя лента появляется только при выбранном источнике (плавный выезд).
-            AnimatedVisibility(
-                visible = selectedSource != null,
-                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
-            ) {
-                SmartActionRibbon(
-                    isLoadingAi = isLoadingAi,
-                    onFixSpelling = onFixSpelling,
-                    onTranslateClick = onOpenTranslateSheet,
-                    onToneClick = onOpenToneSheet,
-                    onOpenSettings = onOpenSettings,
-                    onWebSearch = onWebSearch,
-                    onPlacesClick = onPlacesClick,
-                    onSmartReply = onSmartReply,
-                    onEmojiClick = onEmojiClick,
-                    isDark = isDark
-                )
+                if (symbolVariants.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        symbolVariants.forEach { variant ->
+                            TextButton(onClick = { onSymbolVariant(variant) }) {
+                                Text(variant, fontSize = 20.sp)
+                            }
+                        }
+                    }
+                } else if (selectedSource == null) {
+                    SuggestionStrip(
+                        suggestions = suggestions,
+                        onSuggestion = onSuggestionClick,
+                        isDark = isDark
+                    )
+                } else {
+                    SmartActionRibbon(
+                        isLoadingAi = isLoadingAi,
+                        onFixSpelling = onFixSpelling,
+                        onTranslateClick = onOpenTranslateSheet,
+                        onToneClick = onOpenToneSheet,
+                        onOpenSettings = onOpenSettings,
+                        onWebSearch = onWebSearch,
+                        onPlacesClick = onPlacesClick,
+                        onSmartReply = onSmartReply,
+                        onEmojiClick = onEmojiClick,
+                        isDark = isDark
+                    )
+                }
             }
 
             // Нижняя лента источников: буфер, поле ввода, сообщения, голос (справа).
@@ -146,7 +165,7 @@ fun KeyboardMainView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(50.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
                         rowKeys.forEach { key ->
@@ -164,7 +183,8 @@ fun KeyboardMainView(
                                 isHapticEnabled = isHapticEnabled,
                                 hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
-                                isDark = isDark
+                                isDark = isDark,
+                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 19.sp else 18.sp
                             )
                         }
                     }

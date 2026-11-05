@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.model.KeyAction
@@ -39,7 +40,8 @@ fun KeyButton(
     isHapticEnabled: Boolean = true,
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
-    isDark: Boolean = isSystemInDarkTheme()
+    isDark: Boolean = isSystemInDarkTheme(),
+    letterFontSize: TextUnit = 18.sp
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
@@ -63,7 +65,7 @@ fun KeyButton(
 
     Box(
         modifier = modifier
-            .padding(horizontal = 1.5.dp, vertical = 3.5.dp)
+            .padding(horizontal = 1.5.dp, vertical = 5.dp)
             .scale(scale)
             .shadow(
                 elevation = if (isPressed) 0.5.dp else 2.dp,
@@ -132,7 +134,7 @@ fun KeyButton(
         Text(
             text = label,
             color = textColor,
-            fontSize = if (key.action == KeyAction.SPACE) 13.sp else 18.sp,
+            fontSize = if (key.action == KeyAction.SPACE) 13.sp else letterFontSize,
             fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
         )
     }

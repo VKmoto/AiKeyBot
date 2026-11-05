@@ -127,6 +127,29 @@ class AiKeyBoardService : InputMethodService(),
     private val customTonePromptState = mutableStateOf("")
     private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
+    private val symbolVariantsState = mutableStateOf<List<String>>(emptyList())
+
+    // Редкие варианты символов для долгого нажатия.
+    private val SYMBOL_VARIANTS = mapOf(
+        "$" to listOf("₹", "¥", "₽", "€", "¢", "£"),
+        "€" to listOf("£", "¥", "₽", "$", "¢"),
+        "₽" to listOf("$", "€", "¥", "£"),
+        "£" to listOf("€", "$", "¥", "₽"),
+        "%" to listOf("‰", "℅"),
+        "©" to listOf("®", "™"),
+        "®" to listOf("©", "™"),
+        "™" to listOf("©", "®"),
+        "=" to listOf("≈", "≠", "≤", "≥"),
+        "+" to listOf("±", "−", "×", "÷"),
+        "-" to listOf("—", "–", "−"),
+        "/" to listOf("\\", "|"),
+        "\"" to listOf("'", "«", "»", "„", "“"),
+        "'" to listOf("\"", "«", "»", "‘", "’"),
+        "!" to listOf("¡", "?"),
+        "?" to listOf("¿", "!"),
+        ":" to listOf(";", "…"),
+        ";" to listOf(":", "…")
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -297,13 +320,19 @@ class AiKeyBoardService : InputMethodService(),
                     customToneTitle = customToneTitleState.value,
                     customTonePrompt = customTonePromptState.value,
                     toneUsage = toneUsageState.value,
-                    languageUsage = languageUsageState.value
+                    languageUsage = languageUsageState.value,
+                    symbolVariants = symbolVariantsState.value,
+                    onSymbolVariant = { variant ->
+                        insertText(variant)
+                        symbolVariantsState.value = emptyList()
+                    }
                 )
             }
         }
     }
 
     private fun handleKeyPress(key: KeyModel) {
+        if (symbolVariantsState.value.isNotEmpty()) symbolVariantsState.value = emptyList()
         val ic: InputConnection = currentInputConnection ?: return
 
         when (key.action) {
@@ -346,10 +375,14 @@ class AiKeyBoardService : InputMethodService(),
                     KeyboardLayoutType.RU -> KeyboardLayoutType.EN
                     KeyboardLayoutType.EN -> KeyboardLayoutType.RU
                     KeyboardLayoutType.SYMBOLS -> KeyboardLayoutType.RU
+                    KeyboardLayoutType.SYMBOLS_2 -> KeyboardLayoutType.RU
                 }
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
                 currentLayout.value = KeyboardLayoutType.SYMBOLS
+            }
+            KeyAction.SWITCH_TO_MORE_SYMBOLS -> {
+                currentLayout.value = KeyboardLayoutType.SYMBOLS_2
             }
             KeyAction.SWITCH_TO_LETTERS -> {
                 currentLayout.value = KeyboardLayoutType.RU
@@ -397,6 +430,20 @@ class AiKeyBoardService : InputMethodService(),
         val secondary = key.secondaryText
         if (!secondary.isNullOrEmpty()) {
             currentInputConnection?.commitText(secondary, 1)
+            return
+        }
+        // Долгое нажатие на «е» даёт «ё».
+        if (key.primaryText.equals("е", ignoreCase = true)) {
+            val ic = currentInputConnection ?: return
+            val letter = if (shiftState.value != ShiftState.OFF) "Ё" else "ё"
+            ic.commitText(letter, 1)
+            if (shiftState.value == ShiftState.ONCE) shiftState.value = ShiftState.OFF
+            return
+        }
+        // Долгое нажатие на спецсимвол — редкие варианты.
+        val variants = SYMBOL_VARIANTS[key.primaryText]
+        if (!variants.isNullOrEmpty()) {
+            symbolVariantsState.value = variants
         }
     }
 
