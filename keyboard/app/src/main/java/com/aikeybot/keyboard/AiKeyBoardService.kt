@@ -67,6 +67,12 @@ class AiKeyBoardService : InputMethodService(),
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private lateinit var clipboardManager: ClipboardManager
+
+    // Буфер обмена меняется, пока клавиатура открыта (например, «копировать» в чате) —
+    // обновляем нижнюю ленту сразу, а не только при следующем onStartInputView.
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        checkClipboard()
+    }
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var settingsManager: SettingsManager
     private var tts: TextToSpeech? = null
@@ -99,6 +105,11 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
+        try {
+            clipboardManager.addPrimaryClipChangedListener(clipboardListener)
+        } catch (_: Exception) {
+            // На некоторых прошивках слушатель недоступен — остаётся обновление по onStartInputView.
+        }
         tts = TextToSpeech(this, this)
 
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
@@ -565,6 +576,11 @@ class AiKeyBoardService : InputMethodService(),
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        try {
+            clipboardManager.removePrimaryClipChangedListener(clipboardListener)
+        } catch (_: Exception) {
+            // Игнорируем: сервис мог быть уничтожен до инициализации.
+        }
         store.clear()
         tts?.stop()
         tts?.shutdown()

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.aikeybot.keyboard.data.CapturedMessage
 import com.aikeybot.keyboard.data.IncomingContextRepository
 
@@ -49,23 +50,22 @@ class MessengerAccessibilityService : AccessibilityService() {
     }
 
     private fun scanActiveWindow() {
-        val root = rootInActiveWindow ?: return
-        val packageName = root.packageName?.toString() ?: return
-        // Не читаем собственную клавиатуру и не-мессенджеры.
-        if (packageName == this.packageName) return
-        if (!MessengerApps.isMessenger(packageName)) return
+        val roots = messengerRoots()
+        if (roots.isEmpty()) return
 
         val centerX = resources.displayMetrics.widthPixels / 2
-        val found = mutableListOf<Pair<String, Boolean>>() // (text, isIncoming)
-        collectMessages(root, centerX, found)
+        val found = mutableListOf<Triple<String, Boolean, String>>() // (text, isIncoming, pkg)
+        for ((root, packageName) in roots) {
+            collectMessages(root, centerX, found, packageName)
+        }
         if (found.isEmpty()) return
 
         val now = System.currentTimeMillis()
         IncomingContextRepository.setMessages(
-            found.map { (text, incoming) ->
+            found.map { (text, incoming, pkg) ->
                 CapturedMessage(
                     text = text,
-                    appPackage = packageName,
+                    appPackage = pkg,
                     timestamp = now,
                     isIncoming = incoming
                 )
@@ -73,10 +73,36 @@ class MessengerAccessibilityService : AccessibilityService() {
         )
     }
 
+    /**
+     * Корни окон мессенджеров. Пока клавиатура открыта, активным окном может быть
+     * сама клавиатура — поэтому перебираем ВСЕ окна приложений, а не только активное.
+     */
+    private fun messengerRoots(): List<Pair<AccessibilityNodeInfo, String>> {
+        val result = mutableListOf<Pair<AccessibilityNodeInfo, String>>()
+        for (window in windows) {
+            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = window.root ?: continue
+            val packageName = root.packageName?.toString() ?: continue
+            if (packageName == this.packageName) continue
+            if (!MessengerApps.isMessenger(packageName)) continue
+            result.add(root to packageName)
+        }
+        if (result.isEmpty()) {
+            // Фолбэк: активное окно (например, если список окон пуст).
+            val root = rootInActiveWindow ?: return result
+            val packageName = root.packageName?.toString() ?: return result
+            if (packageName != this.packageName && MessengerApps.isMessenger(packageName)) {
+                result.add(root to packageName)
+            }
+        }
+        return result
+    }
+
     private fun collectMessages(
         node: AccessibilityNodeInfo,
         centerX: Int,
-        out: MutableList<Pair<String, Boolean>>
+        out: MutableList<Triple<String, Boolean, String>>,
+        packageName: String
     ) {
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
@@ -86,10 +112,10 @@ class MessengerAccessibilityService : AccessibilityService() {
                 val bounds = Rect()
                 child.getBoundsInScreen(bounds)
                 val isIncoming = bounds.width() > 0 && bounds.left < centerX
-                out.add(text!! to isIncoming)
+                out.add(Triple(text!!, isIncoming, packageName))
             }
 
-            collectMessages(child, centerX, out)
+            collectMessages(child, centerX, out, packageName)
         }
     }
 
