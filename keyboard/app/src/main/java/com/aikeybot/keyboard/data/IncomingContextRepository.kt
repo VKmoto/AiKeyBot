@@ -30,7 +30,7 @@ data class CapturedMessage(
  */
 object IncomingContextRepository {
 
-    private const val MAX_MESSAGES = 20
+    private const val MAX_MESSAGES = 3
 
     private val _messages = MutableStateFlow<List<CapturedMessage>>(emptyList())
     val messages: StateFlow<List<CapturedMessage>> = _messages.asStateFlow()
@@ -49,10 +49,15 @@ object IncomingContextRepository {
      * «затираются» новым захватом, а в ленте всегда актуальный контекст.
      */
     fun setMessages(messages: List<CapturedMessage>) {
+        // Лента показывает только входящие. Если на экране их сейчас нет —
+        // не затираем ранее захваченные, чтобы чипсы не пропадали при прокрутке.
+        val incoming = messages.filter { it.isIncoming }
+        if (incoming.isEmpty()) return
+
         // Для неизменившихся сообщений сохраняем прежний объект (и timestamp),
         // чтобы StateFlow не эмитил лишний раз при каждом периодическом скане.
         val existing = _messages.value.associateBy { it.text }
-        val cleaned = messages
+        val cleaned = incoming
             .map { msg ->
                 val trimmed = msg.copy(text = msg.text.trim())
                 existing[trimmed.text] ?: trimmed

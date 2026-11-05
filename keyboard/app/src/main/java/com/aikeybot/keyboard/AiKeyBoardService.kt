@@ -204,7 +204,7 @@ class AiKeyBoardService : InputMethodService(),
                     .collectAsState().value
                     .filter { it.isIncoming }
                     .map { it.text }
-                    .takeLast(5)
+                    .takeLast(3)
 
                 KeyboardMainView(
                     layoutType = currentLayout.value,

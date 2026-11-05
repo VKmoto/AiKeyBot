@@ -33,6 +33,9 @@ class MessengerAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Прокрутка шлёт много событий — сканируем с небольшой задержкой, один раз.
+    private val scrollScan = Runnable { scanActiveWindow() }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         handler.removeCallbacks(periodicScan)
@@ -43,8 +46,12 @@ class MessengerAccessibilityService : AccessibilityService() {
         if (event == null) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> scanActiveWindow()
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> scanActiveWindow()
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                // Пока прокручивают — история подгружается; читаем после паузы.
+                handler.removeCallbacks(scrollScan)
+                handler.postDelayed(scrollScan, SCROLL_SCAN_DELAY_MS)
+            }
         }
     }
 
@@ -165,6 +172,7 @@ class MessengerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicScan)
+        handler.removeCallbacks(scrollScan)
         super.onDestroy()
     }
 
@@ -172,5 +180,6 @@ class MessengerAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val SCAN_INTERVAL_MS = 2000L
+        private const val SCROLL_SCAN_DELAY_MS = 350L
     }
 }
