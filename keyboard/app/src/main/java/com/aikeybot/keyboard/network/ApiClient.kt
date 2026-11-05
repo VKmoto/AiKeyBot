@@ -38,6 +38,9 @@ data class AiCheckResponse(
     val tier: String = "start"
 )
 
+data class TierRequest(val tier: String)
+data class TierResponse(val tier: String = "start")
+
 /** HTTP-ошибка сервера с кодом (401 — ключ, 403 — тариф, 502 — AI и т.п.). */
 class ApiException(val code: Int, message: String) : Exception(message)
 
@@ -102,6 +105,13 @@ object ApiClient {
     suspend fun checkAi(): Result<AiCheckResponse> = withContext(Dispatchers.IO) {
         postJson("/keyboard/ai-check", emptyMap<String, String>()) {
             gson.fromJson(it, AiCheckResponse::class.java)
+        }
+    }
+
+    /** Смена тарифа владельца (работает только с MASTER_DEV_KEY). */
+    suspend fun setTier(tier: String): Result<String> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/tier", TierRequest(tier)) {
+            gson.fromJson(it, TierResponse::class.java).tier
         }
     }
 

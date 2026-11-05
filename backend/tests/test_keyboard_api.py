@@ -1,11 +1,15 @@
 """Тесты Keyboard API: авторизация, тариф, rate-limit, лимиты и проверка AI."""
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app.api import keyboard as kb
 from app.core.ai import ai_router
 from app.core.config import settings
+from app.core.db import async_session
 from app.main import app
+from app.models.database import User
+from tests.helpers import reset_db
 
 
 def _client() -> AsyncClient:
@@ -21,6 +25,7 @@ def _production(monkeypatch, key: str = "secret-key") -> None:
     monkeypatch.setattr(settings, "SECRET_KEY", key)
     monkeypatch.setattr(settings, "MASTER_DEV_KEY", "master-key")
     monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 0)
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
 
 
 @pytest.mark.asyncio
@@ -159,3 +164,38 @@ async def test_ai_check_reports_unavailable(monkeypatch):
     async with _client() as client:
         response = await client.post("/api/v1/keyboard/ai-check")
     assert response.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_tier_switch_requires_master_key(monkeypatch):
+    _production(monkeypatch, key="secret-key")
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/tier",
+            headers={"X-API-Key": "secret-key"},
+            json={"tier": "pro"},
+        )
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_tier_switch_updates_owner(monkeypatch):
+    _production(monkeypatch, key="secret-key")
+    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 4242)
+    await reset_db()
+    async with async_session() as session:
+        session.add(User(telegram_id=4242, tier="start"))
+        await session.commit()
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/tier",
+            headers={"X-API-Key": "master-key"},
+            json={"tier": "pro"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["tier"] == "pro"
+    async with async_session() as session:
+        user = (await session.execute(select(User).where(User.telegram_id == 4242))).scalar_one()
+    assert user.tier == "pro"

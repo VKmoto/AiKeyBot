@@ -132,12 +132,16 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
     var statusText by remember { mutableStateOf("Проверка связи…") }
     var aiMessage by remember { mutableStateOf<String?>(null) }
+    var tierMessage by remember { mutableStateOf<String?>(null) }
+    var serverTier by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
+    // Показываем серверный тариф, если связь есть; иначе локальный.
+    val displayTier = serverTier ?: userTier
 
     // Постоянная проверка связи с сервером (зелёный/красный огонёк).
     LaunchedEffect(Unit) {
@@ -147,6 +151,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             ApiClient.checkStatus()
                 .onSuccess { status ->
                     statusOk = true
+                    serverTier = status.tier
                     statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
                 }
                 .onFailure { error ->
@@ -206,29 +211,43 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         Column {
                             Text("Ваш текущий тариф:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                             Text(
-                                text = if (userTier == "pro") "Тариф PRO ✨" else "Тариф START 🚀",
+                                text = if (displayTier == "pro") "Тариф PRO ✨" else "Тариф START 🚀",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (userTier == "pro") AiAccent else SuccessGreen
+                                color = if (displayTier == "pro") AiAccent else SuccessGreen
                             )
                         }
 
                         // Если разблокирован Dev-Mode — доступно прямое переключение тарифа тумблером!
                         if (isDevUnlocked) {
+                            val currentTier = displayTier
                             Button(
                                 onClick = {
-                                    val newTier = if (userTier == "pro") "start" else "pro"
-                                    userTier = newTier
-                                    settingsManager.userTier = newTier
-                                    android.widget.Toast.makeText(context, "Тариф переключен на: $newTier", android.widget.Toast.LENGTH_SHORT).show()
+                                    val newTier = if (currentTier == "pro") "start" else "pro"
+                                    ApiClient.baseUrl = serverUrl
+                                    ApiClient.apiKey = apiKey
+                                    scope.launch {
+                                        ApiClient.setTier(newTier)
+                                            .onSuccess { applied ->
+                                                userTier = applied
+                                                settingsManager.userTier = applied
+                                                serverTier = applied
+                                                Toast.makeText(
+                                                    context,
+                                                    "Тариф на сервере: ${applied.uppercase()}",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            .onFailure { error -> tierMessage = describeTierError(error) }
+                                    }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (userTier == "pro") SuccessGreen else AiAccent),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (currentTier == "pro") SuccessGreen else AiAccent),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text(if (userTier == "pro") "Включить START" else "Включить PRO", fontSize = 12.sp)
+                                Text(if (currentTier == "pro") "Включить START" else "Включить PRO", fontSize = 12.sp)
                             }
                         } else {
-                            if (userTier != "pro") {
+                            if (displayTier != "pro") {
                                 Button(
                                     onClick = {
                                         val botUrl = "https://t.me/AiKeySecretaryBot?start=upgrade_pro"
@@ -248,7 +267,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = textColor.copy(alpha = 0.1f))
 
                     Text(
-                        text = if (userTier == "pro")
+                        text = if (displayTier == "pro")
                             "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили."
                         else
                             "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
@@ -585,6 +604,17 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                     }
                 )
             }
+
+            tierMessage?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { tierMessage = null },
+                    title = { Text("Смена тарифа") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = { tierMessage = null }) { Text("OK") }
+                    }
+                )
+            }
         }
     }
 }
@@ -615,6 +645,19 @@ private fun describeAiError(error: Throwable): String = when {
     error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
     error is ApiException -> "Сервер вернул код ${error.code}."
     else -> "Нет Интернета или сервер недоступен."
+}
+
+private fun describeTierError(error: Throwable): String = when {
+    error is ApiException && error.code == 403 ->
+        "Смена тарифа доступна только по MASTER_DEV_KEY. Вставьте его в поле API-ключа."
+    error is ApiException && error.code == 400 ->
+        "На сервере не задан MASTER_TELEGRAM_ID."
+    error is ApiException && error.code == 404 ->
+        "Владелец не найден: отправьте /start боту."
+    error is ApiException && error.code == 401 ->
+        "Неверный API-ключ."
+    error is ApiException -> "Сервер вернул код ${error.code}."
+    else -> "Нет связи с сервером."
 }
 
 @Composable

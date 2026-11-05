@@ -280,3 +280,47 @@ async def ai_check():
             detail=f"AI недоступен: {exc}",
         )
     return AiCheckResponse(ok=True, tier=await resolve_owner_tier())
+
+
+class TierRequest(BaseModel):
+    tier: str = Field(..., pattern="^(start|pro)$")
+
+
+class TierResponse(BaseModel):
+    tier: str
+
+
+@router.post("/tier", response_model=TierResponse)
+async def set_tier(
+    payload: TierRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+):
+    """
+    Смена тарифа владельца — ТОЛЬКО по MASTER_DEV_KEY (обычный SECRET_KEY не может).
+    Нужна для Dev-Mode в настройках клавиатуры, чтобы тестировать Start и Pro.
+    """
+    if x_api_key != settings.MASTER_DEV_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Смена тарифа доступна только по MASTER_DEV_KEY.",
+        )
+    if settings.MASTER_TELEGRAM_ID <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="MASTER_TELEGRAM_ID не задан на сервере.",
+        )
+
+    async with async_session() as session:
+        result = await session.execute(
+            select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
+        )
+        user = result.scalar_one_or_none()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Владелец не найден. Отправьте /start боту.",
+            )
+        user.tier = payload.tier
+        await session.commit()
+
+    return TierResponse(tier=payload.tier)
