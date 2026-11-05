@@ -117,7 +117,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var hapticEnabled by remember { mutableStateOf(settingsManager.isHapticEnabled) }
     var hapticStrength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
     var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
-    var clipboardTracking by remember { mutableStateOf(settingsManager.isClipboardTrackingEnabled) }
     var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
     var customPrompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
     var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
@@ -515,27 +514,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                             onCheckedChange = {
                                 autoEmoji = it
                                 settingsManager.isAutoEmojiEnabled = it
-                            }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Отслеживание буфера обмена (Smart Reply)",
-                            fontSize = 14.sp,
-                            color = textColor,
-                            maxLines = 2,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = clipboardTracking,
-                            onCheckedChange = {
-                                clipboardTracking = it
-                                settingsManager.isClipboardTrackingEnabled = it
                             }
                         )
                     }

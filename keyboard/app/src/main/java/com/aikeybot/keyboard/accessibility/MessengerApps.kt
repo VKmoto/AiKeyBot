@@ -34,7 +34,8 @@ object MessengerApps {
         // Яндекс Мессенджер
         "ru.yandex.messenger",
         "com.yandex.messenger",
-        // MAX
+        // MAX (реальный пакет по AndroidManifest: ru.oneme.app)
+        "ru.oneme.app",
         "ru.max",
         "com.max.messenger",
         // Google Messages / Samsung Messages

@@ -34,6 +34,7 @@ import com.aikeybot.keyboard.swipe.SwipeEngineType
 import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
 import com.aikeybot.keyboard.swipe.SwipeTypingProvider
+import com.aikeybot.keyboard.swipe.SwipeWordCache
 import com.aikeybot.keyboard.swipe.WordEntry
 import com.aikeybot.keyboard.swipe.WordPredictor
 import com.aikeybot.keyboard.ui.KeyboardMainView
@@ -41,6 +42,7 @@ import com.aikeybot.keyboard.ui.components.ModalSheetType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
@@ -131,9 +133,10 @@ class AiKeyBoardService : InputMethodService(),
 
         // Словарь свайп-набора большой — читаем и индексируем в фоне.
         serviceScope.launch(Dispatchers.Default) {
-            val words = loadSwipeWords()
-            // Индекс подсказок строим в фоне, чтобы не нагружать старый телефон.
-            val predictor = WordPredictor(words)
+            // Словарь и индекс подсказок кэшируем на процесс: при пересоздании
+            // сервиса не парсим 70k слов и не сортируем их заново.
+            val words = SwipeWordCache.words ?: loadSwipeWords().also { SwipeWordCache.words = it }
+            val predictor = SwipeWordCache.predictor ?: WordPredictor(words).also { SwipeWordCache.predictor = it }
             withContext(Dispatchers.Main) {
                 swipeWords = words
                 swipeWordsLoaded = true
@@ -582,10 +585,7 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     private fun checkClipboard() {
-        if (!settingsManager.isClipboardTrackingEnabled) {
-            clipboardSnippet.value = null
-            return
-        }
+        // Буфер отслеживаем всегда: это основной источник Smart Reply.
 
         // Системный буфер обмена (входящий контекст диалога теперь приходит отдельным
         // списком из MessengerAccessibilityService, см. collectAsState выше).
@@ -666,6 +666,8 @@ class AiKeyBoardService : InputMethodService(),
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        // Отменяем фоновые корутины — иначе они удерживают сервис и его данные.
+        serviceScope.cancel()
         try {
             clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         } catch (_: Exception) {

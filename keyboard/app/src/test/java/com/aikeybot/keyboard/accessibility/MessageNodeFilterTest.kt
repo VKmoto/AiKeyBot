@@ -1,5 +1,6 @@
 package com.aikeybot.keyboard.accessibility
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +82,13 @@ class MessageNodeFilterTest {
     @Test
     fun rejectsUnreadSeparator() {
         assertFalse(MessageNodeFilter.isMessage(node(text = "Непрочитанные сообщения")))
+    }
+
+    @Test
+    fun stripsReplyPrefix() {
+        assertEquals("Привет", MessageNodeFilter.cleanText("Ответить, Привет"))
+        assertEquals("Привет", MessageNodeFilter.cleanText("Reply, Привет"))
+        assertEquals("Привет", MessageNodeFilter.cleanText("  Привет  "))
     }
 
     @Test
