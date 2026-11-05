@@ -137,6 +137,8 @@ class MessengerAccessibilityService : AccessibilityService() {
      */
     private fun isMessageCandidate(node: AccessibilityNodeInfo, text: String?): Boolean {
         val parent = node.parent
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
         return MessageNodeFilter.isMessage(
             MessageNode(
                 className = node.className?.toString() ?: "",
@@ -146,7 +148,9 @@ class MessengerAccessibilityService : AccessibilityService() {
                 isEditable = node.isEditable,
                 parentClickable = parent?.isClickable == true,
                 parentClassName = parent?.className?.toString() ?: "",
-                insideScrollableList = isInsideScrollableList(node)
+                insideScrollableList = isInsideScrollableList(node),
+                widthPx = bounds.width(),
+                screenWidthPx = resources.displayMetrics.widthPixels
             )
         )
     }

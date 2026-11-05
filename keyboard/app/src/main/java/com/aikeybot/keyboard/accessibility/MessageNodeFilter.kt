@@ -12,7 +12,9 @@ data class MessageNode(
     val isEditable: Boolean,
     val parentClickable: Boolean,
     val parentClassName: String,
-    val insideScrollableList: Boolean
+    val insideScrollableList: Boolean,
+    val widthPx: Int = 0,
+    val screenWidthPx: Int = 0
 )
 
 /**
@@ -31,11 +33,15 @@ object MessageNodeFilter {
         if (node.className.contains("EditText", ignoreCase = true)) return false
         if (node.className.contains("Button", ignoreCase = true)) return false
 
-        if (node.isCheckable || node.isEditable || node.isClickable) return false
-        if (node.parentClickable || node.parentClassName.contains("Button", ignoreCase = true)) return false
+        if (node.isCheckable || node.isEditable) return false
 
         if (!node.insideScrollableList) return false
         if (isServiceLabel(text)) return false
+
+        // Строки меню/настроек обычно во всю ширину; пузырь сообщения — уже.
+        // Кликабельность не проверяем: пузыри в мессенджерах часто кликабельны
+        // (контекстное меню/выделение), и раньше это отсекало все сообщения.
+        if (node.screenWidthPx > 0 && node.widthPx >= (node.screenWidthPx * 0.93f)) return false
 
         return true
     }

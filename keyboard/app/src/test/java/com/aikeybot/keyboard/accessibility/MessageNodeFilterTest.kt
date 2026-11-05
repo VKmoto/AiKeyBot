@@ -14,7 +14,9 @@ class MessageNodeFilterTest {
         isEditable: Boolean = false,
         parentClickable: Boolean = false,
         parentClassName: String = "android.widget.LinearLayout",
-        insideScrollableList: Boolean = true
+        insideScrollableList: Boolean = true,
+        widthPx: Int = 300,
+        screenWidthPx: Int = 1080
     ) = MessageNode(
         className = className,
         text = text,
@@ -23,7 +25,9 @@ class MessageNodeFilterTest {
         isEditable = isEditable,
         parentClickable = parentClickable,
         parentClassName = parentClassName,
-        insideScrollableList = insideScrollableList
+        insideScrollableList = insideScrollableList,
+        widthPx = widthPx,
+        screenWidthPx = screenWidthPx
     )
 
     @Test
@@ -38,14 +42,18 @@ class MessageNodeFilterTest {
     }
 
     @Test
-    fun rejectsClickableNode() {
-        assertFalse(MessageNodeFilter.isMessage(node(isClickable = true)))
+    fun acceptsClickableBubble() {
+        // Пузыри в мессенджерах часто кликабельны — это не повод их отбрасывать.
+        assertTrue(MessageNodeFilter.isMessage(node(isClickable = true)))
+        assertTrue(MessageNodeFilter.isMessage(node(parentClickable = true)))
     }
 
     @Test
-    fun rejectsNodeInsideClickableMenuRow() {
-        assertFalse(MessageNodeFilter.isMessage(node(parentClickable = true)))
-        assertFalse(MessageNodeFilter.isMessage(node(parentClassName = "android.widget.Button")))
+    fun rejectsFullWidthMenuRow() {
+        // Строка меню во всю ширину — не сообщение; пузырь уже экрана.
+        assertFalse(MessageNodeFilter.isMessage(node(widthPx = 1080, screenWidthPx = 1080)))
+        assertFalse(MessageNodeFilter.isMessage(node(widthPx = 1020, screenWidthPx = 1080)))
+        assertTrue(MessageNodeFilter.isMessage(node(widthPx = 700, screenWidthPx = 1080)))
     }
 
     @Test
