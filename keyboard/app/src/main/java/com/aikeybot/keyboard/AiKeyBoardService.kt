@@ -10,6 +10,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
@@ -222,6 +223,15 @@ class AiKeyBoardService : InputMethodService(),
                     .filter { it.isIncoming }
                     .map { it.text }
                     .takeLast(3)
+
+                // Если выбранное сообщение исчезло после нового захвата — снимаем выбор,
+                // чтобы верхняя лента не оставалась с несуществующим источником.
+                LaunchedEffect(incomingTexts) {
+                    val selected = selectedSource.value
+                    if (selected?.type == SourceType.CAPTURE && selected.text !in incomingTexts) {
+                        selectedSource.value = null
+                    }
+                }
 
                 KeyboardMainView(
                     layoutType = currentLayout.value,
