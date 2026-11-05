@@ -22,8 +22,11 @@ class Settings(BaseSettings):
     AI_API_KEY: str = ""
     AI_DEFAULT_MODEL: str = "deepseek-chat"
     AI_FAST_MODEL: str = "deepseek-chat"
-    # Резервная модель: используется, если основная вернула 401/403/429/5xx.
-    AI_FALLBACK_MODEL: str = "deepseek/deepseek-chat"
+    # Резервная модель: отдельный провайдер (напрямую DeepSeek), свой URL и ключ.
+    # Используется, если основная модель вернула 401/403/429/5xx.
+    AI_FALLBACK_BASE_URL: str = "https://api.deepseek.com/v1"
+    AI_FALLBACK_API_KEY: str = ""
+    AI_FALLBACK_MODEL: str = "deepseek-chat"
     # Уровень рассуждений для резервной модели (low/medium/high); пусто — не передавать.
     AI_FALLBACK_REASONING_EFFORT: str = "low"
 

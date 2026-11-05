@@ -25,6 +25,16 @@ class AIRouter:
             api_key=settings.WHISPER_API_KEY or settings.AI_API_KEY or "dummy-key",
             base_url=settings.WHISPER_BASE_URL or settings.AI_BASE_URL
         )
+        # Резервный клиент — отдельный провайдер (напрямую DeepSeek): свой URL и ключ.
+        # Если ключ не задан, fallback отключён, чтобы не отправить чужой ключ.
+        self.fallback_client = (
+            AsyncOpenAI(
+                api_key=settings.AI_FALLBACK_API_KEY,
+                base_url=settings.AI_FALLBACK_BASE_URL,
+            )
+            if settings.AI_FALLBACK_API_KEY
+            else None
+        )
 
     async def complete(self, prompt: str, system_prompt: str = "", model: str = None) -> str:
         """Вызов LLM с резервной моделью при 401/403/429/5xx у основной."""
@@ -35,31 +45,38 @@ class AIRouter:
 
         primary = model or settings.AI_DEFAULT_MODEL
         try:
-            return await self._call(primary, messages)
+            return await self._call(self.client, primary, messages)
         except AIProviderError as exc:
-            fallback = (settings.AI_FALLBACK_MODEL or "").strip()
-            if not fallback or fallback == primary:
+            fallback_model = (settings.AI_FALLBACK_MODEL or "").strip()
+            if not fallback_model or fallback_model == primary or self.fallback_client is None:
                 raise
             try:
                 return await self._call(
-                    fallback,
+                    self.fallback_client,
+                    fallback_model,
                     messages,
                     reasoning_effort=(settings.AI_FALLBACK_REASONING_EFFORT or "").strip() or None,
                 )
             except AIProviderError as fallback_exc:
                 raise AIProviderError(
                     fallback_exc.status_code,
-                    f"{exc.message}; fallback {fallback}: {fallback_exc.message}",
+                    f"{exc.message}; fallback {fallback_model}: {fallback_exc.message}",
                 ) from fallback_exc
 
-    async def _call(self, model: str, messages: list[dict], reasoning_effort: str | None = None) -> str:
+    async def _call(
+        self,
+        client: AsyncOpenAI,
+        model: str,
+        messages: list[dict],
+        reasoning_effort: str | None = None,
+    ) -> str:
         # Если провайдер не знает reasoning_effort — повторяем без него.
         for attempt in range(2):
             kwargs = {"model": model, "messages": messages, "temperature": 0.3}
             if reasoning_effort and attempt == 0:
                 kwargs["reasoning_effort"] = reasoning_effort
             try:
-                response = await self.client.chat.completions.create(**kwargs)
+                response = await client.chat.completions.create(**kwargs)
                 return response.choices[0].message.content or ""
             except openai.BadRequestError as exc:
                 if reasoning_effort and attempt == 0:

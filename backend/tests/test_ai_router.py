@@ -8,9 +8,10 @@ from app.core.config import settings
 @pytest.mark.asyncio
 async def test_fallback_used_when_primary_denied(monkeypatch):
     router = AIRouter()
+    router.fallback_client = object()
     calls = []
 
-    async def fake_call(model, messages, reasoning_effort=None):
+    async def fake_call(client, model, messages, reasoning_effort=None):
         calls.append((model, reasoning_effort))
         if model == "primary-model":
             raise AIProviderError(403, "denied")
@@ -31,8 +32,9 @@ async def test_fallback_used_when_primary_denied(monkeypatch):
 @pytest.mark.asyncio
 async def test_no_fallback_when_not_configured(monkeypatch):
     router = AIRouter()
+    router.fallback_client = None
 
-    async def fake_call(model, messages, reasoning_effort=None):
+    async def fake_call(client, model, messages, reasoning_effort=None):
         raise AIProviderError(403, "denied")
 
     monkeypatch.setattr(router, "_call", fake_call)
