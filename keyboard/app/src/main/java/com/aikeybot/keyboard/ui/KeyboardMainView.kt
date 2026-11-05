@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeGeometry
@@ -66,8 +67,7 @@ fun KeyboardMainView(
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme(),
-    customToneTitle: String = "",
-    customTonePrompt: String = "",
+    customStyles: List<CustomStyle> = emptyList(),
     toneUsage: Map<String, Int> = emptyMap(),
     languageUsage: Map<String, Int> = emptyMap(),
     symbolVariants: List<String> = emptyList(),
@@ -209,8 +209,7 @@ fun KeyboardMainView(
                 onEmojiSelected = onEmojiSelected,
                 onPlaceSelected = onPlaceSelected,
                 isDark = isDark,
-                customToneTitle = customToneTitle,
-                customTonePrompt = customTonePrompt,
+                customStyles = customStyles,
                 toneUsage = toneUsage,
                 languageUsage = languageUsage
             )

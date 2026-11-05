@@ -11,6 +11,7 @@ class SettingsManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("aikeybot_settings", Context.MODE_PRIVATE)
 
     companion object {
+        const val MAX_CUSTOM_STYLES = 10
         private const val KEY_TIER = "user_tier" // "start" or "pro"
         private const val KEY_DEV_MODE = "dev_mode_unlocked"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
@@ -19,6 +20,7 @@ class SettingsManager(context: Context) {
         private const val KEY_DEFAULT_TONE = "default_tone"
         private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
         private const val KEY_CUSTOM_TITLE = "custom_tone_title"
+        private const val KEY_CUSTOM_STYLES = "custom_styles"
         private const val KEY_TONE_USAGE = "tone_usage"
         private const val KEY_LANGUAGE_USAGE = "language_usage"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
@@ -84,6 +86,45 @@ class SettingsManager(context: Context) {
     var customToneTitle: String
         get() = prefs.getString(KEY_CUSTOM_TITLE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CUSTOM_TITLE, value).apply()
+
+    /** Не более 10 пользовательских стилей. */
+    fun customStyles(): List<CustomStyle> {
+        val raw = prefs.getString(KEY_CUSTOM_STYLES, null)
+        if (raw != null) {
+            return try {
+                val array = org.json.JSONArray(raw)
+                (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val title = item.optString("title", "").trim()
+                    val prompt = item.optString("prompt", "")
+                    if (title.isBlank() && prompt.isBlank()) null else CustomStyle(title, prompt)
+                }.take(MAX_CUSTOM_STYLES)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        // Миграция старого одиночного стиля.
+        val legacyTitle = prefs.getString(KEY_CUSTOM_TITLE, "") ?: ""
+        val legacyPrompt = prefs.getString(KEY_CUSTOM_PROMPT, "") ?: ""
+        return if (legacyTitle.isNotBlank() || legacyPrompt.isNotBlank()) {
+            listOf(CustomStyle(legacyTitle, legacyPrompt))
+        } else {
+            emptyList()
+        }
+    }
+
+    fun saveCustomStyles(styles: List<CustomStyle>) {
+        val array = org.json.JSONArray()
+        styles.take(MAX_CUSTOM_STYLES).forEach { style ->
+            array.put(
+                org.json.JSONObject().apply {
+                    put("title", style.title)
+                    put("prompt", style.prompt)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_CUSTOM_STYLES, array.toString()).apply()
+    }
 
     private fun loadUsage(key: String): MutableMap<String, Int> {
         val raw = prefs.getString(key, null) ?: return mutableMapOf()

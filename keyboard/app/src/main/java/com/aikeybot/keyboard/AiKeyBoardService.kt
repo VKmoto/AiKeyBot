@@ -29,6 +29,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aikeybot.keyboard.audio.VoiceRecorder
+import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.*
@@ -124,8 +125,7 @@ class AiKeyBoardService : InputMethodService(),
     private var lastSuggestionPrefix: String? = null
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
-    private val customToneTitleState = mutableStateOf("")
-    private val customTonePromptState = mutableStateOf("")
+    private val customStylesState = mutableStateOf<List<CustomStyle>>(emptyList())
     private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val symbolVariantsState = mutableStateOf<List<String>>(emptyList())
@@ -138,8 +138,7 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
-        customToneTitleState.value = settingsManager.customToneTitle
-        customTonePromptState.value = settingsManager.customTonePrompt
+        customStylesState.value = settingsManager.customStyles()
         toneUsageState.value = settingsManager.toneUsage()
         languageUsageState.value = settingsManager.languageUsage()
         try {
@@ -188,8 +187,7 @@ class AiKeyBoardService : InputMethodService(),
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
         syncApiClient()
-        customToneTitleState.value = settingsManager.customToneTitle
-        customTonePromptState.value = settingsManager.customTonePrompt
+        customStylesState.value = settingsManager.customStyles()
         toneUsageState.value = settingsManager.toneUsage()
         languageUsageState.value = settingsManager.languageUsage()
         isOwnAppInput = info?.packageName == packageName
@@ -307,8 +305,7 @@ class AiKeyBoardService : InputMethodService(),
                     onPlaceSelected = { place -> handlePlaceSelected(place) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength,
-                    customToneTitle = customToneTitleState.value,
-                    customTonePrompt = customTonePromptState.value,
+                    customStyles = customStylesState.value,
                     toneUsage = toneUsageState.value,
                     languageUsage = languageUsageState.value,
                     symbolVariants = symbolVariantsState.value,
@@ -508,10 +505,9 @@ class AiKeyBoardService : InputMethodService(),
         }
 
         // Пользовательский стиль — отдельная запись в списке; его промпт уходит в LLM.
-        val customTitle = settingsManager.customToneTitle
-        val customPrompt = settingsManager.customTonePrompt
-        val effectiveTone = if (customTitle.isNotBlank() && toneName == customTitle && customPrompt.isNotBlank()) {
-            "$customTitle: $customPrompt"
+        val custom = settingsManager.customStyles().firstOrNull { it.title == toneName }
+        val effectiveTone = if (custom != null && custom.prompt.isNotBlank()) {
+            "${custom.title}: ${custom.prompt}"
         } else {
             toneName
         }

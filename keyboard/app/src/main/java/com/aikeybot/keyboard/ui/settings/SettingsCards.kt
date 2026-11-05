@@ -1,6 +1,8 @@
 package com.aikeybot.keyboard.ui.settings
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -103,9 +105,8 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
 fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
+    val context = LocalContext.current
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
-    var showStyleEditor by remember { mutableStateOf(false) }
-    var styleTitle by remember { mutableStateOf(settingsManager.customToneTitle) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -118,31 +119,17 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        UiStrings.customStyleTitleLabel,
-                        fontSize = 12.sp,
-                        color = textColor.copy(alpha = 0.6f)
-                    )
-                    Text(
-                        styleTitle.ifBlank { UiStrings.customStyleTitlePlaceholder },
-                        fontSize = 14.sp,
-                        color = textColor
-                    )
-                }
-                TextButton(onClick = { showStyleEditor = true }) {
-                    Text(UiStrings.edit, fontSize = 12.sp)
-                }
-            }
-
-            if (showStyleEditor) {
-                StyleEditorDialog(
-                    settingsManager = settingsManager,
-                    onDismiss = {
-                        showStyleEditor = false
-                        styleTitle = settingsManager.customToneTitle
-                    }
+                Text(
+                    UiStrings.myStyles,
+                    fontSize = 14.sp,
+                    color = textColor,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = {
+                    context.startActivity(Intent(context, CustomStylesActivity::class.java))
+                }) {
+                    Text(UiStrings.openStyles, fontSize = 12.sp)
+                }
             }
 
             Text(UiStrings.searchEngineLabel, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
@@ -163,59 +150,4 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
             }
         }
     }
-}
-
-/**
- * Редактор пользовательского стиля в отдельном диалоге.
- * Так ввод не перестраивает длинную прокручиваемую страницу настроек.
- */
-@Composable
-private fun StyleEditorDialog(settingsManager: SettingsManager, onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf(settingsManager.customToneTitle) }
-    var prompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
-
-    fun save() {
-        settingsManager.customToneTitle = title.take(40).trim()
-        settingsManager.customTonePrompt = prompt.take(500)
-    }
-
-    AlertDialog(
-        onDismissRequest = {
-            save()
-            onDismiss()
-        },
-        title = { Text(UiStrings.customStyleTitleLabel) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { if (it.length <= 40) title = it },
-                    label = { Text(UiStrings.customStyleTitleLabel) },
-                    placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { if (it.length <= 500) prompt = it },
-                    label = { Text(UiStrings.customPromptLabel) },
-                    placeholder = { Text(UiStrings.customPromptPlaceholder) },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                save()
-                onDismiss()
-            }) { Text(UiStrings.done) }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                save()
-                onDismiss()
-            }) { Text(UiStrings.close) }
-        }
-    )
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.ui.theme.*
 
@@ -59,8 +60,7 @@ fun KeyboardActionSheet(
     onPlaceSelected: (PlaceOption) -> Unit,
     modifier: Modifier = Modifier,
     isDark: Boolean,
-    customToneTitle: String = "",
-    customTonePrompt: String = "",
+    customStyles: List<CustomStyle> = emptyList(),
     toneUsage: Map<String, Int> = emptyMap(),
     languageUsage: Map<String, Int> = emptyMap()
 ) {
@@ -119,13 +119,11 @@ fun KeyboardActionSheet(
                         UiStrings.toneShort to UiStrings.toneShortDesc,
                         UiStrings.toneSelling to UiStrings.toneSellingDesc
                     )
-                    val customTone = if (customToneTitle.isNotBlank()) {
-                        listOf(customToneTitle to customTonePrompt.ifBlank { UiStrings.customPromptLabel })
-                    } else {
-                        emptyList()
-                    }
+                    val customTones = customStyles
+                        .filter { it.title.isNotBlank() }
+                        .map { it.title to it.prompt.ifBlank { UiStrings.customPromptLabel } }
                     // Самые используемые стили — сверху; список прокручивается.
-                    val tones = (baseTones + customTone).sortedByDescending { (name, _) -> toneUsage[name] ?: 0 }
+                    val tones = (baseTones + customTones).sortedByDescending { (name, _) -> toneUsage[name] ?: 0 }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)

@@ -41,6 +41,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Отдельный экран пользовательских стилей -->
+        <activity
+            android:name=".ui.settings.CustomStylesActivity"
+            android:exported="false"
+            android:label="@string/my_styles"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <!-- Опциональный сервис доступности для авто-считывания контекста мессенджеров -->
         <service
             android:name=".accessibility.MessengerAccessibilityService"
