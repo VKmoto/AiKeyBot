@@ -192,4 +192,29 @@ object UiStrings {
         } else {
             fallback
         }
+
+    // ---------- Тосты клавиатуры ----------
+    val selectSource get() = tr("Выберите источник в нижней ленте", "Select a source in the bottom strip")
+    val fixDone get() = tr("Орфография исправлена ✨", "Spelling fixed ✨")
+    fun error(message: String?) = tr("Ошибка: $message", "Error: $message")
+    val recordingStarted get() = tr("🎙 Запись началась... Говорите", "🎙 Recording started… Speak")
+    val recordingFailed get() = tr(
+        "Не удалось запустить запись аудио. Проверьте разрешение на микрофон в настройках.",
+        "Could not start audio recording. Check microphone permission in settings."
+    )
+    fun recognitionError(message: String?) = tr("Ошибка распознавания: $message", "Recognition error: $message")
+    val recordingTooShort get() = tr("Аудиозапись слишком короткая", "Recording is too short")
+    fun toneChanged(tone: String) = tr("Тон изменён: $tone", "Tone changed: $tone")
+    fun styleError(message: String?) = tr("Ошибка стилизации: $message", "Styling error: $message")
+    fun translatedTo(lang: String) = tr("Переведено на $lang", "Translated to $lang")
+    fun translateError(message: String?) = tr("Ошибка перевода: $message", "Translation error: $message")
+    val browserError get() = tr("Не удалось открыть браузер", "Could not open the browser")
+    val placeNotFound get() = tr("Место не найдено", "Place not found")
+    fun searchError(message: String?) = tr("Ошибка поиска: $message", "Search error: $message")
+    val aiNoVariants get() = tr("AI не предложил вариантов", "AI returned no options")
+    fun aiError(message: String?) = tr("Не удалось получить ответы AI: $message", "Could not get AI replies: $message")
+    val accessibilityDisabled get() = tr(
+        "Служба доступности AiKeyBot выключена — включите её в Настройки → Спец. возможности",
+        "AiKeyBot accessibility service is off — enable it in Settings → Accessibility"
+    )
 }

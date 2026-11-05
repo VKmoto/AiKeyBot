@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -196,7 +198,7 @@ class AiKeyBoardService : InputMethodService(),
             accessibilityHintShown = true
             Toast.makeText(
                 this,
-                "Служба доступности AiKeyBot выключена — включите её в Настройки → Спец. возможности",
+                UiStrings.accessibilityDisabled,
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -388,7 +390,7 @@ class AiKeyBoardService : InputMethodService(),
     private fun handleFixSpelling() {
         val source = selectedSource.value?.text
         if (source.isNullOrBlank()) {
-            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -399,9 +401,9 @@ class AiKeyBoardService : InputMethodService(),
 
             result.onSuccess { corrected ->
                 replaceAllInput(corrected)
-                Toast.makeText(this@AiKeyBoardService, "Орфография исправлена ✨", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.fixDone, Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, "Ошибка: ${err.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.error(err.message), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -414,9 +416,9 @@ class AiKeyBoardService : InputMethodService(),
             val started = voiceRecorder.startRecording()
             if (started) {
                 isRecordingVoice.value = true
-                Toast.makeText(this, "🎙 Запись началась... Говорите", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, UiStrings.recordingStarted, Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Не удалось запустить запись аудио. Проверьте разрешение на микрофон в настройках.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, UiStrings.recordingFailed, Toast.LENGTH_LONG).show()
             }
         } else {
             isRecordingVoice.value = false
@@ -429,12 +431,12 @@ class AiKeyBoardService : InputMethodService(),
                     result.onSuccess { transcribed ->
                         replaceAllInput(transcribed)
                     }.onFailure { err ->
-                        Toast.makeText(this@AiKeyBoardService, "Ошибка распознавания: ${err.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@AiKeyBoardService, UiStrings.recognitionError(err.message), Toast.LENGTH_SHORT).show()
                     }
                     audioFile.delete()
                 } else {
                     isLoadingAi.value = false
-                    Toast.makeText(this@AiKeyBoardService, "Аудиозапись слишком короткая", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@AiKeyBoardService, UiStrings.recordingTooShort, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -448,7 +450,7 @@ class AiKeyBoardService : InputMethodService(),
         val source = pendingSourceText.value
         pendingSourceText.value = null
         if (source.isNullOrBlank()) {
-            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -464,9 +466,9 @@ class AiKeyBoardService : InputMethodService(),
             isLoadingAi.value = false
             result.onSuccess { stylized ->
                 replaceAllInput(stylized)
-                Toast.makeText(this@AiKeyBoardService, "Тон изменён: $toneName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.toneChanged(toneName), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, "Ошибка стилизации: ${err.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.styleError(err.message), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -480,7 +482,7 @@ class AiKeyBoardService : InputMethodService(),
         val source = pendingSourceText.value
         pendingSourceText.value = null
         if (source.isNullOrBlank()) {
-            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -490,9 +492,9 @@ class AiKeyBoardService : InputMethodService(),
             isLoadingAi.value = false
             result.onSuccess { translated ->
                 replaceAllInput(translated)
-                Toast.makeText(this@AiKeyBoardService, "Переведено на $targetLang", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.translatedTo(targetLang), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
-                Toast.makeText(this@AiKeyBoardService, "Ошибка перевода: ${err.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AiKeyBoardService, UiStrings.translateError(err.message), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -510,7 +512,7 @@ class AiKeyBoardService : InputMethodService(),
             }
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "Не удалось открыть браузер", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.browserError, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -518,7 +520,7 @@ class AiKeyBoardService : InputMethodService(),
     private fun handlePlacesClick() {
         val source = selectedSource.value?.text
         if (source.isNullOrBlank()) {
-            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
         isLoadingAi.value = true
@@ -527,14 +529,14 @@ class AiKeyBoardService : InputMethodService(),
             isLoadingAi.value = false
             result.onSuccess { places ->
                 if (places.isEmpty()) {
-                    Toast.makeText(this@AiKeyBoardService, "Место не найдено", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@AiKeyBoardService, UiStrings.placeNotFound, Toast.LENGTH_SHORT).show()
                 } else {
                     activeSheet.value = ModalSheetType.Places(places)
                 }
             }.onFailure { error ->
                 Toast.makeText(
                     this@AiKeyBoardService,
-                    "Ошибка поиска: ${error.message}",
+                    UiStrings.searchError(error.message),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -569,7 +571,7 @@ class AiKeyBoardService : InputMethodService(),
     private fun handleSmartReplySelected() {
         val text = selectedSource.value?.text
         if (text.isNullOrBlank()) {
-            Toast.makeText(this, "Выберите источник в нижней ленте", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.selectSource, Toast.LENGTH_SHORT).show()
             return
         }
         handleSmartReply(text)
@@ -598,14 +600,14 @@ class AiKeyBoardService : InputMethodService(),
             isLoadingAi.value = false
             result.onSuccess { replies ->
                 if (replies.isEmpty()) {
-                    Toast.makeText(this@AiKeyBoardService, "AI не предложил вариантов", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@AiKeyBoardService, UiStrings.aiNoVariants, Toast.LENGTH_SHORT).show()
                 } else {
                     activeSheet.value = ModalSheetType.SmartReply(replies)
                 }
             }.onFailure { err ->
                 Toast.makeText(
                     this@AiKeyBoardService,
-                    "Не удалось получить ответы AI: ${err.message}",
+                    UiStrings.aiError(err.message),
                     Toast.LENGTH_LONG
                 ).show()
             }
