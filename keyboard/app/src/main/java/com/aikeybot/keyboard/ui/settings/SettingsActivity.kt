@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -118,12 +119,12 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var hapticStrength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
     var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
     var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
-    var customPrompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
     var serverUrl by remember { mutableStateOf(settingsManager.serverUrl) }
     var apiKey by remember { mutableStateOf(settingsManager.apiKey) }
     var showApiKey by remember { mutableStateOf(false) }
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
     var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
+    var apiExpanded by remember { mutableStateOf(false) }
 
     // Валидация полей подключения и постоянный индикатор связи.
     var urlTouched by remember { mutableStateOf(false) }
@@ -302,8 +303,28 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 textColor = textColor
             )
 
-            // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ
-            SettingsCategoryTitle("Подключение к API-серверу")
+            // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ (гармошка — свёрнута по умолчанию)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { apiExpanded = !apiExpanded }
+                    .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Подключение к API-серверу",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AiAccent
+                )
+                Icon(
+                    imageVector = if (apiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = AiAccent
+                )
+            }
+            AnimatedVisibility(visible = apiExpanded) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = cardBg),
@@ -482,6 +503,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                     }
                 }
             }
+            }
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
             SettingsCategoryTitle("Тактильный отклик (Haptics)")
@@ -554,17 +576,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         )
                     }
 
-                    OutlinedTextField(
-                        value = customPrompt,
-                        onValueChange = {
-                            customPrompt = it
-                            settingsManager.customTonePrompt = it
-                        },
-                        label = { Text("Кастомный промпт для стиля (опционально)") },
-                        placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 2
-                    )
+                    CustomPromptField(settingsManager)
 
                     Text("Поисковик для кнопки «Найти в интернете»:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -670,6 +682,31 @@ private fun describeAiError(error: Throwable): String = when {
     error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
     error is ApiException -> "Сервер вернул код ${error.code}."
     else -> "Нет Интернета или сервер недоступен."
+}
+
+/**
+ * Поле кастомного промпта с собственным состоянием: ввод не перерисовывает весь экран,
+ * а запись в SharedPreferences выполняется с задержкой (не на каждое нажатие).
+ */
+@Composable
+private fun CustomPromptField(settingsManager: SettingsManager) {
+    var text by remember { mutableStateOf(settingsManager.customTonePrompt) }
+
+    LaunchedEffect(text) {
+        if (text != settingsManager.customTonePrompt) {
+            delay(400)
+            settingsManager.customTonePrompt = text
+        }
+    }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text("Кастомный промпт для стиля (опционально)") },
+        placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 2
+    )
 }
 
 private fun describePromoError(error: Throwable): String = when {

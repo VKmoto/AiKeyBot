@@ -82,6 +82,20 @@ class VoiceRecorder(private val context: Context) {
         return@withContext null
     }
 
+    /** Освобождает AudioRecord, если сервис уничтожили во время записи. */
+    fun release() {
+        isRecording = false
+        try {
+            audioRecord?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            audioRecord?.release()
+        } catch (_: Exception) {
+        }
+        audioRecord = null
+    }
+
     private fun writeAudioDataToWav(file: File) {
         val data = ByteArray(bufferSize)
         FileOutputStream(file).use { out ->

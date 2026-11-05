@@ -726,6 +726,10 @@ class AiKeyBoardService : InputMethodService(),
         } catch (_: Exception) {
             // Игнорируем: сервис мог быть уничтожен до инициализации.
         }
+        try {
+            if (::voiceRecorder.isInitialized) voiceRecorder.release()
+        } catch (_: Exception) {
+        }
         store.clear()
         tts?.stop()
         tts?.shutdown()
