@@ -114,6 +114,8 @@ class AiKeyBoardService : InputMethodService(),
     private var wordPredictor: WordPredictor? = null
     private val suggestions = mutableStateOf<List<String>>(emptyList())
     private var lastSuggestionPrefix: String? = null
+    // Ввод в собственные настройки: подсказки и выбор источников не нужны.
+    private var isOwnAppInput = false
 
     override fun onCreate() {
         super.onCreate()
@@ -159,6 +161,12 @@ class AiKeyBoardService : InputMethodService(),
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
         syncApiClient()
+        isOwnAppInput = info?.packageName == packageName
+        if (isOwnAppInput) {
+            suggestions.value = emptyList()
+            selectedSource.value = null
+            lastSuggestionPrefix = null
+        }
         if (!settingsManager.isSwipeTypingEnabled) {
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()
@@ -601,6 +609,11 @@ class AiKeyBoardService : InputMethodService(),
 
     /** Обновляет чипс «Поле ввода» (текст до курсора) и синхронизирует выбор. */
     private fun updateInputSnippet() {
+        // В собственных настройках не дёргаем InputConnection и не считаем подсказки.
+        if (isOwnAppInput) {
+            suggestions.value = emptyList()
+            return
+        }
         val before = currentInputConnection?.getTextBeforeCursor(600, 0)?.toString().orEmpty()
         val text = before.trim().takeIf { it.isNotEmpty() }
         inputSnippet.value = text

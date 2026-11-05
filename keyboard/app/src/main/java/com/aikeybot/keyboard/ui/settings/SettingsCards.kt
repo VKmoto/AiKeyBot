@@ -2,17 +2,20 @@ package com.aikeybot.keyboard.ui.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.ui.theme.*
-import kotlinx.coroutines.delay
 
 @Composable
 fun HapticsCard(settingsManager: SettingsManager, isDark: Boolean) {
@@ -143,20 +146,33 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
 @Composable
 private fun CustomPromptField(settingsManager: SettingsManager) {
     var text by remember { mutableStateOf(settingsManager.customTonePrompt) }
+    val focusManager = LocalFocusManager.current
 
-    LaunchedEffect(text) {
-        if (text != settingsManager.customTonePrompt) {
-            delay(400)
-            settingsManager.customTonePrompt = text
+    // Никаких корутин и записей на каждое нажатие: сохраняем при потере фокуса/Done.
+    fun save() {
+        val value = text.take(500)
+        if (value != settingsManager.customTonePrompt) {
+            settingsManager.customTonePrompt = value
         }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { save() }
     }
 
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it },
+        onValueChange = { if (it.length <= 500) text = it },
         label = { Text("Кастомный промпт для стиля (опционально)") },
         placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
-        modifier = Modifier.fillMaxWidth(),
-        maxLines = 2
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { if (!it.isFocused) save() },
+        maxLines = 2,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            save()
+            focusManager.clearFocus()
+        })
     )
 }
