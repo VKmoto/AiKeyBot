@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.network.PlaceOption
@@ -126,28 +127,44 @@ fun KeyboardActionSheet(
 
                 is ModalSheetType.Translate -> {
                     // Языки, которые понимает LLM-переводчик (ISO-коды).
+                    // Включая русский (обратный перевод) и языки постсоветского пространства.
                     val languages = listOf(
-                        "🇬🇧 EN" to "en",
-                        "🇪🇸 ES" to "es",
-                        "🇩🇪 DE" to "de",
-                        "🇫🇷 FR" to "fr",
-                        "🇮🇹 IT" to "it",
-                        "🇵🇹 PT" to "pt",
-                        "🇹🇷 TR" to "tr",
-                        "🇵🇱 PL" to "pl",
-                        "🇺🇦 UK" to "uk",
-                        "🇨🇳 ZH" to "zh",
-                        "🇯🇵 JA" to "ja",
-                        "🇰🇷 KO" to "ko",
-                        "🇸🇦 AR" to "ar",
-                        "🇮🇳 HI" to "hi",
-                        "🇮🇱 HE" to "he"
+                        "🇷🇺 Русский" to "ru",
+                        "🇬🇧 Английский" to "en",
+                        "🇪🇸 Испанский" to "es",
+                        "🇩🇪 Немецкий" to "de",
+                        "🇫🇷 Французский" to "fr",
+                        "🇮🇹 Итальянский" to "it",
+                        "🇵🇹 Португальский" to "pt",
+                        "🇹🇷 Турецкий" to "tr",
+                        "🇵🇱 Польский" to "pl",
+                        "🇺🇦 Украинский" to "uk",
+                        "🇧🇾 Белорусский" to "be",
+                        "🇰🇿 Казахский" to "kk",
+                        "🇺🇿 Узбекский" to "uz",
+                        "🇰🇬 Киргизский" to "ky",
+                        "🇹🇯 Таджикский" to "tg",
+                        "🇹🇲 Туркменский" to "tk",
+                        "🇦🇿 Азербайджанский" to "az",
+                        "🇦🇲 Армянский" to "hy",
+                        "🇬🇪 Грузинский" to "ka",
+                        "🇲🇩 Румынский" to "ro",
+                        "🇱🇻 Латышский" to "lv",
+                        "🇱🇹 Литовский" to "lt",
+                        "🇪🇪 Эстонский" to "et",
+                        "🏳️ Татарский" to "tt",
+                        "🇨🇳 Китайский" to "zh",
+                        "🇯🇵 Японский" to "ja",
+                        "🇰🇷 Корейский" to "ko",
+                        "🇸🇦 Арабский" to "ar",
+                        "🇮🇳 Хинди" to "hi",
+                        "🇮🇱 Иврит" to "he"
                     )
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(languages.chunked(3)) { rowLanguages ->
+                        items(languages.chunked(2)) { rowLanguages ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -163,13 +180,14 @@ fun KeyboardActionSheet(
                                         Text(
                                             text = label,
                                             color = textColor,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.sp,
                                             maxLines = 1,
-                                            softWrap = false
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                repeat(3 - rowLanguages.size) {
+                                repeat(2 - rowLanguages.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
