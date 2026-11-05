@@ -78,7 +78,7 @@ app.include_router(payments_router, prefix="/api/v1")
 
 @app.post(settings.WEBHOOK_PATH)
 async def telegram_webhook(request: Request):
-    """Вебхук для приема обновлений Telegram Business на Amvera"""
+    """Вебхук для приема обновлений Telegram Business (прод — VPS в Docker)"""
     if bot:
         secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
         if settings.WEBHOOK_SECRET and secret_header != settings.WEBHOOK_SECRET:

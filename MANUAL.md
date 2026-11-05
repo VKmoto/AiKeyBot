@@ -39,24 +39,90 @@
 
 ---
 
-### 1.2. Развертывание на хостинге Amvera
-1. Создайте проект на [Amvera Cloud](https://amvera.ru).
-2. Выберите тип развертывания через **Git / Репозиторий GitHub**.
-3. Файл конфигурации [`amvera.yml`](amvera.yml) уже находится в корне репозитория (он автоматически устанавливает зависимости из `backend/requirements.txt` и запускает uvicorn с параметром `--app-dir backend`).
-4. В разделе **Переменные окружения** задайте параметры:
-   * `APP_ENV` — оставьте `production` (или не задавайте: это значение по умолчанию). Оно включает авторизацию клавиатуры и rate limiting. Значение `development` используется только для локальной отладки.
-   * `BOT_TOKEN` — токен бота из BotFather.
-   * `AI_API_KEY`, `AI_BASE_URL` — параметры LLM провайдера.
-   * `WEBHOOK_URL` — публичный домен приложения на Amvera.
-   * `WEBHOOK_SECRET` — секретный ключ для проверки вебхуков Telegram.
-   * `SECRET_KEY` — секретный ключ авторизации клавиатуры (`X-API-Key`); введите его же в настройках клавиатуры на телефоне.
-   * `MASTER_DEV_KEY` — мастер-ключ владельца (полный доступ + Pro). **Обязательно смените на уникальную случайную строку** — значение из `.env.example` публично.
-   * `MASTER_TELEGRAM_ID` — ваш цифровой Telegram ID.
-   * **PostgreSQL** (основная БД в проде): задайте готовую строку `DATABASE_URL` вида `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`, **либо** отдельные параметры `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` — они соберутся автоматически. Локально (без этих переменных) используется SQLite.
-   * **Redis** (опционально): `REDIS_URL` либо `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`.
-   * `WHISPER_BASE_URL`, `WHISPER_API_KEY`, `WHISPER_MODEL` — провайдер STT. Если `WHISPER_BASE_URL` пуст, используется адрес LLM-провайдера (`AI_BASE_URL`), поэтому можно держать одного провайдера (например, Groq с моделью `whisper-large-v3`).
-   * *(опционально)* `ROBOKASSA_HASH_ALGORITHM` — `md5` (по умолчанию) или `sha256`; должен совпадать с настройкой магазина в ЛК Робокассы.
-5. При пуше в ветку `main` Amvera автоматически соберёт проект и смонтирует постоянный диск `/data`.
+### 1.2. Развёртывание на VPS (Docker)
+
+Боевой бэкенд работает на **VPS в Docker**: образ собирается из [`backend/Dockerfile`](backend/Dockerfile), а запускается через [`docker-compose.yml`](docker-compose.yml) в корне репозитория — рядом с инфраструктурными контейнерами (Postgres + Redis) и Nginx Proxy Manager.
+
+#### Что должно быть на сервере (делается один раз)
+
+1. **Docker Engine и Docker Compose v2.** Проверка: `docker compose version` (именно с пробелом, без дефиса — это v2).
+2. **Каталоги приложений:** `~/apps/infra` (Postgres + Redis), `~/apps/proxy` (Nginx Proxy Manager) и `~/apps/aikeybot` — клон этого репозитория:
+   ```bash
+   cd ~/apps
+   git clone https://github.com/VKmoto/AiKeyBot.git aikeybot
+   ```
+   Репозиторий приватный, поэтому сервер должен уметь `git fetch` **без пароля**: deploy key (Settings → Deploy keys, доступ на чтение) либо клон по access-токену в remote URL. Иначе шаг выкладки `git reset --hard origin/main` упадёт с `Permission denied (publickey)`.
+3. **Внешние Docker-сети**, к которым подключается контейнер (создаются один раз):
+   ```bash
+   docker network create internal   # Postgres + Redis + backend
+   docker network create proxy      # Nginx Proxy Manager + backend
+   ```
+4. **Файл `~/apps/aikeybot/.env`** — в репозитории его нет (в `.gitignore`), только пример [`backend/.env.example`](backend/.env.example):
+   ```bash
+   cd ~/apps/aikeybot
+   cp backend/.env.example .env
+   # откройте .env и заполните переменные из шага «Переменные окружения» ниже
+   ```
+   `.env` не отслеживается git, поэтому выкладка (`git reset --hard`) его не затирает.
+5. **Домен и прокси.** A-запись домена → IP сервера; в Nginx Proxy Manager проксируем домен на `aikeybot-backend:8000` (сеть `proxy`). Telegram-вебхук и API клавиатуры идут по обычному HTTPS.
+
+#### Секреты GitHub Actions (делается один раз)
+
+Settings → **Secrets and variables** → **Actions**:
+
+| Секрет | Обязателен | Что это |
+|---|---|---|
+| `DEPLOY_HOST` | да | IP или домен сервера |
+| `DEPLOY_USER` | да | SSH-пользователь (нужен доступ к `~/apps/aikeybot` и право на `docker compose`) |
+| `DEPLOY_SSH_KEY` | да | приватный SSH-ключ целиком, вместе со строками `BEGIN/END` |
+| `DEPLOY_PORT` | нет | порт SSH, по умолчанию `22` |
+
+Публичную половину ключа добавьте на сервер в `~/.ssh/authorized_keys`. Если чего-то из обязательных секретов нет, деплой упадёт на первом шаге с прямым сообщением, что именно не задано.
+
+#### Переменные окружения (`.env` на сервере)
+
+* `APP_ENV` — оставьте `production` (или не задавайте: это значение по умолчанию). Оно включает авторизацию клавиатуры и rate limiting. Значение `development` используется только для локальной отладки.
+* `BOT_TOKEN` — токен бота из BotFather.
+* `AI_API_KEY`, `AI_BASE_URL` — параметры LLM провайдера.
+* `WEBHOOK_URL` — публичный домен приложения на VPS (например, `https://aikeybot.ru`).
+* `WEBHOOK_SECRET` — секретный ключ для проверки вебхуков Telegram.
+* `SECRET_KEY` — секретный ключ авторизации клавиатуры (`X-API-Key`); введите его же в настройках клавиатуры на телефоне.
+* `MASTER_DEV_KEY` — мастер-ключ владельца (полный доступ + Pro). **Обязательно смените на уникальную случайную строку** — значение из `.env.example` публично.
+* `MASTER_TELEGRAM_ID` — ваш цифровой Telegram ID.
+* **PostgreSQL** (основная БД в проде): задайте готовую строку `DATABASE_URL` вида `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`, **либо** отдельные параметры `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` — они соберутся автоматически. Хост — имя контейнера Postgres в сети `internal`. Локально (без этих переменных) используется SQLite.
+* **Redis** (опционально): `REDIS_URL` либо `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`.
+* `WHISPER_BASE_URL`, `WHISPER_API_KEY`, `WHISPER_MODEL` — провайдер STT. Если `WHISPER_BASE_URL` пуст, используется адрес LLM-провайдера (`AI_BASE_URL`), поэтому можно держать одного провайдера (например, Groq с моделью `whisper-large-v3`).
+* *(опционально)* `ROBOKASSA_HASH_ALGORITHM` — `md5` (по умолчанию) или `sha256`; должен совпадать с настройкой магазина в ЛК Робокассы.
+
+#### Как выкладывается код
+
+* **Автоматически:** пуш в `main`, который меняет `backend/**`, `docker-compose.yml` или сам [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Правки клавиатуры и документации выкладку не запускают — это сделано намеренно, чтобы не дёргать прод без причины.
+* **Вручную:** Actions → **Deploy to VPS** → **Run workflow** (ветка `main`).
+* **Что делает воркфлоу:** проверяет секреты → по SSH заходит на сервер → `git fetch` + `git reset --hard origin/main` → проверяет наличие `.env` и `docker compose` v2 → `docker compose up -d --build` → ждёт статус `healthy` у контейнера (healthcheck бьёт в `/health`) → печатает `docker compose ps`. Если контейнер не поднялся, запуск краснеет и показывает последние 60 строк лога.
+* **Откат:** `Run workflow` выбирает только ветку, не коммит, поэтому откат делается на сервере:
+  ```bash
+  cd ~/apps/aikeybot
+  git log --oneline -10                 # найдите нужный коммит
+  git reset --hard <sha>
+  docker compose up -d --build
+  ```
+  Вернуться на актуальную версию — `git reset --hard origin/main` и снова `docker compose up -d --build`.
+
+#### Логи и состояние
+
+```bash
+ssh user@your-server
+cd ~/apps/aikeybot
+docker compose ps                    # статус и health
+docker compose logs -f --tail=100 backend
+docker compose up -d --build         # пересобрать вручную
+```
+
+---
+
+### 1.3. Устаревшее: Amvera Cloud
+
+Файл [`amvera.yml`](amvera.yml) остался в репозитории как архив прошлой схемы деплоя. Боевой сервер сейчас — VPS (см. 1.2), автоматическая выкладка на Amvera не настроена.
 
 ---
 

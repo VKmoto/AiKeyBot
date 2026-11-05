@@ -1,3 +1,8 @@
+# УСТАРЕЛО. Боевой бэкенд переехал на VPS в Docker:
+#   docker-compose.yml (запуск) + backend/Dockerfile (образ)
+#   .github/workflows/deploy.yml (автоматическая выкладка)
+# Инструкция: MANUAL.md, раздел 1.2. Этот файл оставлен как архив прошлой схемы.
+
 meta:
   environment: python
   toolchain:

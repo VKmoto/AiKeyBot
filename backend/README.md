@@ -67,10 +67,22 @@ PYTHONPATH=backend pytest backend/tests -v
 
 ---
 
-## ☁️ Развёртывание на Amvera Cloud
+## 🖥 Развёртывание на VPS (Docker)
 
-Файл конфигурации деплоя [`amvera.yml`](../amvera.yml) расположен в корне репозитория. Запуск сервиса осуществляется командой:
+Боевой бэкенд запускается на **VPS в Docker**. Образ собирается из [`Dockerfile`](Dockerfile), запуск — через [`docker-compose.yml`](../docker-compose.yml) в корне репозитория:
+
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 80 --app-dir backend
+cd ~/apps/aikeybot            # клон репозитория на сервере
+cp backend/.env.example .env  # заполните переменные
+docker compose up -d --build
+docker compose ps             # статус и health
+docker compose logs -f --tail=100 backend
 ```
-Хранилище SQLite базы данных монтируется на постоянный том `/data`.
+
+Контейнер слушает порт `8000` внутри сетей `internal` (Postgres + Redis) и `proxy` (Nginx Proxy Manager) — наружу порт не публикуется, домен проксируется через NPM.
+
+Выкладка автоматизирована: пуш в `main`, меняющий `backend/**`, `docker-compose.yml` или сам воркфлоу, запускает [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml); вручную — Actions → **Deploy to VPS** → **Run workflow**. Воркфлоу ждёт статус `healthy` (healthcheck бьёт в `/health`) и падает с логами, если приложение не поднялось.
+
+Полная пошаговая инструкция (сервер, сети, секреты, `.env`, откат) — в [MANUAL.md](../MANUAL.md), раздел 1.2.
+
+> Файл [`amvera.yml`](../amvera.yml) оставлен как архив прошлой схемы деплоя; боевой сервер сейчас — VPS.

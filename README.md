@@ -7,7 +7,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com)
 [![aiogram 3](https://img.shields.io/badge/aiogram-3.15+-2CA5E0.svg)](https://docs.aiogram.dev/)
 [![Android SDK](https://img.shields.io/badge/Android-SDK%2026..35-3DDC84.svg)](https://developer.android.com/)
-[![Amvera Cloud](https://img.shields.io/badge/Deploy-Amvera-blueviolet.svg)](https://amvera.ru)
+[![Deploy](https://img.shields.io/badge/Deploy-VPS%20%2B%20Docker-blueviolet.svg)](https://github.com/VKmoto/AiKeyBot/actions/workflows/deploy.yml)
 
 ---
 
@@ -65,6 +65,7 @@ AiKeyBot/
 │   │   ├── core/             # Конфигурация, подключение SQLite/AsyncPG, OpenAI-совместимый AI роутер
 │   │   ├── models/           # SQLAlchemy модели (users, business_connections, faq_rules, bookings, payments)
 │   │   └── services/         # Сервисы Робокассы и Whisper STT
+│   ├── Dockerfile            # Образ для VPS: python:3.12-slim + uvicorn (запуск — docker-compose.yml)
 │   ├── tests/                # Интеграционные автотесты Pytest
 │   └── requirements.txt      # Зависимости Python (FastAPI, aiogram 3.15+, SQLAlchemy 2.0, python-multipart)
 │
@@ -79,8 +80,9 @@ AiKeyBot/
 │   │   └── AndroidManifest.xml # Регистрация InputMethodService, SettingsActivity и разрешений
 │   └── gradle/wrapper/       # Конфигурация Gradle Wrapper 8.7
 │
-├── amvera.yml                # Конфигурация деплоя на облако Amvera (из корня репозитория)
-├── .github/workflows/        # CI/CD автоматизация (ci.yml: Pytest/Lint/Gradle Test, build-apk.yml: Release APK)
+├── docker-compose.yml        # Прод-запуск бэкенда на VPS (Docker Compose v2)
+├── .github/workflows/        # CI/CD: ci.yml (Pytest/Lint/Gradle), build-apk.yml (APK), deploy.yml (VPS)
+├── amvera.yml                # Архив: старая схема деплоя на Amvera (не используется)
 ├── PROJECT_RULES.md          # Правила проекта (пуш только за владельцем!)
 ├── MANUAL.md                 # Пошаговое руководство по настройке, деплою и запуску
 └── CHANGELOG.md              # Журнал версий и обновлений
@@ -105,6 +107,10 @@ AiKeyBot/
 2. **Android-клавиатура:**
    * **Готовый APK:** перейдите в GitHub Actions → выберите запуск **«Build & Release Android APK»** → скачайте готовый `AiKeyBot-Keyboard.apk` из артефактов.
    * **Локальная разработка:** откройте папку `keyboard/` в Android Studio и нажмите **Run ▶** на устройстве или эмуляторе (либо соберите из консоли: `gradle assembleDebug` / `./gradlew assembleDebug`).
+
+3. **Прод (VPS):**
+   * Пуш в `main` с изменениями в `backend/**`, `docker-compose.yml` или `deploy.yml` → автоматическая выкладка на VPS через GitHub Actions (**Deploy to VPS**). Вручную — та же вкладка Actions → **Run workflow**.
+   * Сервер, Docker-сети, секреты и `.env` — в **[MANUAL.md](MANUAL.md)**, раздел 1.2.
 
 ---
 

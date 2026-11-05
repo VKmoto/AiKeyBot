@@ -1,5 +1,10 @@
 name: Deploy to VPS
 
+run-name: Deploy backend · ${{ github.event_name }} · ${{ github.sha }}
+
+# Продакшн-бэкенд живёт на VPS в Docker (см. docker-compose.yml).
+# Деплой запускается только на изменения серверной части и вручную —
+# правки клавиатуры и документации выкладку не трогают.
 on:
   push:
     branches: [main]
@@ -9,19 +14,89 @@ on:
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
+# Один деплой за раз: новый пуш не должен перебивать уже идущую выкладку.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # Пустая половина секретов даёт у appleboy/ssh-action невнятную ошибку
+      # подключения — проверяем заранее и говорим, чего именно не хватает.
+      - name: Check deploy secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          missing=""
+          if [ -z "${DEPLOY_HOST}" ];    then missing="${missing} DEPLOY_HOST";    fi
+          if [ -z "${DEPLOY_USER}" ];    then missing="${missing} DEPLOY_USER";    fi
+          if [ -z "${DEPLOY_SSH_KEY}" ]; then missing="${missing} DEPLOY_SSH_KEY"; fi
+          if [ -n "${missing}" ]; then
+            echo "::error::Не заданы секреты:${missing}. Добавьте их в Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "Секреты на месте."
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
-          port: ${{ secrets.DEPLOY_PORT }}
+          # Порт по умолчанию 22, если секрет DEPLOY_PORT не задан.
+          port: ${{ secrets.DEPLOY_PORT || '22' }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          # Останавливать скрипт на первой ошибке, а не собирать мусор дальше.
+          script_stop: true
           script: |
-            set -e
+            set -euo pipefail
             cd ~/apps/aikeybot
-            git pull --ff-only origin main
+
+            # fetch + reset вместо `pull --ff-only`: выкладка не ломается из-за
+            # локальных правок на сервере, а всегда повторяет состояние origin/main.
+            git fetch --prune origin main
+            git reset --hard origin/main
+
+            if [ ! -f .env ]; then
+              echo "ОШИБКА: нет ~/apps/aikeybot/.env (см. backend/.env.example)"
+              exit 1
+            fi
+            if ! docker compose version >/dev/null 2>&1; then
+              echo "ОШИБКА: нужен Docker Compose v2 (команда 'docker compose')"
+              exit 1
+            fi
+
             docker compose up -d --build
+
+            # Ждём healthcheck контейнера: выкладка считается успешной только
+            # если сервис реально поднялся (/health отвечает 200).
+            container_id="$(docker compose ps -q backend)"
+            if [ -z "${container_id}" ]; then
+              echo "ОШИБКА: контейнер backend не создан"
+              docker compose ps
+              exit 1
+            fi
+
+            status="unknown"
+            for _ in $(seq 1 40); do
+              status="$(docker inspect -f '{{.State.Health.Status}}' "${container_id}" 2>/dev/null || echo unknown)"
+              if [ "${status}" = "healthy" ]; then
+                break
+              fi
+              sleep 3
+            done
+
+            if [ "${status}" != "healthy" ]; then
+              echo "ОШИБКА: контейнер не стал healthy (status=${status}). Последние строки лога:"
+              docker compose logs --tail=60 backend
+              exit 1
+            fi
+
+            # Чистим неиспользуемые образы прошлых сборок, чтобы не забивать диск VPS.
+            docker image prune -f >/dev/null 2>&1 || true
+
+            echo "Готово: $(git rev-parse --short HEAD) развёрнут, контейнер healthy."
+            docker compose ps
