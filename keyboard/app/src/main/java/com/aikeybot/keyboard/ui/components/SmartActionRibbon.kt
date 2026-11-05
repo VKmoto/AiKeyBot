@@ -230,6 +230,47 @@ fun IncomingSourcesStrip(
     }
 }
 
+/**
+ * Строка подсказок слов (как в Gboard). Показывается, когда верхняя лента скрыта
+ * (ничего не выбрано в нижней ленте), и обновляется по мере ввода.
+ */
+@Composable
+fun SuggestionStrip(
+    suggestions: List<String>,
+    onSuggestion: (String) -> Unit,
+    isDark: Boolean = isSystemInDarkTheme()
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(if (isDark) DarkBackground else LightBackground)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        suggestions.forEach { word ->
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (isDark) DarkKeyBackground else LightKeyBackground)
+                    .clickable { onSuggestion(word) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = word,
+                    fontSize = 13.sp,
+                    color = SuccessGreen,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SourceChip(
     icon: String,

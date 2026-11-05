@@ -35,6 +35,7 @@ import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
 import com.aikeybot.keyboard.swipe.SwipeTypingProvider
 import com.aikeybot.keyboard.swipe.WordEntry
+import com.aikeybot.keyboard.swipe.WordPredictor
 import com.aikeybot.keyboard.ui.KeyboardMainView
 import com.aikeybot.keyboard.ui.components.ModalSheetType
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +106,10 @@ class AiKeyBoardService : InputMethodService(),
     private var swipeBuildInProgress = false
     private var swipeBuiltForKeys: List<SwipeKey> = emptyList()
 
+    // Подсказки слов по префиксу (как в Gboard).
+    private var wordPredictor: WordPredictor? = null
+    private val suggestions = mutableStateOf<List<String>>(emptyList())
+
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
@@ -127,10 +132,14 @@ class AiKeyBoardService : InputMethodService(),
         // Словарь свайп-набора большой — читаем и индексируем в фоне.
         serviceScope.launch(Dispatchers.Default) {
             val words = loadSwipeWords()
+            // Индекс подсказок строим в фоне, чтобы не нагружать старый телефон.
+            val predictor = WordPredictor(words)
             withContext(Dispatchers.Main) {
                 swipeWords = words
                 swipeWordsLoaded = true
+                wordPredictor = predictor
                 buildSwipeEngine()
+                updateSuggestions()
             }
         }
     }
@@ -213,6 +222,8 @@ class AiKeyBoardService : InputMethodService(),
                     shiftState = shiftState.value,
                     clipboardSnippet = clipboardSnippet.value,
                     inputSnippet = inputSnippet.value,
+                    suggestions = suggestions.value,
+                    onSuggestionClick = { word -> applySuggestion(word) },
                     incomingMessages = incomingTexts,
                     selectedSource = selectedSource.value,
                     isLoadingAi = isLoadingAi.value,
@@ -543,6 +554,31 @@ class AiKeyBoardService : InputMethodService(),
         if (selectedSource.value?.type == SourceType.INPUT) {
             selectedSource.value = text?.let { SourceSelection(SourceType.INPUT, it) }
         }
+        updateSuggestions()
+    }
+
+    /** Текущее слово до курсора — по нему подбираются подсказки. */
+    private fun currentWordPrefix(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: return ""
+        return before.takeLastWhile { it.isLetter() }
+    }
+
+    private fun updateSuggestions() {
+        val predictor = wordPredictor ?: return
+        val prefix = currentWordPrefix()
+        suggestions.value = if (prefix.isEmpty()) emptyList() else predictor.suggest(prefix, 4)
+    }
+
+    /** Подставляет слово-подсказку вместо набранного префикса. */
+    private fun applySuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        val prefix = currentWordPrefix()
+        if (prefix.isNotEmpty()) {
+            ic.deleteSurroundingText(prefix.length, 0)
+        }
+        ic.commitText("$word ", 1)
+        suggestions.value = emptyList()
+        updateInputSnippet()
     }
 
     private fun checkClipboard() {

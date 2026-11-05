@@ -27,6 +27,8 @@ fun KeyboardMainView(
     shiftState: ShiftState,
     clipboardSnippet: String?,
     inputSnippet: String? = null,
+    suggestions: List<String> = emptyList(),
+    onSuggestionClick: (String) -> Unit = {},
     incomingMessages: List<String> = emptyList(),
     selectedSource: SourceSelection? = null,
     isLoadingAi: Boolean,
@@ -70,6 +72,19 @@ fun KeyboardMainView(
             .background(if (isDark) DarkBackground else LightBackground)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Пока верхняя лента скрыта — показываем подсказки слов по мере ввода.
+            AnimatedVisibility(
+                visible = selectedSource == null && suggestions.isNotEmpty(),
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                SuggestionStrip(
+                    suggestions = suggestions,
+                    onSuggestion = onSuggestionClick,
+                    isDark = isDark
+                )
+            }
+
             // Верхняя лента появляется только при выбранном источнике (плавный выезд).
             AnimatedVisibility(
                 visible = selectedSource != null,
