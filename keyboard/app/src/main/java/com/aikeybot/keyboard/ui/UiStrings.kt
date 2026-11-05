@@ -84,6 +84,7 @@ object UiStrings {
     val emojiTitle get() = tr("😊 Эмодзи", "😊 Emoji")
     val placesTitle get() = tr("📍 Выберите место", "📍 Choose a place")
     val close get() = tr("Закрыть", "Close")
+    val edit get() = tr("Изменить", "Edit")
     val choose get() = tr("Выбрать", "Choose")
 
     val toneBusiness get() = tr("Деловой / Формальный", "Business / Formal")

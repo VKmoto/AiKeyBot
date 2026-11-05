@@ -104,6 +104,8 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
     var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
+    var showStyleEditor by remember { mutableStateOf(false) }
+    var styleTitle by remember { mutableStateOf(settingsManager.customToneTitle) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -111,7 +113,37 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CustomStyleFields(settingsManager)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        UiStrings.customStyleTitleLabel,
+                        fontSize = 12.sp,
+                        color = textColor.copy(alpha = 0.6f)
+                    )
+                    Text(
+                        styleTitle.ifBlank { UiStrings.customStyleTitlePlaceholder },
+                        fontSize = 14.sp,
+                        color = textColor
+                    )
+                }
+                TextButton(onClick = { showStyleEditor = true }) {
+                    Text(UiStrings.edit, fontSize = 12.sp)
+                }
+            }
+
+            if (showStyleEditor) {
+                StyleEditorDialog(
+                    settingsManager = settingsManager,
+                    onDismiss = {
+                        showStyleEditor = false
+                        styleTitle = settingsManager.customToneTitle
+                    }
+                )
+            }
 
             Text(UiStrings.searchEngineLabel, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,50 +166,56 @@ fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
 }
 
 /**
- * Пользовательский стиль: название + промпт. Добавляется в список стилей под названием.
- * Сохраняем при потере фокуса/Done/закрытии, без записи на каждое нажатие.
+ * Редактор пользовательского стиля в отдельном диалоге.
+ * Так ввод не перестраивает длинную прокручиваемую страницу настроек.
  */
 @Composable
-private fun CustomStyleFields(settingsManager: SettingsManager) {
+private fun StyleEditorDialog(settingsManager: SettingsManager, onDismiss: () -> Unit) {
     var title by remember { mutableStateOf(settingsManager.customToneTitle) }
     var prompt by remember { mutableStateOf(settingsManager.customTonePrompt) }
-    val focusManager = LocalFocusManager.current
 
     fun save() {
-        val newTitle = title.take(40)
-        val newPrompt = prompt.take(500)
-        if (newTitle != settingsManager.customToneTitle) settingsManager.customToneTitle = newTitle
-        if (newPrompt != settingsManager.customTonePrompt) settingsManager.customTonePrompt = newPrompt
+        settingsManager.customToneTitle = title.take(40).trim()
+        settingsManager.customTonePrompt = prompt.take(500)
     }
 
-    DisposableEffect(Unit) {
-        onDispose { save() }
-    }
-
-    OutlinedTextField(
-        value = title,
-        onValueChange = { if (it.length <= 40) title = it },
-        label = { Text(UiStrings.customStyleTitleLabel) },
-        placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) save() },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
+    AlertDialog(
+        onDismissRequest = {
             save()
-            focusManager.clearFocus()
-        })
-    )
-
-    OutlinedTextField(
-        value = prompt,
-        onValueChange = { if (it.length <= 500) prompt = it },
-        label = { Text(UiStrings.customPromptLabel) },
-        placeholder = { Text(UiStrings.customPromptPlaceholder) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) save() },
-        maxLines = 2
+            onDismiss()
+        },
+        title = { Text(UiStrings.customStyleTitleLabel) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= 40) title = it },
+                    label = { Text(UiStrings.customStyleTitleLabel) },
+                    placeholder = { Text(UiStrings.customStyleTitlePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { if (it.length <= 500) prompt = it },
+                    label = { Text(UiStrings.customPromptLabel) },
+                    placeholder = { Text(UiStrings.customPromptPlaceholder) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                save()
+                onDismiss()
+            }) { Text(UiStrings.done) }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                save()
+                onDismiss()
+            }) { Text(UiStrings.close) }
+        }
     )
 }
