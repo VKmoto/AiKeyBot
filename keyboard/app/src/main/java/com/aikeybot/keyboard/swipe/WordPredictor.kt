@@ -21,7 +21,8 @@ class WordPredictor(entries: List<WordEntry>) {
         val bucket = byFirstChar[normalized.first()] ?: return emptyList()
         val result = ArrayList<String>(limit)
         for (entry in bucket) {
-            if (entry.text.lowercase().startsWith(normalized)) {
+            // ignoreCase без создания lowercase-копии на каждое слово и нажатие.
+            if (entry.text.startsWith(normalized, ignoreCase = true)) {
                 if (result.none { it.equals(entry.text, ignoreCase = true) }) {
                     result.add(entry.text)
                     if (result.size >= limit) break
