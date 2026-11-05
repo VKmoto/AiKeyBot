@@ -96,6 +96,8 @@ class AiKeyBoardService : InputMethodService(),
     // Состояния клавиатуры
     private val currentLayout = mutableStateOf(KeyboardLayoutType.RU)
     private val shiftState = mutableStateOf(ShiftState.OFF)
+    // Что показывать на клавишах: учитывает автозаглавную, даже когда Shift не включён.
+    private val displayShift = mutableStateOf(ShiftState.OFF)
     // Пользователь явно попросил строчную букву там, где сработала бы автозаглавная.
     private var forceLowercaseOnce = false
 
@@ -205,6 +207,7 @@ class AiKeyBoardService : InputMethodService(),
         }
         checkClipboard()
         updateInputSnippet()
+        updateShiftVisual()
         hintIfAccessibilityDisabled()
     }
 
@@ -237,6 +240,7 @@ class AiKeyBoardService : InputMethodService(),
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateInputSnippet()
+        updateShiftVisual()
     }
 
 
@@ -270,7 +274,7 @@ class AiKeyBoardService : InputMethodService(),
 
                 KeyboardMainView(
                     layoutType = currentLayout.value,
-                    shiftState = shiftState.value,
+                    shiftState = displayShift.value,
                     clipboardSnippet = clipboardSnippet.value,
                     inputSnippet = inputSnippet.value,
                     suggestions = suggestions.value,
@@ -406,6 +410,21 @@ class AiKeyBoardService : InputMethodService(),
                 }
             }
             else -> {}
+        }
+        updateShiftVisual()
+    }
+
+    /**
+     * Показываем заглавные клавиши, если следующая буква будет заглавной
+     * из-за автозаглавной, а не только из-за Shift.
+     */
+    private fun updateShiftVisual() {
+        val ic = currentInputConnection ?: return
+        displayShift.value = when {
+            forceLowercaseOnce -> ShiftState.OFF
+            shiftState.value != ShiftState.OFF -> shiftState.value
+            isAutoCapContext(ic) -> ShiftState.ONCE
+            else -> ShiftState.OFF
         }
     }
 

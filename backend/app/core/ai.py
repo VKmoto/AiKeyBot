@@ -27,23 +27,49 @@ class AIRouter:
         )
 
     async def complete(self, prompt: str, system_prompt: str = "", model: str = None) -> str:
-        """Базовый вызов LLM с поддержкой любого OpenAI-совместимого провайдера."""
+        """Вызов LLM с резервной моделью при 401/403/429/5xx у основной."""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
+        primary = model or settings.AI_DEFAULT_MODEL
         try:
-            response = await self.client.chat.completions.create(
-                model=model or settings.AI_DEFAULT_MODEL,
-                messages=messages,
-                temperature=0.3
-            )
-        except openai.APIStatusError as exc:
-            raise AIProviderError(exc.status_code, _provider_message(exc)) from exc
-        except Exception as exc:
-            raise AIProviderError(502, str(exc)) from exc
-        return response.choices[0].message.content or ""
+            return await self._call(primary, messages)
+        except AIProviderError as exc:
+            fallback = (settings.AI_FALLBACK_MODEL or "").strip()
+            if not fallback or fallback == primary:
+                raise
+            try:
+                return await self._call(
+                    fallback,
+                    messages,
+                    reasoning_effort=(settings.AI_FALLBACK_REASONING_EFFORT or "").strip() or None,
+                )
+            except AIProviderError as fallback_exc:
+                raise AIProviderError(
+                    fallback_exc.status_code,
+                    f"{exc.message}; fallback {fallback}: {fallback_exc.message}",
+                ) from fallback_exc
+
+    async def _call(self, model: str, messages: list[dict], reasoning_effort: str | None = None) -> str:
+        # Если провайдер не знает reasoning_effort — повторяем без него.
+        for attempt in range(2):
+            kwargs = {"model": model, "messages": messages, "temperature": 0.3}
+            if reasoning_effort and attempt == 0:
+                kwargs["reasoning_effort"] = reasoning_effort
+            try:
+                response = await self.client.chat.completions.create(**kwargs)
+                return response.choices[0].message.content or ""
+            except openai.BadRequestError as exc:
+                if reasoning_effort and attempt == 0:
+                    continue
+                raise AIProviderError(exc.status_code, _provider_message(exc)) from exc
+            except openai.APIStatusError as exc:
+                raise AIProviderError(exc.status_code, _provider_message(exc)) from exc
+            except Exception as exc:
+                raise AIProviderError(502, str(exc)) from exc
+        raise AIProviderError(502, "AI-провайдер не ответил")
 
 
 def _provider_message(exc: openai.APIStatusError) -> str:

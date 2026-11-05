@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     AI_API_KEY: str = ""
     AI_DEFAULT_MODEL: str = "deepseek-chat"
     AI_FAST_MODEL: str = "deepseek-chat"
+    # Резервная модель: используется, если основная вернула 401/403/429/5xx.
+    AI_FALLBACK_MODEL: str = "deepseek/deepseek-chat"
+    # Уровень рассуждений для резервной модели (low/medium/high); пусто — не передавать.
+    AI_FALLBACK_REASONING_EFFORT: str = "low"
 
     # STT Whisper (OpenAI-совместимый эндпоинт, например OpenAI или Groq).
     # Если WHISPER_BASE_URL не задан — используется AI_BASE_URL (можно держать одного провайдера).
