@@ -628,6 +628,8 @@ class AiKeyBoardService : InputMethodService(),
         val words = swipeWords
         swipeBuildInProgress = true
 
+        val minSwipeDistancePx = 24f * resources.displayMetrics.density
+
         serviceScope.launch(Dispatchers.Default) {
             val engine = SwipeTypingProvider.create(SwipeEngineType.ANYSOFT_KEYBOARD, keys)
             if (engine != null) engine.setDictionary(words)
@@ -635,7 +637,13 @@ class AiKeyBoardService : InputMethodService(),
                 swipeBuildInProgress = false
                 if (engine != null) {
                     swipeBuiltForKeys = keys
-                    swipeControllerState.value = SwipeGestureController(engine)
+                    swipeControllerState.value = SwipeGestureController(
+                        engine = engine,
+                        // Свайп — это начало нового слова; в середине слова не включаем.
+                        canStart = { currentWordPrefix().isEmpty() },
+                        minPoints = 3,
+                        minTotalDistancePx = minSwipeDistancePx
+                    )
                 }
                 // Геометрия могла измениться, пока шла сборка (поворот/смена раскладки).
                 if (swipeKeys != keys) buildSwipeEngine()
