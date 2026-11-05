@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.settings
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -48,7 +50,7 @@ fun ApiConnectionCard(
     var urlTouched by remember { mutableStateOf(false) }
     var keyTouched by remember { mutableStateOf(false) }
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
-    var statusText by remember { mutableStateOf("Проверка связи…") }
+    var statusText by remember { mutableStateOf(UiStrings.checking) }
     var aiMessage by remember { mutableStateOf<String?>(null) }
     var promoMessage by remember { mutableStateOf<String?>(null) }
     var promoCode by remember { mutableStateOf("") }
@@ -78,7 +80,7 @@ fun ApiConnectionCard(
         ApiClient.checkStatus()
             .onSuccess { status ->
                 statusOk = true
-                statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
+                statusText = UiStrings.serverPlan(status.tier.uppercase())
                 onServerTierChanged(status.tier)
             }
             .onFailure { error ->
@@ -120,7 +122,7 @@ fun ApiConnectionCard(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = { scope.launch { runStatusCheck() } }) {
-                    Text("Проверить", fontSize = 11.sp)
+                    Text(UiStrings.check, fontSize = 11.sp)
                 }
             }
 
@@ -128,7 +130,7 @@ fun ApiConnectionCard(
             OutlinedTextField(
                 value = serverUrl,
                 onValueChange = { serverUrl = it },
-                label = { Text("URL API-сервера") },
+                label = { Text(UiStrings.urlLabel) },
                 placeholder = { Text("https://aikeybot.ru/api/v1") },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -139,7 +141,7 @@ fun ApiConnectionCard(
                 supportingText = {
                     if (urlTouched) {
                         Text(
-                            text = if (urlValid) "Адрес корректен" else "Нужен полный URL, например https://aikeybot.ru/api/v1",
+                            text = if (urlValid) UiStrings.urlValid else UiStrings.urlInvalid,
                             color = if (urlValid) SuccessGreen else RecordingRed
                         )
                     }
@@ -165,8 +167,8 @@ fun ApiConnectionCard(
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
-                label = { Text("API-ключ (X-API-Key)") },
-                placeholder = { Text("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере") },
+                label = { Text(UiStrings.keyLabel) },
+                placeholder = { Text(UiStrings.keyPlaceholder) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) keyTouched = true },
@@ -176,7 +178,7 @@ fun ApiConnectionCard(
                 supportingText = {
                     if (keyTouched) {
                         Text(
-                            text = if (keyValid) "Ключ заполнен" else "Ключ пустой или слишком короткий",
+                            text = if (keyValid) UiStrings.keyValid else UiStrings.keyInvalid,
                             color = if (keyValid) SuccessGreen else RecordingRed
                         )
                     }
@@ -211,7 +213,7 @@ fun ApiConnectionCard(
             OutlinedTextField(
                 value = promoCode,
                 onValueChange = { promoCode = it.uppercase() },
-                label = { Text("Промокод на PRO (30 дней)") },
+                label = { Text(UiStrings.promoLabel) },
                 placeholder = { Text("AIKEY-XXXXXXXX") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -225,7 +227,7 @@ fun ApiConnectionCard(
                     scope.launch {
                         ApiClient.redeemPromo(promoCode.trim(), settingsManager.deviceId)
                             .onSuccess { proUntil ->
-                                promoMessage = "PRO активирован до ${proUntil.take(10)}"
+                                promoMessage = UiStrings.promoActivated(proUntil.take(10))
                                 promoCode = ""
                                 runStatusCheck()
                             }
@@ -236,7 +238,7 @@ fun ApiConnectionCard(
                 colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Активировать промокод", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(UiStrings.promoActivate, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Button(
@@ -248,9 +250,9 @@ fun ApiConnectionCard(
                         aiMessage = result.fold(
                             onSuccess = { response ->
                                 if (response.tier == "pro" || response.tier == "business") {
-                                    "AI работает ✅ (тариф ${response.tier.uppercase()})"
+                                    UiStrings.aiWorksPro(response.tier.uppercase())
                                 } else {
-                                    "AI работает ✅, но тариф ${response.tier.uppercase()}: голос (Whisper) и стилизация недоступны — нужен PRO."
+                                    UiStrings.aiWorksStart(response.tier.uppercase())
                                 }
                             },
                             onFailure = { error -> describeAiError(error) }
@@ -261,7 +263,7 @@ fun ApiConnectionCard(
                 colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Проверить AI", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(UiStrings.checkAi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -269,7 +271,7 @@ fun ApiConnectionCard(
     aiMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { aiMessage = null },
-            title = { Text("Проверка AI") },
+            title = { Text(UiStrings.aiTitle) },
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = { aiMessage = null }) { Text("OK") }
@@ -280,7 +282,7 @@ fun ApiConnectionCard(
     promoMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { promoMessage = null },
-            title = { Text("Промокод") },
+            title = { Text(UiStrings.promoTitle) },
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = { promoMessage = null }) { Text("OK") }
@@ -303,24 +305,24 @@ private fun isValidServerUrl(value: String): Boolean {
 private fun isValidApiKey(value: String): Boolean = value.trim().length >= 8
 
 private fun describeConnectionError(error: Throwable): String = when {
-    error is ApiException && error.code == 401 -> "Неверный API-ключ"
-    error is ApiException && error.code == 403 -> "Тариф не позволяет"
+    error is ApiException && error.code == 401 -> UiStrings.connInvalidKey
+    error is ApiException && error.code == 403 -> UiStrings.connTierDenied
     error is ApiException -> "Сервер вернул код ${error.code}"
-    else -> "Нет связи с сервером"
+    else -> UiStrings.connNoNetwork
 }
 
 private fun describeAiError(error: Throwable): String = when {
-    error is ApiException && error.code == 401 -> "Неверный API-ключ (X-API-Key). Проверьте ключ в настройках."
-    error is ApiException && error.code == 403 -> "Тариф не позволяет использовать AI. Оформите PRO."
-    error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
-    error is ApiException -> "Сервер вернул код ${error.code}."
-    else -> "Нет Интернета или сервер недоступен."
+    error is ApiException && error.code == 401 -> UiStrings.aiInvalidKey
+    error is ApiException && error.code == 403 -> UiStrings.aiTierDenied
+    error is ApiException && error.code == 502 -> UiStrings.aiOffline
+    error is ApiException -> UiStrings.connCode(error.code)
+    else -> UiStrings.aiNoNetwork
 }
 
 private fun describePromoError(error: Throwable): String = when {
-    error is ApiException && error.code == 404 -> "Промокод не найден."
-    error is ApiException && error.code == 409 -> "Промокод уже использован."
-    error is ApiException && error.code == 400 -> "Пустой промокод."
-    error is ApiException -> "Сервер вернул код ${error.code}."
+    error is ApiException && error.code == 404 -> UiStrings.promoNotFound
+    error is ApiException && error.code == 409 -> UiStrings.promoUsed
+    error is ApiException && error.code == 400 -> UiStrings.promoEmpty
+    error is ApiException -> UiStrings.connCode(error.code)
     else -> "Нет связи с сервером."
 }

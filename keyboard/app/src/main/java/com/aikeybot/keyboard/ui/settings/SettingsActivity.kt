@@ -63,9 +63,9 @@ class SettingsActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            Toast.makeText(this, "Разрешение на микрофон предоставлено 🎙", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.micGranted, Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(this, "Без доступа к микрофону голосовой ввод Whisper недоступен", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, UiStrings.micDenied, Toast.LENGTH_LONG).show()
         }
         // После ответа системы переходим к следующему шагу онбординга.
         if (onboardingStep == 0) onboardingStep = 1
@@ -211,7 +211,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                                                 serverTier = applied
                                                 Toast.makeText(
                                                     context,
-                                                    "Тариф на сервере: ${applied.uppercase()}",
+                                                    UiStrings.tierChanged(applied.uppercase()),
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -334,15 +334,15 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
 private fun describeTierError(error: Throwable): String = when {
     error is ApiException && error.code == 403 ->
-        "Смена тарифа доступна только по MASTER_DEV_KEY. Вставьте его в поле API-ключа."
+        UiStrings.tierError403
     error is ApiException && error.code == 400 ->
-        "На сервере не задан MASTER_TELEGRAM_ID."
+        UiStrings.tierError400
     error is ApiException && error.code == 404 ->
-        "Владелец не найден: отправьте /start боту."
+        UiStrings.tierError404
     error is ApiException && error.code == 401 ->
-        "Неверный API-ключ."
-    error is ApiException -> "Сервер вернул код ${error.code}."
-    else -> "Нет связи с сервером."
+        UiStrings.tierError401
+    error is ApiException -> UiStrings.connCode(error.code)
+    else -> UiStrings.tierNoNetwork
 }
 
 @Composable

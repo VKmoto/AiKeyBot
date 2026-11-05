@@ -112,4 +112,84 @@ object UiStrings {
     val skip get() = tr("Пропустить", "Skip")
     val openSettings get() = tr("Открыть настройки", "Open settings")
     val done get() = tr("Готово", "Done")
+
+    // ---------- Карточка подключения ----------
+    val check get() = tr("Проверить", "Check")
+    val checking get() = tr("Проверка связи…", "Checking connection…")
+    val urlLabel get() = tr("URL API-сервера", "API server URL")
+    val urlValid get() = tr("Адрес корректен", "URL is valid")
+    val urlInvalid get() =
+        tr("Нужен полный URL, например https://aikeybot.ru/api/v1", "Enter a full URL, e.g. https://aikeybot.ru/api/v1")
+    val keyLabel get() = tr("API-ключ (X-API-Key)", "API key (X-API-Key)")
+    val keyPlaceholder get() =
+        tr("Совпадает с SECRET_KEY / MASTER_DEV_KEY на сервере", "Matches SECRET_KEY / MASTER_DEV_KEY on the server")
+    val keyValid get() = tr("Ключ заполнен", "Key is filled")
+    val keyInvalid get() = tr("Ключ пустой или слишком короткий", "Key is empty or too short")
+    val promoLabel get() = tr("Промокод на PRO (30 дней)", "PRO promo code (30 days)")
+    val promoActivate get() = tr("Активировать промокод", "Activate promo code")
+    val checkAi get() = tr("Проверить AI", "Check AI")
+    val aiTitle get() = tr("Проверка AI", "AI check")
+    val promoTitle get() = tr("Промокод", "Promo code")
+
+    fun serverPlan(tier: String) = tr("Сервер доступен · тариф $tier", "Server available · $tier plan")
+    fun promoActivated(until: String) = tr("PRO активирован до $until", "PRO activated until $until")
+    fun aiWorksPro(tier: String) = tr("AI работает ✅ (тариф $tier)", "AI works ✅ ($tier plan)")
+    fun aiWorksStart(tier: String) = tr(
+        "AI работает ✅, но тариф $tier: голос (Whisper) и стилизация недоступны — нужен PRO.",
+        "AI works ✅, but the $tier plan: voice (Whisper) and styling are unavailable — PRO required."
+    )
+
+    val connInvalidKey get() = tr("Неверный API-ключ", "Invalid API key")
+    val connTierDenied get() = tr("Тариф не позволяет", "Plan does not allow it")
+    val connNoNetwork get() = tr("Нет связи с сервером", "No connection to the server")
+    fun connCode(code: Int) = tr("Сервер вернул код $code", "Server returned code $code")
+
+    val aiInvalidKey get() =
+        tr("Неверный API-ключ (X-API-Key). Проверьте ключ в настройках.", "Invalid API key (X-API-Key). Check the key in settings.")
+    val aiTierDenied get() = tr("Тариф не позволяет использовать AI. Оформите PRO.", "Your plan does not allow AI. Upgrade to PRO.")
+    val aiOffline get() =
+        tr("AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL.", "AI is unavailable on the server. Check AI_API_KEY and AI_BASE_URL.")
+    val aiNoNetwork get() = tr("Нет Интернета или сервер недоступен.", "No internet or the server is unreachable.")
+
+    val promoNotFound get() = tr("Промокод не найден.", "Promo code not found.")
+    val promoUsed get() = tr("Промокод уже использован.", "Promo code already used.")
+    val promoEmpty get() = tr("Пустой промокод.", "Empty promo code.")
+
+    // ---------- Клавиатура ----------
+    val space get() = tr("Пробел", "Space")
+
+    // ---------- Тосты и ошибки тарифа ----------
+    val micGranted get() = tr("Разрешение на микрофон предоставлено 🎙", "Microphone permission granted 🎙")
+    val micDenied get() =
+        tr("Без доступа к микрофону голосовой ввод Whisper недоступен", "Whisper voice input is unavailable without microphone access")
+
+    fun tierChanged(tier: String) = tr("Тариф на сервере: $tier", "Server plan: $tier")
+    val tierError403 get() = tr(
+        "Смена тарифа доступна только по MASTER_DEV_KEY. Вставьте его в поле API-ключа.",
+        "Plan change is only available with MASTER_DEV_KEY. Put it in the API key field."
+    )
+    val tierError400 get() = tr("На сервере не задан MASTER_TELEGRAM_ID.", "MASTER_TELEGRAM_ID is not set on the server.")
+    val tierError404 get() = tr("Владелец не найден: отправьте /start боту.", "Owner not found: send /start to the bot.")
+    val tierError401 get() = tr("Неверный API-ключ.", "Invalid API key.")
+    val tierErrorCode get() = tr("Сервер вернул код.", "Server returned a code.")
+    val tierNoNetwork get() = tr("Нет связи с сервером.", "No connection to the server.")
+
+    // ---------- Названия языков ----------
+    private val EN_LANGUAGE_NAMES = mapOf(
+        "ru" to "Russian", "en" to "English", "es" to "Spanish", "de" to "German",
+        "fr" to "French", "it" to "Italian", "pt" to "Portuguese", "tr" to "Turkish",
+        "pl" to "Polish", "uk" to "Ukrainian", "be" to "Belarusian", "kk" to "Kazakh",
+        "uz" to "Uzbek", "ky" to "Kyrgyz", "tg" to "Tajik", "tk" to "Turkmen",
+        "az" to "Azerbaijani", "hy" to "Armenian", "ka" to "Georgian", "ro" to "Romanian",
+        "lv" to "Latvian", "lt" to "Lithuanian", "et" to "Estonian", "tt" to "Tatar",
+        "zh" to "Chinese", "ja" to "Japanese", "ko" to "Korean", "ar" to "Arabic",
+        "hi" to "Hindi", "he" to "Hebrew"
+    )
+
+    fun languageName(code: String, fallback: String): String =
+        if (Locale.getDefault().language.equals("en", ignoreCase = true)) {
+            EN_LANGUAGE_NAMES[code] ?: fallback
+        } else {
+            fallback
+        }
 }

@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.ui.components
 
+import com.aikeybot.keyboard.ui.UiStrings
+
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
@@ -123,7 +125,7 @@ fun KeyButton(
             KeyAction.DELETE -> "⌫"
             KeyAction.SHIFT -> "⇧"
             KeyAction.ENTER -> "↵"
-            KeyAction.SPACE -> "Пробел"
+            KeyAction.SPACE -> UiStrings.space
             else -> displayLetter.ifEmpty { key.primaryText }
         }
 
