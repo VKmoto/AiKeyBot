@@ -19,7 +19,6 @@ class SettingsManager(context: Context) {
         private const val KEY_DEFAULT_TONE = "default_tone"
         private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
-        private const val KEY_CLIPBOARD_TRACKING = "clipboard_tracking_enabled"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         private const val KEY_SEARCH_ENGINE = "search_engine"
@@ -81,10 +80,6 @@ class SettingsManager(context: Context) {
     var isAutoEmojiEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_EMOJI, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_EMOJI, value).apply()
-
-    var isClipboardTrackingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_CLIPBOARD_TRACKING, true)
-        set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD_TRACKING, value).apply()
 
     // Показывать ли диалог первого запуска (с запросом разрешений и их объяснением)
     var isOnboardingShown: Boolean

@@ -115,12 +115,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     val scrollState = rememberScrollState()
 
     var userTier by remember { mutableStateOf(settingsManager.userTier) }
-    var hapticEnabled by remember { mutableStateOf(settingsManager.isHapticEnabled) }
-    var hapticStrength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
-    var autoEmoji by remember { mutableStateOf(settingsManager.isAutoEmojiEnabled) }
-    var defaultTone by remember { mutableStateOf(settingsManager.defaultTone) }
-    var searchEngine by remember { mutableStateOf(settingsManager.searchEngine) }
-    var swipeTyping by remember { mutableStateOf(settingsManager.isSwipeTypingEnabled) }
     var apiExpanded by remember { mutableStateOf(false) }
 
     var tierMessage by remember { mutableStateOf<String?>(null) }
@@ -313,116 +307,11 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
             // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
             SettingsCategoryTitle("Тактильный отклик (Haptics)")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Виброотклик при нажатии клавиш",
-                            fontSize = 14.sp,
-                            color = textColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = hapticEnabled,
-                            onCheckedChange = {
-                                hapticEnabled = it
-                                settingsManager.isHapticEnabled = it
-                            }
-                        )
-                    }
-
-                    if (hapticEnabled) {
-                        Text("Сила вибрации:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
-                        Slider(
-                            value = hapticStrength,
-                            onValueChange = {
-                                hapticStrength = it
-                                settingsManager.hapticStrength = it.toInt()
-                            },
-                            valueRange = 1f..3f,
-                            steps = 1
-                        )
-                    }
-                }
-            }
+            HapticsCard(settingsManager = settingsManager, isDark = isDark)
 
             // БЛОК 4: AI И TONE OF VOICE
             SettingsCategoryTitle("Настройки AI и стили")
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Авто-эмодзи при диктовке (Whisper)",
-                            fontSize = 14.sp,
-                            color = textColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = autoEmoji,
-                            onCheckedChange = {
-                                autoEmoji = it
-                                settingsManager.isAutoEmojiEnabled = it
-                            }
-                        )
-                    }
-
-                    CustomPromptField(settingsManager)
-
-                    Text("Поисковик для кнопки «Найти в интернете»:", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Яндекс" to "yandex", "Google" to "google", "DuckDuckGo" to "duckduckgo").forEach { (label, key) ->
-                            val selected = searchEngine == key
-                            Button(
-                                onClick = {
-                                    searchEngine = key
-                                    settingsManager.searchEngine = key
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (selected) AiAccent else cardBg),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(label, fontSize = 12.sp, color = if (selected) Color.White else textColor)
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Свайп-набор (скольжение по клавишам)",
-                            fontSize = 14.sp,
-                            color = textColor,
-                            maxLines = 2,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = swipeTyping,
-                            onCheckedChange = {
-                                swipeTyping = it
-                                settingsManager.isSwipeTypingEnabled = it
-                            }
-                        )
-                    }
-                }
-            }
+            AiToneCard(settingsManager = settingsManager, isDark = isDark)
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -439,67 +328,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
         }
     }
-}
-
-private fun isValidServerUrl(value: String): Boolean {
-    val trimmed = value.trim()
-    if (trimmed.isEmpty()) return false
-    val uri = try {
-        Uri.parse(trimmed)
-    } catch (_: Exception) {
-        return false
-    }
-    return (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()
-}
-
-private fun isValidApiKey(value: String): Boolean = value.trim().length >= 8
-
-private fun describeConnectionError(error: Throwable): String = when {
-    error is ApiException && error.code == 401 -> "Неверный API-ключ"
-    error is ApiException && error.code == 403 -> "Тариф не позволяет"
-    error is ApiException -> "Сервер вернул код ${error.code}"
-    else -> "Нет связи с сервером"
-}
-
-private fun describeAiError(error: Throwable): String = when {
-    error is ApiException && error.code == 401 -> "Неверный API-ключ (X-API-Key). Проверьте ключ в настройках."
-    error is ApiException && error.code == 403 -> "Тариф не позволяет использовать AI. Оформите PRO."
-    error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
-    error is ApiException -> "Сервер вернул код ${error.code}."
-    else -> "Нет Интернета или сервер недоступен."
-}
-
-/**
- * Поле кастомного промпта с собственным состоянием: ввод не перерисовывает весь экран,
- * а запись в SharedPreferences выполняется с задержкой (не на каждое нажатие).
- */
-@Composable
-private fun CustomPromptField(settingsManager: SettingsManager) {
-    var text by remember { mutableStateOf(settingsManager.customTonePrompt) }
-
-    LaunchedEffect(text) {
-        if (text != settingsManager.customTonePrompt) {
-            delay(400)
-            settingsManager.customTonePrompt = text
-        }
-    }
-
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        label = { Text("Кастомный промпт для стиля (опционально)") },
-        placeholder = { Text("Например: Отвечай саркастично, но с юмором") },
-        modifier = Modifier.fillMaxWidth(),
-        maxLines = 2
-    )
-}
-
-private fun describePromoError(error: Throwable): String = when {
-    error is ApiException && error.code == 404 -> "Промокод не найден."
-    error is ApiException && error.code == 409 -> "Промокод уже использован."
-    error is ApiException && error.code == 400 -> "Пустой промокод."
-    error is ApiException -> "Сервер вернул код ${error.code}."
-    else -> "Нет связи с сервером."
 }
 
 private fun describeTierError(error: Throwable): String = when {

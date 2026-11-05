@@ -113,6 +113,7 @@ class AiKeyBoardService : InputMethodService(),
     // Подсказки слов по префиксу (как в Gboard).
     private var wordPredictor: WordPredictor? = null
     private val suggestions = mutableStateOf<List<String>>(emptyList())
+    private var lastSuggestionPrefix: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -130,9 +131,7 @@ class AiKeyBoardService : InputMethodService(),
         tts = TextToSpeech(this, this)
 
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
-        ApiClient.baseUrl = settingsManager.serverUrl
-        ApiClient.apiKey = settingsManager.apiKey
-        ApiClient.deviceId = settingsManager.deviceId
+        syncApiClient()
 
         // Словарь свайп-набора большой — читаем и индексируем в фоне.
         serviceScope.launch(Dispatchers.Default) {
@@ -159,9 +158,7 @@ class AiKeyBoardService : InputMethodService(),
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
-        ApiClient.baseUrl = settingsManager.serverUrl
-        ApiClient.apiKey = settingsManager.apiKey
-        ApiClient.deviceId = settingsManager.deviceId
+        syncApiClient()
         if (!settingsManager.isSwipeTypingEnabled) {
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()
@@ -604,13 +601,14 @@ class AiKeyBoardService : InputMethodService(),
 
     /** Обновляет чипс «Поле ввода» (текст до курсора) и синхронизирует выбор. */
     private fun updateInputSnippet() {
-        val text = currentInputConnection?.getTextBeforeCursor(600, 0)?.toString()?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        val before = currentInputConnection?.getTextBeforeCursor(600, 0)?.toString().orEmpty()
+        val text = before.trim().takeIf { it.isNotEmpty() }
         inputSnippet.value = text
         if (selectedSource.value?.type == SourceType.INPUT) {
             selectedSource.value = text?.let { SourceSelection(SourceType.INPUT, it) }
         }
-        updateSuggestions()
+        // Один read на изменение выделения вместо двух-трёх.
+        updateSuggestionsFor(before.takeLastWhile { it.isLetter() })
     }
 
     /** Текущее слово до курсора — по нему подбираются подсказки. */
@@ -620,9 +618,21 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     private fun updateSuggestions() {
+        updateSuggestionsFor(currentWordPrefix())
+    }
+
+    private fun updateSuggestionsFor(prefix: String) {
         val predictor = wordPredictor ?: return
-        val prefix = currentWordPrefix()
+        // Не пересчитываем подсказки, если слово не изменилось (курсор внутри слова).
+        if (prefix == lastSuggestionPrefix) return
+        lastSuggestionPrefix = prefix
         suggestions.value = if (prefix.isEmpty()) emptyList() else predictor.suggest(prefix, 4)
+    }
+
+    private fun syncApiClient() {
+        ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
     }
 
     /** Подставляет слово-подсказку вместо набранного префикса. */
