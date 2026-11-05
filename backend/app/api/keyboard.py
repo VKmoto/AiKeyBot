@@ -7,11 +7,12 @@ from datetime import timedelta
 
 import aiofiles
 import httpx
+import openai
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.core.ai import ai_router
+from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
 from app.core.db import async_session
 from app.models.database import Device, PromoCode, User, utcnow
@@ -201,6 +202,17 @@ class SpeechToTextResponse(BaseModel):
 # ----------------------------------------------------------------------
 # Endpoints
 # ----------------------------------------------------------------------
+async def _ai_complete(prompt: str, system_prompt: str, model: str | None = None) -> str:
+    """Вызов LLM с понятной 502-ошибкой вместо 500 и стектрейса."""
+    try:
+        return await ai_router.complete(prompt=prompt, system_prompt=system_prompt, model=model)
+    except AIProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI-провайдер отклонил запрос ({exc.status_code}): {exc.message}",
+        ) from exc
+
+
 @router.post("/fix-spelling", response_model=SpellCheckResponse)
 async def fix_spelling(payload: SpellCheckRequest):
     """Проверка орфографии и пунктуации (доступно на тарифе Start)."""
@@ -209,7 +221,7 @@ async def fix_spelling(payload: SpellCheckRequest):
         "грамматические и пунктуационные ошибки в тексте. Сохраняй исходный тон, регистр и смысл. "
         "Верни ТОЛЬКО исправленный текст без вступительных фраз и пояснений."
     )
-    result = await ai_router.complete(prompt=payload.text, system_prompt=system)
+    result = await _ai_complete(prompt=payload.text, system_prompt=system)
     return SpellCheckResponse(original=payload.text, corrected=result.strip())
 
 
@@ -221,7 +233,7 @@ async def translate_text(payload: TranslateRequest):
         f"'{payload.target_language}'. Сохраняй смысл и эмоциональную окраску. "
         f"Верни ТОЛЬКО перевод без лишних слов."
     )
-    result = await ai_router.complete(prompt=payload.text, system_prompt=system)
+    result = await _ai_complete(prompt=payload.text, system_prompt=system)
     return TranslateResponse(original=payload.text, translated=result.strip())
 
 
@@ -232,7 +244,7 @@ async def stylize_text(payload: StylizeRequest):
         f"Перепиши входящий текст строго в следующем стиле: '{payload.style}'. "
         f"Сохраняй ключевые факты и смысл исходного сообщения. Верни ТОЛЬКО итоговый текст."
     )
-    result = await ai_router.complete(prompt=payload.text, system_prompt=system)
+    result = await _ai_complete(prompt=payload.text, system_prompt=system)
     return StylizeResponse(original=payload.text, stylized=result.strip(), style_used=payload.style)
 
 
@@ -246,7 +258,7 @@ async def smart_reply(payload: SmartReplyRequest):
         "3. Вежливый перенос/отказ\n"
         "Верни каждый вариант с новой строки, без цифр и маркировки."
     )
-    raw = await ai_router.complete(prompt=payload.context_text, system_prompt=system)
+    raw = await _ai_complete(prompt=payload.context_text, system_prompt=system)
     lines = [line.strip().lstrip("-•123. ") for line in raw.strip().split("\n") if line.strip()]
     return SmartReplyResponse(suggestions=lines[:3])
 
@@ -277,12 +289,18 @@ async def speech_to_text(file: UploadFile = File(...)):
             await out_file.write(content)
 
         with open(temp_path, "rb") as audio:
-            transcription = await ai_router.whisper_client.audio.transcriptions.create(
-                model=settings.WHISPER_MODEL,
-                file=audio,
-                language="ru",
-                prompt="Удали все звуки-паразиты (эээ, ну, типа). Расставь знаки препинания и подходящие эмодзи."
-            )
+            try:
+                transcription = await ai_router.whisper_client.audio.transcriptions.create(
+                    model=settings.WHISPER_MODEL,
+                    file=audio,
+                    language="ru",
+                    prompt="Удали все звуки-паразиты (эээ, ну, типа). Расставь знаки препинания и подходящие эмодзи."
+                )
+            except openai.APIStatusError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"STT-провайдер отклонил запрос ({exc.status_code}).",
+                ) from exc
             return SpeechToTextResponse(text=transcription.text)
     finally:
         if os.path.exists(temp_path):
@@ -323,17 +341,11 @@ async def ai_check():
     Реальная проверка доступности AI: минимальный запрос к LLM.
     Возвращает 502 с причиной, если провайдер не ответил.
     """
-    try:
-        await ai_router.complete(
-            prompt="ping",
-            system_prompt="Ответь одним словом: ok",
-            model=settings.AI_FAST_MODEL,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"AI недоступен: {exc}",
-        )
+    await _ai_complete(
+        prompt="ping",
+        system_prompt="Ответь одним словом: ok",
+        model=settings.AI_FAST_MODEL,
+    )
     return AiCheckResponse(ok=True, tier=await resolve_owner_tier())
 
 

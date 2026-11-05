@@ -321,6 +321,16 @@ private fun isValidServerUrl(value: String): Boolean {
 
 private fun isValidApiKey(value: String): Boolean = value.trim().length >= 8
 
+/** Достаёт человекочитаемый detail из JSON-ответа бэкенда. */
+private fun extractDetail(body: String?): String? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        org.json.JSONObject(body).optString("detail").takeIf { it.isNotBlank() }?.take(200)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun describeConnectionError(error: Throwable): String = when {
     error is ApiException && error.code == 401 -> UiStrings.connInvalidKey
     error is ApiException && error.code == 403 -> UiStrings.connTierDenied
@@ -332,7 +342,7 @@ private fun describeAiError(error: Throwable): String = when {
     error is java.net.SocketTimeoutException -> UiStrings.aiTimeout
     error is ApiException && error.code == 401 -> UiStrings.aiInvalidKey
     error is ApiException && error.code == 403 -> UiStrings.aiTierDenied
-    error is ApiException && error.code == 502 -> UiStrings.aiOffline
+    error is ApiException && error.code == 502 -> extractDetail(error.message) ?: UiStrings.aiOffline
     error is ApiException -> UiStrings.connCode(error.code)
     else -> UiStrings.aiNoNetwork
 }
