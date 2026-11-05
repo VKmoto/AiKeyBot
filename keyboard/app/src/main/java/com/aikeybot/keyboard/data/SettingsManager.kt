@@ -24,12 +24,22 @@ class SettingsManager(context: Context) {
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
+        private const val KEY_DEVICE_ID = "device_id"
 
         // Прод-настройки по умолчанию. Можно изменить в настройках клавиатуры.
         // Ключ клиента (X-API-Key) должен совпадать с SECRET_KEY на сервере.
         private const val DEFAULT_SERVER_URL = "https://aikeybot.ru/api/v1"
         private const val DEFAULT_API_KEY = "fed39faeb5fc3d6faf435a5bd717526606ec0c6dc0763da2"
     }
+
+    /** Стабильный идентификатор устройства (для промо-PRO). */
+    var deviceId: String
+        get() {
+            prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
+            val generated = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
+            return generated
+        }
 
     var isDevModeUnlocked: Boolean
         get() = prefs.getBoolean(KEY_DEV_MODE, false)

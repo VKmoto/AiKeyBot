@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import time
+from datetime import timedelta
 
 import aiofiles
 import httpx
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from app.core.ai import ai_router
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import User
+from app.models.database import Device, PromoCode, User, utcnow
 
 
 # ----------------------------------------------------------------------
@@ -78,15 +79,31 @@ async def resolve_owner_tier() -> str:
         return user.tier if user else "start"
 
 
-async def require_pro(x_api_key: str = Header(default="", alias="X-API-Key")):
+async def resolve_device_pro(device_id: str | None) -> bool:
+    """Активен ли Pro на устройстве (промокод на 30 дней)."""
+    if not device_id:
+        return False
+    async with async_session() as session:
+        result = await session.execute(select(Device).where(Device.device_id == device_id))
+        device = result.scalar_one_or_none()
+        return bool(device and device.pro_until and device.pro_until > utcnow())
+
+
+async def require_pro(
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
     """
     Доступ только на тарифе Pro/business.
 
     - В development/testing доступ открыт (для локальной отладки).
+    - Устройство с активным промо-PRO получает Pro.
     - MASTER_DEV_KEY даёт Pro без привязки к тарифу в БД (владелец/разработчик).
     - Иначе тариф берётся из записи владельца; при 'start' — 403.
     """
     if settings.APP_ENV in ("development", "testing"):
+        return "pro"
+    if await resolve_device_pro(x_device_id):
         return "pro"
     if x_api_key == settings.MASTER_DEV_KEY:
         return "pro"
@@ -251,14 +268,15 @@ class AiCheckResponse(BaseModel):
 
 
 @router.get("/status", response_model=StatusResponse)
-async def keyboard_status():
+async def keyboard_status(x_device_id: str | None = Header(default=None, alias="X-Device-Id")):
     """
     Лёгкая проверка связи и ключа — для индикатора в настройках клавиатуры.
-    Защищена тем же X-API-Key, что и остальные эндпоинты клавиатуры.
+    Тариф Pro может быть активирован на устройстве промокодом.
     """
+    tier = "pro" if await resolve_device_pro(x_device_id) else await resolve_owner_tier()
     return StatusResponse(
         ok=True,
-        tier=await resolve_owner_tier(),
+        tier=tier,
         ai_configured=bool(settings.AI_API_KEY),
     )
 
@@ -371,6 +389,53 @@ async def find_places(payload: PlacesRequest):
 
     options = await _nominatim_search(query)
     return PlacesResponse(options=options[:3])
+
+
+class PromoRedeemRequest(BaseModel):
+    code: str = Field(..., max_length=32)
+    device_id: str = Field(..., max_length=64)
+
+
+class PromoRedeemResponse(BaseModel):
+    ok: bool
+    pro_until: str
+    detail: str = ""
+
+
+@router.post("/promo/redeem", response_model=PromoRedeemResponse)
+async def redeem_promo(payload: PromoRedeemRequest):
+    """Активирует одноразовый промокод: Pro на 30 дней для этого устройства."""
+    code = payload.code.strip().upper()
+    device_id = payload.device_id.strip()
+    if not code or not device_id:
+        raise HTTPException(status_code=400, detail="Пустой промокод или device_id")
+
+    async with async_session() as session:
+        result = await session.execute(select(PromoCode).where(PromoCode.code == code))
+        promo = result.scalar_one_or_none()
+        if promo is None:
+            raise HTTPException(status_code=404, detail="Промокод не найден")
+        if promo.redeemed_at is not None:
+            raise HTTPException(status_code=409, detail="Промокод уже использован")
+
+        now = utcnow()
+        pro_until = now + timedelta(days=30)
+        promo.redeemed_at = now
+        promo.redeemed_by_device = device_id
+        promo.pro_until = pro_until
+
+        device_result = await session.execute(
+            select(Device).where(Device.device_id == device_id)
+        )
+        device = device_result.scalar_one_or_none()
+        if device is None:
+            session.add(Device(device_id=device_id, pro_until=pro_until))
+        else:
+            device.pro_until = pro_until
+
+        await session.commit()
+
+    return PromoRedeemResponse(ok=True, pro_until=pro_until.isoformat())
 
 
 class TierRequest(BaseModel):

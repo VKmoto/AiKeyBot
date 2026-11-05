@@ -132,6 +132,8 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     var statusText by remember { mutableStateOf("Проверка связи…") }
     var aiMessage by remember { mutableStateOf<String?>(null) }
     var tierMessage by remember { mutableStateOf<String?>(null) }
+    var promoMessage by remember { mutableStateOf<String?>(null) }
+    var promoCode by remember { mutableStateOf("") }
     var serverTier by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -420,6 +422,40 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         }
                     )
 
+                    OutlinedTextField(
+                        value = promoCode,
+                        onValueChange = { promoCode = it.uppercase() },
+                        label = { Text("Промокод на PRO (30 дней)") },
+                        placeholder = { Text("AIKEY-XXXXXXXX") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Button(
+                        onClick = {
+                            ApiClient.baseUrl = serverUrl
+                            ApiClient.apiKey = apiKey
+                            ApiClient.deviceId = settingsManager.deviceId
+                            scope.launch {
+                                ApiClient.redeemPromo(promoCode.trim(), settingsManager.deviceId)
+                                    .onSuccess { proUntil ->
+                                        promoMessage = "PRO активирован до ${proUntil.take(10)}"
+                                        promoCode = ""
+                                        ApiClient.checkStatus().onSuccess { status ->
+                                            serverTier = status.tier
+                                            statusText = "Сервер доступен · тариф ${status.tier.uppercase()}"
+                                        }
+                                    }
+                                    .onFailure { error -> promoMessage = describePromoError(error) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Активировать промокод", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
                     Button(
                         onClick = {
                             ApiClient.baseUrl = serverUrl
@@ -593,6 +629,17 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                     }
                 )
             }
+
+            promoMessage?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { promoMessage = null },
+                    title = { Text("Промокод") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = { promoMessage = null }) { Text("OK") }
+                    }
+                )
+            }
         }
     }
 }
@@ -623,6 +670,14 @@ private fun describeAiError(error: Throwable): String = when {
     error is ApiException && error.code == 502 -> "AI недоступна на сервере. Проверьте AI_API_KEY и AI_BASE_URL."
     error is ApiException -> "Сервер вернул код ${error.code}."
     else -> "Нет Интернета или сервер недоступен."
+}
+
+private fun describePromoError(error: Throwable): String = when {
+    error is ApiException && error.code == 404 -> "Промокод не найден."
+    error is ApiException && error.code == 409 -> "Промокод уже использован."
+    error is ApiException && error.code == 400 -> "Пустой промокод."
+    error is ApiException -> "Сервер вернул код ${error.code}."
+    else -> "Нет связи с сервером."
 }
 
 private fun describeTierError(error: Throwable): String = when {

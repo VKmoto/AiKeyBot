@@ -86,6 +86,29 @@ class BotMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class Device(Base):
+    """Устройство клавиатуры: тариф Pro, активированный промокодом."""
+    __tablename__ = "devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    pro_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PromoCode(Base):
+    """Одноразовый промокод на 30 дней Pro."""
+    __tablename__ = "promo_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    created_by: Mapped[int] = mapped_column(BigInteger, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    redeemed_by_device: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pro_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Payment(Base):
     """Платежи и инвойсы (Робокасса / ЮKassa / CryptoBot)"""
     __tablename__ = "payments"

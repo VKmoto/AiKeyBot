@@ -131,6 +131,7 @@ class AiKeyBoardService : InputMethodService(),
         // Синхронизируем базовый URL и ключ авторизации сетевого клиента из настроек
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
 
         // Словарь свайп-набора большой — читаем и индексируем в фоне.
         serviceScope.launch(Dispatchers.Default) {
@@ -159,6 +160,7 @@ class AiKeyBoardService : InputMethodService(),
         // Обновляем настройки перед показом клавиатуры
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
         if (!settingsManager.isSwipeTypingEnabled) {
             swipeControllerState.value = null
             swipeBuiltForKeys = emptyList()

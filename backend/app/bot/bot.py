@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from collections import defaultdict, deque
 from decimal import Decimal
@@ -7,7 +8,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select, delete
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment, BotMessage, utcnow
+from app.models.database import User, BusinessConnection, FaqRule, Booking, Payment, BotMessage, PromoCode, utcnow
 from app.core.ai import ai_router
 from app.services.payments import robokassa
 
@@ -235,6 +236,27 @@ async def handle_owner_start(message: types.Message):
     )
     # Новое меню появляется первым, затем удаляются старое меню и эфемерные панели.
     await send_menu(message.chat.id, text, kb.as_markup())
+
+
+@business_router.message(Command("promo"), F.chat.type == "private")
+async def handle_promo(message: types.Message):
+    """Генерация одноразового промокода на 30 дней Pro (только владелец)."""
+    is_owner = bool(settings.MASTER_TELEGRAM_ID) and message.from_user.id == settings.MASTER_TELEGRAM_ID
+    if not is_owner:
+        await message.answer("🔒 Генерация промокодов доступна только владельцу.")
+        return
+
+    code = "AIKEY-" + secrets.token_hex(4).upper()
+    async with async_session() as session:
+        session.add(PromoCode(code=code, created_by=message.from_user.id))
+        await session.commit()
+
+    await message.answer(
+        f"🎟 **Промокод:** `{code}`\n\n"
+        f"Активация: Настройки AiKeyBot → поле «Промокод» → Активировать.\n"
+        f"Даёт PRO на 30 дней с момента активации (одноразовый).",
+        parse_mode="Markdown",
+    )
 
 
 # ---------------------------------------------------------

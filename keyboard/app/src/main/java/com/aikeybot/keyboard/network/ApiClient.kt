@@ -51,6 +51,13 @@ data class PlaceOption(
 )
 data class PlacesResponse(val options: List<PlaceOption> = emptyList())
 
+data class PromoRedeemRequest(val code: String, val device_id: String)
+data class PromoRedeemResponse(
+    val ok: Boolean,
+    val pro_until: String = "",
+    val detail: String = ""
+)
+
 /** HTTP-ошибка сервера с кодом (401 — ключ, 403 — тариф, 502 — AI и т.п.). */
 class ApiException(val code: Int, message: String) : Exception(message)
 
@@ -61,6 +68,7 @@ object ApiClient {
     // Значение по умолчанию; динамически переопределяется из SettingsManager.
     var baseUrl: String = "https://aikeybot.ru/api/v1"
     var apiKey: String = ""
+    var deviceId: String = ""
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()
     private val gson = Gson()
@@ -132,6 +140,13 @@ object ApiClient {
         }
     }
 
+    /** Активация промокода на 30 дней Pro для этого устройства. */
+    suspend fun redeemPromo(code: String, deviceId: String): Result<String> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/promo/redeem", PromoRedeemRequest(code, deviceId)) {
+            gson.fromJson(it, PromoRedeemResponse::class.java).pro_until
+        }
+    }
+
     /**
      * Высокоточный STT Whisper с удалением паразитов и авто-эмодзи
      */
@@ -148,6 +163,9 @@ object ApiClient {
                 .post(multipart)
             if (apiKey.isNotBlank()) {
                 requestBuilder.addHeader("X-API-Key", apiKey)
+            }
+            if (deviceId.isNotBlank()) {
+                requestBuilder.addHeader("X-Device-Id", deviceId)
             }
             val request = requestBuilder.build()
 
@@ -173,6 +191,9 @@ object ApiClient {
             if (apiKey.isNotBlank()) {
                 requestBuilder.addHeader("X-API-Key", apiKey)
             }
+            if (deviceId.isNotBlank()) {
+                requestBuilder.addHeader("X-Device-Id", deviceId)
+            }
             val request = requestBuilder.build()
 
             val response = client.newCall(request).execute()
@@ -194,6 +215,9 @@ object ApiClient {
                 .get()
             if (apiKey.isNotBlank()) {
                 requestBuilder.addHeader("X-API-Key", apiKey)
+            }
+            if (deviceId.isNotBlank()) {
+                requestBuilder.addHeader("X-Device-Id", deviceId)
             }
             val response = client.newCall(requestBuilder.build()).execute()
             if (response.isSuccessful) {
