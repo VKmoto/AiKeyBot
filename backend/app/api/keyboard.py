@@ -22,6 +22,7 @@ from app.models.database import (
     DeviceOrder,
     DeviceOverride,
     DeviceToken,
+    OwnerClaimCode,
     OwnerDevice,
     KeyboardTemplate,
     PairingCode,
@@ -98,6 +99,11 @@ async def owner_device_id() -> str | None:
     единственное зарегистрированное устройство: так уже подключённый телефон
     не теряет переключатель тарифа.
     """
+    # Явная настройка сервера — самый предсказуемый способ.
+    configured = (settings.OWNER_DEVICE_ID or "").strip()
+    if configured:
+        return configured
+
     async with async_session() as session:
         res = await session.execute(select(OwnerDevice.device_id).order_by(OwnerDevice.id).limit(1))
         owner = res.scalar_one_or_none()
@@ -920,6 +926,65 @@ async def redeem_promo(payload: PromoRedeemRequest):
         token=token,
         recovery_code=recovery_code,
     )
+
+
+class OwnerClaimRequest(BaseModel):
+    #: Код, который бот выдал владельцу командой /owner.
+    code: str = Field(..., max_length=32)
+
+
+class OwnerClaimResponse(BaseModel):
+    owner: bool
+    device_id: str
+
+
+@router.post("/owner/claim", response_model=OwnerClaimResponse)
+async def claim_owner_device(
+    payload: OwnerClaimRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+):
+    """
+    Назначает ЭТО устройство устройством владельца по одноразовому коду из бота.
+
+    Нужно после переустановки приложения или смены телефона: device_id меняется,
+    и «первое подключившееся устройство» уже не то. Код выдаёт владелец в боте
+    командой `/owner` (живёт 10 минут, одноразовый).
+    """
+    caller_device = await device_id_from_key(x_api_key)
+    if caller_device is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный ключ устройства.",
+        )
+
+    code = (payload.code or "").strip().upper()
+    if not code:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Пустой код.")
+
+    now = utcnow()
+    async with async_session() as session:
+        res = await session.execute(
+            select(OwnerClaimCode).where(OwnerClaimCode.code_hash == subscription.hash_secret(code))
+        )
+        claim = res.scalar_one_or_none()
+        if claim is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Код не найден.")
+        if claim.used_at is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Код уже использован.")
+        if claim.expires_at < now:
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="Код истёк.")
+
+        # Владелец один: заменяем прежнюю запись, чтобы не было гонки.
+        existing = await session.execute(select(OwnerDevice))
+        for row in existing.scalars().all():
+            await session.delete(row)
+        session.add(OwnerDevice(device_id=caller_device))
+
+        claim.used_at = now
+        claim.used_by_device = caller_device
+        await session.commit()
+
+    return OwnerClaimResponse(owner=True, device_id=caller_device)
 
 
 class DevTierRequest(BaseModel):

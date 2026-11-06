@@ -36,6 +36,9 @@ class Settings(BaseSettings):
 
     # Master Owner & Developer Settings (Тестовый режим)
     MASTER_TELEGRAM_ID: int = 0  # Твой Telegram User ID (будет Pro навсегда и иметь админ-команды)
+    #: Явное устройство владельца (device_id): переопределяет «первое подключившееся».
+    #: Проще всего скопировать device_id из настроек клавиатуры.
+    OWNER_DEVICE_ID: str = ""
 
     # Payment Gateways (Robokassa & YooKassa)
     ROBOKASSA_MERCHANT_LOGIN: str = ""

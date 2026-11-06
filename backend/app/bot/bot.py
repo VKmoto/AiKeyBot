@@ -13,6 +13,7 @@ from app.models.database import (
     BusinessConnection,
     BotSetting,
     KeyboardTemplate,
+    OwnerClaimCode,
     DeviceLink,
     PairingCode,
     Booking,
@@ -23,7 +24,7 @@ from app.models.database import (
 )
 from app.core.ai import ai_router
 from app.services.payments import robokassa
-from app.services import crypto
+from app.services import crypto, subscription
 
 bot: Bot | None = None
 dp = Dispatcher()
@@ -382,6 +383,30 @@ async def show_autoreply_screen(chat_id: int, telegram_id: int) -> None:
 # ---------------------------------------------------------
 # 1. Личный кабинет владельца бота в ЛС (/start)
 # ---------------------------------------------------------
+
+@business_router.message(Command("owner"), F.chat.type == "private")
+async def cmd_owner_claim(message: types.Message):
+    """Одноразовый код: назначить это устройство клавиатуры устройством владельца."""
+    if not message.from_user or message.from_user.id != settings.MASTER_TELEGRAM_ID:
+        return
+
+    code = "".join(secrets.choice(PAIRING_CODE_ALPHABET) for _ in range(8))
+    async with async_session() as session:
+        session.add(
+            OwnerClaimCode(
+                code_hash=subscription.hash_secret(code),
+                expires_at=utcnow() + timedelta(minutes=10),
+            )
+        )
+        await session.commit()
+
+    await message.answer(
+        "🔑 Код для устройства владельца: `" + code + "`\n"
+        "Введите его в клавиатуре: **Настройки → Подписка PRO → «Стать устройством владельца»**.\n"
+        "Код одноразовый и действует 10 минут.",
+        parse_mode="Markdown",
+    )
+
 
 @business_router.message(Command("tier"), F.chat.type == "private")
 async def handle_tier_switch(message: types.Message):

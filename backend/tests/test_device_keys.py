@@ -1,11 +1,16 @@
 """Тесты персональных ключей устройства и переключателя тарифа владельца."""
+from datetime import timedelta
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api import keyboard as kb
 from app.core.ai import ai_router
 from app.core.config import settings
+from app.core.db import async_session
 from app.main import app
+from app.models.database import OwnerClaimCode, utcnow
+from app.services import subscription
 from tests.helpers import reset_db
 
 
@@ -176,3 +181,84 @@ async def test_other_devices_cannot_switch_tier(monkeypatch):
     )
     assert response.status_code == 403
     assert (await _status(other["api_key"], "dev-2"))["tier"] == "start"
+
+
+# ---------------------------------------------------------
+# Назначение устройства владельца по коду из бота
+# ---------------------------------------------------------
+
+async def _seed_claim_code(code: str = "CLAIM123", ttl_minutes: int = 10) -> None:
+    async with async_session() as session:
+        session.add(
+            OwnerClaimCode(
+                code_hash=subscription.hash_secret(code),
+                expires_at=utcnow() + timedelta(minutes=ttl_minutes),
+            )
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_owner_claim_moves_owner_to_the_calling_device(monkeypatch):
+    _production(monkeypatch)
+    await reset_db()
+
+    first = await _register("dev-1")
+    second = await _register("dev-2")
+    # Пока владельцем остаётся первое устройство.
+    assert (await _status(first["api_key"], "dev-1"))["owner"] is True
+
+    await _seed_claim_code()
+    claimed = await _post(
+        "/api/v1/keyboard/owner/claim",
+        headers={"X-API-Key": second["api_key"]},
+        json={"code": "claim123"},
+    )
+    assert claimed.status_code == 200
+    assert claimed.json() == {"owner": True, "device_id": "dev-2"}
+
+    assert (await _status(second["api_key"], "dev-2"))["owner"] is True
+    assert (await _status(first["api_key"], "dev-1"))["owner"] is False
+
+    # Код одноразовый.
+    again = await _post(
+        "/api/v1/keyboard/owner/claim",
+        headers={"X-API-Key": first["api_key"]},
+        json={"code": "CLAIM123"},
+    )
+    assert again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_owner_claim_rejects_unknown_and_expired_codes(monkeypatch):
+    _production(monkeypatch)
+    await reset_db()
+
+    device = await _register("dev-1")
+    await _seed_claim_code("OLDCODE1", ttl_minutes=-1)
+
+    unknown = await _post(
+        "/api/v1/keyboard/owner/claim",
+        headers={"X-API-Key": device["api_key"]},
+        json={"code": "NOSUCH12"},
+    )
+    expired = await _post(
+        "/api/v1/keyboard/owner/claim",
+        headers={"X-API-Key": device["api_key"]},
+        json={"code": "OLDCODE1"},
+    )
+    assert unknown.status_code == 404
+    assert expired.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_owner_device_env_override(monkeypatch):
+    _production(monkeypatch)
+    monkeypatch.setattr(settings, "OWNER_DEVICE_ID", "chosen-device")
+    await reset_db()
+
+    first = await _register("dev-1")
+    chosen = await _register("chosen-device")
+
+    assert (await _status(chosen["api_key"], "chosen-device"))["owner"] is True
+    assert (await _status(first["api_key"], "dev-1"))["owner"] is False

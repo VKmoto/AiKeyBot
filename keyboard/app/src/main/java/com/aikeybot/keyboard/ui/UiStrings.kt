@@ -151,6 +151,17 @@ object UiStrings {
     val subscriptionRecoverCodeNotFound get() = tr("Код не найден — проверьте символы", "Code not found — check the characters")
     val subscriptionRecoverUsed get() = tr("Код уже использован. Новый выдаётся после следующего платежа.", "The code was already used. A new one is issued after the next payment.")
     val subscriptionRecoverInactive get() = tr("На устройстве, к которому привязан код, подписка не активна", "The subscription on the original device is not active")
+    val ownerTitle get() = tr("Устройство владельца", "Owner device")
+    val ownerHint get() = tr(
+        "Владелец — первое подключившееся устройство. После переустановки или смены телефона получите код в боте (/owner) и введите его здесь — переключатель PRO/START вернётся на это устройство.",
+        "The owner is the first registered device. After reinstall or a new phone, get a code in the bot (/owner) and enter it here to bring the PRO/START switch to this device."
+    )
+    val ownerClaim get() = tr("Стать владельцем", "Become owner")
+    val ownerClaimed get() = tr("Это устройство теперь устройство владельца", "This device is now the owner device")
+    val ownerCodeNotFound get() = tr("Код не найден — проверьте символы", "Code not found — check the characters")
+    val ownerCodeUsed get() = tr("Код уже использован — получите новый в боте", "Code already used — get a new one in the bot")
+    val ownerCodeExpired get() = tr("Код истёк — получите новый в боте", "Code expired — get a new one in the bot")
+    val deviceIdLabel get() = tr("ID устройства", "Device ID")
 
     // ---------- Шаблоны ----------
     val template get() = tr("Шаблон", "Template")

@@ -137,6 +137,11 @@ fun ApiConnectionCard(
             }
 
             Text(statusText, fontSize = 12.sp, color = textColor.copy(alpha = 0.7f))
+            Text(
+                text = "${UiStrings.deviceIdLabel}: ${settingsManager.deviceId}",
+                fontSize = 9.sp,
+                color = textColor.copy(alpha = 0.45f)
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(

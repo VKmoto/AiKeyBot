@@ -42,14 +42,36 @@ jobs:
           gradle-version: '8.7'
           cache-disabled: true
 
-      - name: Build Debug APK
-        working-directory: keyboard
-        run: gradle assembleDebug --stacktrace
-
-      - name: Rename APK for Release
+      - name: Prepare signing key (optional)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           mkdir -p release-artifacts
-          cp keyboard/app/build/outputs/apk/debug/app-debug.apk release-artifacts/AiKeyBot-Keyboard.apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > keyboard/aikeybot-release.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Keystore найден: APK будет подписан стабильным ключом."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::KEYSTORE_BASE64 не задан — собирается debug APK, установка поверх старой версии невозможна."
+          fi
+
+      - name: Build APK
+        working-directory: keyboard
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && format('{0}/keyboard/aikeybot-release.jks', github.workspace) || '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_PATH" ]; then
+            gradle assembleRelease --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk ../release-artifacts/AiKeyBot-Keyboard.apk
+          else
+            gradle assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../release-artifacts/AiKeyBot-Keyboard.apk
+          fi
 
       - name: Upload APK to Actions Artifacts (Скачивание из Actions)
         uses: actions/upload-artifact@v4

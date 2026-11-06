@@ -142,6 +142,23 @@ class OwnerDevice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class OwnerClaimCode(Base):
+    """Одноразовый код из бота: назначает ЭТО устройство устройством владельца.
+
+    Нужен после переустановки приложения или замены телефона, когда device_id
+    меняется: владелец подтверждает себя через Telegram-бота, а не через сервер.
+    """
+
+    __tablename__ = "owner_claim_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_by_device: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 class DeviceOverride(Base):
     """Dev-Mode владельца: принудительный тариф для одного устройства.
 

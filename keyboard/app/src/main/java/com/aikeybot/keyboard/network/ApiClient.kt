@@ -110,6 +110,8 @@ data class SubscribeStatusResponse(
     val recovery_code: String = ""
 )
 data class RegisterResponse(val api_key: String = "", val owner: Boolean = false)
+data class OwnerClaimRequest(val code: String)
+data class OwnerClaimResponse(val owner: Boolean = false, val device_id: String = "")
 data class DevTierRequest(val tier: String)
 data class DevTierResponse(val tier: String = "")
 data class RecoverRequest(val code: String)
@@ -230,6 +232,13 @@ object ApiClient {
     suspend fun registerDevice(): Result<String> = withContext(Dispatchers.IO) {
         postJson("/keyboard/register", Unit) {
             gson.fromJson(it, RegisterResponse::class.java).api_key
+        }
+    }
+
+    /** Назначает это устройство устройством владельца по коду из бота (/owner). */
+    suspend fun claimOwner(code: String): Result<OwnerClaimResponse> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/owner/claim", OwnerClaimRequest(code)) {
+            gson.fromJson(it, OwnerClaimResponse::class.java)
         }
     }
 
