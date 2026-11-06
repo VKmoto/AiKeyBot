@@ -1,31 +1,16 @@
-import html
 import secrets
 from datetime import timedelta
 from collections import defaultdict, deque
 from decimal import Decimal
 from aiogram import BaseMiddleware, Bot, Dispatcher, Router, types, F
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.filters import CommandStart, Command, StateFilter
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
+from aiogram.filters import CommandStart, Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select, delete
-from app.bot.templates import (
-    BUILTIN_TEMPLATES,
-    TemplateView,
-    default_text,
-    is_builtin,
-    match_command,
-    normalize_command,
-    normalize_reply,
-    shorten,
-)
 from app.core.config import settings
 from app.core.db import async_session
 from app.models.database import (
     User,
     BusinessConnection,
-    FaqRule,
     BotSetting,
     Booking,
     Payment,
@@ -199,15 +184,8 @@ async def safe_answer(callback: types.CallbackQuery, text: str = "", show_alert:
 
 
 # ---------------------------------------------------------
-# Настройки автоответчика и шаблоны команд
+# Настройки автоответчика
 # ---------------------------------------------------------
-
-class TemplateFlow(StatesGroup):
-    """Шаги добавления/изменения шаблона: команда → текст → сохранение."""
-
-    command = State()
-    text = State()
-
 
 async def get_user_by_telegram_id(telegram_id: int) -> User | None:
     async with async_session() as session:
@@ -234,120 +212,6 @@ async def set_autoreply_enabled(user_id: int, enabled: bool) -> None:
         await session.commit()
 
 
-async def load_templates(user_id: int) -> list[TemplateView]:
-    """Встроенные шаблоны (первыми) + свои команды владельца."""
-    async with async_session() as session:
-        res = await session.execute(
-            select(FaqRule).where(FaqRule.user_id == user_id).order_by(FaqRule.trigger_keyword)
-        )
-        rules = {
-            rule.trigger_keyword: rule
-            for rule in res.scalars().all()
-            if rule.trigger_keyword.startswith("/")
-        }
-
-    views: list[TemplateView] = []
-    for command, text in BUILTIN_TEMPLATES.items():
-        rule = rules.pop(command, None)
-        views.append(
-            TemplateView(
-                command=command,
-                text=rule.reply_text if rule else text,
-                is_builtin=True,
-                is_overridden=rule is not None,
-            )
-        )
-    for command, rule in sorted(rules.items()):
-        views.append(
-            TemplateView(
-                command=command,
-                text=rule.reply_text,
-                is_builtin=False,
-                is_overridden=True,
-            )
-        )
-    return views
-
-
-async def get_template(user_id: int, command: str) -> TemplateView | None:
-    for view in await load_templates(user_id):
-        if view.command == command:
-            return view
-    return None
-
-
-async def save_template(user_id: int, command: str, text: str) -> None:
-    async with async_session() as session:
-        res = await session.execute(
-            select(FaqRule).where(
-                FaqRule.user_id == user_id,
-                FaqRule.trigger_keyword == command,
-            )
-        )
-        rule = res.scalar_one_or_none()
-        if rule is None:
-            session.add(
-                FaqRule(
-                    user_id=user_id,
-                    trigger_keyword=command,
-                    reply_text=text,
-                    is_command=True,
-                )
-            )
-        else:
-            rule.reply_text = text
-            rule.is_command = True
-        await session.commit()
-
-
-async def delete_template(user_id: int, command: str) -> None:
-    """Удаляет правило. Для встроенной команды это возврат текста по умолчанию."""
-    async with async_session() as session:
-        await session.execute(
-            delete(FaqRule).where(
-                FaqRule.user_id == user_id,
-                FaqRule.trigger_keyword == command,
-            )
-        )
-        await session.commit()
-
-
-async def send_business_text(
-    connection_id: str,
-    chat_id: int,
-    text: str,
-    reply_markup=None,
-) -> None:
-    """Ответ клиенту от имени владельца. Разметка необязательна: текст пришёл от владельца."""
-    if not bot:
-        return
-    try:
-        await bot.send_message(
-            business_connection_id=connection_id,
-            chat_id=chat_id,
-            text=text,
-            reply_markup=reply_markup,
-            parse_mode="Markdown",
-        )
-    except TelegramBadRequest:
-        # В пользовательском тексте может быть невалидная разметка — отправляем как есть.
-        await bot.send_message(
-            business_connection_id=connection_id,
-            chat_id=chat_id,
-            text=text,
-            reply_markup=reply_markup,
-        )
-
-
-def price_keyboard(connection_id: str):
-    """Кнопки записи и оплаты под прайс-листом."""
-    kb = InlineKeyboardBuilder()
-    kb.button(text="📅 Записаться на услугу", callback_data=f"book_service#{connection_id}")
-    kb.button(text="💳 Оплатить (Робокасса)", callback_data=f"pay_service#{connection_id}")
-    kb.adjust(1, 1)
-    return kb.as_markup()
-
-
 # ---------------------------------------------------------
 # Экраны меню владельца
 # ---------------------------------------------------------
@@ -364,10 +228,9 @@ async def show_main_menu(chat_id: int, telegram_id: int) -> None:
         text=f"🤖 Автоответчик: {'ВКЛ' if enabled else 'ВЫКЛ'}",
         callback_data="auto:screen",
     )
-    kb.button(text="📋 Мои FAQ и шаблоны", callback_data="faq:list")
     kb.button(text="📅 Записи клиентов", callback_data="show_bookings")
     kb.button(text="📊 Саммари за сегодня", callback_data="generate_daily_summary")
-    kb.adjust(1, 1, 2, 1)
+    kb.adjust(1, 1, 1, 1)
 
     text = (
         f"👋 **AiKeyBot — Ваш персональный секретарь**\n\n"
@@ -402,137 +265,6 @@ async def show_autoreply_screen(chat_id: int, telegram_id: int) -> None:
         "По умолчанию он **выключен** — пока вы не включите его сами, бот молчит."
     )
     await send_menu(chat_id, text, kb.as_markup())
-
-
-async def show_templates_list(chat_id: int, telegram_id: int) -> None:
-    user = await get_user_by_telegram_id(telegram_id)
-    if user is None:
-        return
-    templates = await load_templates(user.id)
-
-    builtin = [t for t in templates if t.is_builtin]
-    custom = [t for t in templates if t.is_custom]
-
-    lines = ["📋 <b>Мои FAQ и шаблоны</b>", ""]
-    if builtin:
-        lines.append("<b>Встроенные команды:</b>")
-        for t in builtin:
-            mark = "изменён вами" if t.is_overridden else "по умолчанию"
-            lines.append(
-                f"• <code>{html.escape(t.command)}</code> ({mark}) — {html.escape(shorten(t.text, 60))}"
-            )
-        lines.append("")
-    if custom:
-        lines.append("<b>Свои команды:</b>")
-        for t in custom:
-            lines.append(f"• <code>{html.escape(t.command)}</code> — {html.escape(shorten(t.text, 60))}")
-        lines.append("")
-
-    lines.append("Клиент пишет команду в бизнес-чате, бот отвечает от вашего имени.")
-    lines.append("Выберите шаблон, чтобы изменить его, или добавьте новый.")
-
-    kb = InlineKeyboardBuilder()
-    for t in templates:
-        kb.button(text=t.command, callback_data=f"faq:v:{t.command}")
-    kb.button(text="➕ Добавить новый", callback_data="faq:add")
-    kb.button(text="◀️ Назад", callback_data="menu_main")
-
-    count = len(templates)
-    sizes = [2] * (count // 2) + ([1] if count % 2 else []) + [1, 1]
-    kb.adjust(*sizes)
-
-    await send_menu(chat_id, "\n".join(lines), kb.as_markup(), parse_mode="HTML")
-
-
-async def show_template_card(chat_id: int, telegram_id: int, command: str) -> None:
-    user = await get_user_by_telegram_id(telegram_id)
-    if user is None:
-        return
-    template = await get_template(user.id, command)
-    if template is None:
-        await show_templates_list(chat_id, telegram_id)
-        return
-
-    if template.is_builtin:
-        kind = "встроенный, изменён вами" if template.is_overridden else "встроенный, по умолчанию"
-    else:
-        kind = "своя команда"
-
-    text = (
-        f"📄 Шаблон <code>{html.escape(template.command)}</code>\n"
-        f"Тип: {kind}\n\n"
-        # Обрезаем: карточка не должна превышать лимит Telegram в 4096 символов.
-        f"<b>Текст ответа:</b>\n{html.escape(shorten(template.text, 700))}\n\n"
-        "Команда срабатывает, когда клиент пишет её в начале сообщения в бизнес-чате. "
-        "Ответ уходит в тот же чат от вашего имени."
-    )
-
-    kb = InlineKeyboardBuilder()
-    kb.button(text="✏️ Изменить текст", callback_data=f"faq:edit:{template.command}")
-    kb.button(text="👀 Проверить", callback_data=f"faq:test:{template.command}")
-    if template.is_builtin and template.is_overridden:
-        kb.button(text="♻️ Вернуть встроенный текст", callback_data=f"faq:reset:{template.command}")
-    if template.is_custom:
-        kb.button(text="🗑 Удалить команду", callback_data=f"faq:del:{template.command}")
-    kb.button(text="◀️ Назад", callback_data="faq:list")
-    kb.adjust(1)
-    await send_menu(chat_id, text, kb.as_markup(), parse_mode="HTML")
-
-
-async def show_add_command_screen(chat_id: int, current: str | None = None) -> None:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="✖️ Отмена", callback_data="faq:list")
-    kb.adjust(1)
-
-    hint = ""
-    if current:
-        hint = f"\nСейчас введено: <code>{html.escape(current)}</code>"
-
-    text = (
-        "➕ <b>Новый шаблон</b>\n\n"
-        "Пришлите команду сообщением — она должна начинаться с «/».\n"
-        "Например: <code>/delivery</code> или <code>/цена</code>."
-        f"{hint}\n\n"
-        "Использовать можно латинские и русские буквы, цифры и «_», до 32 символов."
-    )
-    await send_menu(chat_id, text, kb.as_markup(), parse_mode="HTML")
-
-
-async def show_add_text_screen(chat_id: int, command: str, current: str | None = None) -> None:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="◀️ Назад", callback_data="faq:backcmd")
-    kb.button(text="✖️ Отмена", callback_data="faq:list")
-    kb.adjust(1)
-
-    text = (
-        f"✏️ <b>Текст для</b> <code>{html.escape(command)}</code>\n\n"
-        "Пришлите текст, который бот отправит клиенту. Можно в несколько строк."
-    )
-    if current:
-        text += f"\n\nТекущий текст:\n{html.escape(shorten(current, 200))}"
-    await send_menu(chat_id, text, kb.as_markup(), parse_mode="HTML")
-
-
-async def show_draft_preview(chat_id: int, command: str, text: str) -> None:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="💾 Сохранить", callback_data="faq:save")
-    kb.button(text="✏️ Изменить текст", callback_data="faq:retext")
-    kb.button(text="◀️ Назад", callback_data="faq:add")
-    kb.button(text="✖️ Отмена", callback_data="faq:list")
-    kb.adjust(1)
-
-    builtin_note = ""
-    if is_builtin(command):
-        builtin_note = "\n\nЭто встроенная команда — её текст будет переопределён."
-
-    body = (
-        "🔍 <b>Проверьте шаблон</b>\n\n"
-        f"Команда: <code>{html.escape(command)}</code>\n\n"
-        # Превью ограничено: сообщение Telegram не должно превысить 4096 символов.
-        f"<b>Ответ клиенту:</b>\n{html.escape(shorten(text, 1500))}"
-        f"{builtin_note}"
-    )
-    await send_menu(chat_id, body, kb.as_markup(), parse_mode="HTML")
 
 
 # ---------------------------------------------------------
@@ -570,10 +302,8 @@ async def handle_tier_switch(message: types.Message):
 
 
 @business_router.message(CommandStart(), F.chat.type == "private")
-async def handle_owner_start(message: types.Message, state: FSMContext):
+async def handle_owner_start(message: types.Message):
     """Приветствие владельца и панель управления"""
-    # /start — «домой»: сбрасываем незавершённые шаги меню.
-    await state.clear()
 
     async with async_session() as session:
         result = await session.execute(select(User).where(User.telegram_id == message.from_user.id))
@@ -695,17 +425,7 @@ async def handle_incoming_business_message(message: types.Message):
         if bc.takeover_paused_until and bc.takeover_paused_until > utcnow():
             return  # Бот молчит, владелец общается сам
 
-        raw_text = message.text or message.caption or ""
-        user_text = raw_text.lower()
-
-        # 1. Шаблоны команд: встроенные (/addr, /price) и свои команды владельца.
-        templates = await load_templates(owner.id)
-        command = match_command(raw_text, [t.command for t in templates])
-        if command:
-            template = next(t for t in templates if t.command == command)
-            markup = price_keyboard(bc_id) if command == "/price" else None
-            await send_business_text(bc_id, message.chat.id, template.text, markup)
-            return
+        user_text = (message.text or message.caption or "").lower()
 
         # 2. Интерактивная форма записи на услугу
         if any(k in user_text for k in ["записаться", "запись", "свободное время", "окошки"]):
@@ -799,9 +519,8 @@ async def cb_takeover_pause(callback: types.CallbackQuery):
 
 
 @business_router.callback_query(F.data == "menu_main")
-async def cb_menu_main(callback: types.CallbackQuery, state: FSMContext):
+async def cb_menu_main(callback: types.CallbackQuery):
     """Возврат в главное меню из любого экрана."""
-    await state.clear()
     await show_main_menu(callback.message.chat.id, callback.from_user.id)
     await safe_answer(callback)
 
@@ -828,204 +547,6 @@ async def cb_auto_toggle(callback: types.CallbackQuery):
         callback,
         "🟢 Автоответчик включён" if enabled else "🔴 Автоответчик выключен",
     )
-
-
-@business_router.callback_query(F.data.in_({"faq:list", "show_faq_list"}))
-async def cb_faq_list(callback: types.CallbackQuery, state: FSMContext):
-    """Список шаблонов владельца (и точка выхода из любого шага)."""
-    await state.clear()
-    await show_templates_list(callback.message.chat.id, callback.from_user.id)
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data.startswith("faq:v:"))
-async def cb_faq_view(callback: types.CallbackQuery):
-    """Карточка одного шаблона."""
-    command = callback.data.split(":", 2)[2]
-    await show_template_card(callback.message.chat.id, callback.from_user.id, command)
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data == "faq:add")
-async def cb_faq_add(callback: types.CallbackQuery, state: FSMContext):
-    """Шаг 1: добавление нового шаблона — ввод команды."""
-    await state.clear()
-    await state.set_state(TemplateFlow.command)
-    await show_add_command_screen(callback.message.chat.id)
-    await safe_answer(callback, "Пришлите команду, например /delivery")
-
-
-@business_router.callback_query(F.data == "faq:backcmd")
-async def cb_faq_backcmd(callback: types.CallbackQuery, state: FSMContext):
-    """Назад к шагу ввода команды (предыдущий шаг мастера)."""
-    data = await state.get_data()
-    current = data.get("command")
-    await state.set_state(TemplateFlow.command)
-    await show_add_command_screen(callback.message.chat.id, current)
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data == "faq:retext")
-async def cb_faq_retext(callback: types.CallbackQuery, state: FSMContext):
-    """Назад к шагу ввода текста (исправить текст перед сохранением)."""
-    data = await state.get_data()
-    command = data.get("command")
-    if not command:
-        await state.clear()
-        await show_templates_list(callback.message.chat.id, callback.from_user.id)
-        await safe_answer(callback, "Черновик потерян — начните заново", show_alert=True)
-        return
-    await state.set_state(TemplateFlow.text)
-    await show_add_text_screen(callback.message.chat.id, command, data.get("text"))
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data == "faq:save")
-async def cb_faq_save(callback: types.CallbackQuery, state: FSMContext):
-    """Сохранение черновика из мастера."""
-    data = await state.get_data()
-    command = data.get("command")
-    text = data.get("text")
-    if not command or not text:
-        await state.clear()
-        await show_templates_list(callback.message.chat.id, callback.from_user.id)
-        await safe_answer(callback, "Черновик потерян — начните заново", show_alert=True)
-        return
-
-    user = await get_user_by_telegram_id(callback.from_user.id)
-    if user is None:
-        await safe_answer(callback, "Сначала отправьте /start для регистрации профиля.")
-        return
-
-    await save_template(user.id, command, text)
-    await state.clear()
-    await show_template_card(callback.message.chat.id, callback.from_user.id, command)
-    await safe_answer(callback, f"✅ Шаблон {command} сохранён")
-
-
-@business_router.callback_query(F.data.startswith("faq:edit:"))
-async def cb_faq_edit(callback: types.CallbackQuery, state: FSMContext):
-    """Изменение текста существующего шаблона (в том числе встроенного)."""
-    command = callback.data.split(":", 2)[2]
-    user = await get_user_by_telegram_id(callback.from_user.id)
-    template = await get_template(user.id, command) if user else None
-    if template is None:
-        await safe_answer(callback, "Шаблон не найден")
-        await show_templates_list(callback.message.chat.id, callback.from_user.id)
-        return
-
-    await state.clear()
-    await state.update_data(command=command)
-    await state.set_state(TemplateFlow.text)
-    await show_add_text_screen(callback.message.chat.id, command, template.text)
-    await safe_answer(callback, "Пришлите новый текст ответа")
-
-
-@business_router.callback_query(F.data.startswith("faq:test:"))
-async def cb_faq_test(callback: types.CallbackQuery):
-    """Показывает владельцу, как клиент увидит ответ на команду."""
-    command = callback.data.split(":", 2)[2]
-    user = await get_user_by_telegram_id(callback.from_user.id)
-    template = await get_template(user.id, command) if user else None
-    if template is None:
-        await safe_answer(callback, "Шаблон не найден")
-        return
-
-    await send_ephemeral(
-        callback.message.chat.id,
-        f"👀 Так клиент увидит ответ на {command}:\n\n{template.text}",
-        parse_mode=None,
-    )
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data.startswith("faq:del:"))
-async def cb_faq_delete_confirm(callback: types.CallbackQuery):
-    """Подтверждение удаления своей команды."""
-    command = callback.data.split(":", 2)[2]
-    kb = InlineKeyboardBuilder()
-    kb.button(text="🗑 Да, удалить", callback_data=f"faq:delok:{command}")
-    kb.button(text="◀️ Назад", callback_data=f"faq:v:{command}")
-    kb.adjust(1)
-    await send_menu(
-        callback.message.chat.id,
-        f"Удалить команду <code>{html.escape(command)}</code>?\n\n"
-        "Клиенты перестанут получать на неё ответ.",
-        kb.as_markup(),
-        parse_mode="HTML",
-    )
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data.startswith("faq:reset:"))
-async def cb_faq_reset_confirm(callback: types.CallbackQuery):
-    """Подтверждение возврата встроенного текста."""
-    command = callback.data.split(":", 2)[2]
-    kb = InlineKeyboardBuilder()
-    kb.button(text="♻️ Да, вернуть встроенный текст", callback_data=f"faq:delok:{command}")
-    kb.button(text="◀️ Назад", callback_data=f"faq:v:{command}")
-    kb.adjust(1)
-    await send_menu(
-        callback.message.chat.id,
-        f"Вернуть текст по умолчанию для <code>{html.escape(command)}</code>?\n\n"
-        f"Будет снова: {html.escape(shorten(default_text(command) or '', 200))}",
-        kb.as_markup(),
-        parse_mode="HTML",
-    )
-    await safe_answer(callback)
-
-
-@business_router.callback_query(F.data.startswith("faq:delok:"))
-async def cb_faq_delete(callback: types.CallbackQuery):
-    """Удаляет правило: свою команду целиком или переопределение встроенной."""
-    command = callback.data.split(":", 2)[2]
-    user = await get_user_by_telegram_id(callback.from_user.id)
-    if user is None:
-        await safe_answer(callback, "Сначала отправьте /start для регистрации профиля.")
-        return
-
-    await delete_template(user.id, command)
-    if is_builtin(command):
-        await show_template_card(callback.message.chat.id, callback.from_user.id, command)
-        await safe_answer(callback, f"♻️ {command}: встроенный текст восстановлен")
-    else:
-        await show_templates_list(callback.message.chat.id, callback.from_user.id)
-        await safe_answer(callback, f"🗑 Команда {command} удалена")
-
-
-@business_router.message(StateFilter(TemplateFlow.command), F.chat.type == "private")
-async def flow_enter_command(message: types.Message, state: FSMContext):
-    """Шаг мастера: владелец присылает команду."""
-    command = normalize_command(message.text)
-    if command is None:
-        await message.answer(
-            "Команда должна начинаться с «/» и состоять из букв, цифр и «_».\n"
-            "Например: /delivery"
-        )
-        return
-
-    await state.update_data(command=command, text=None)
-    await state.set_state(TemplateFlow.text)
-    await show_add_text_screen(message.chat.id, command)
-
-
-@business_router.message(StateFilter(TemplateFlow.text), F.chat.type == "private")
-async def flow_enter_text(message: types.Message, state: FSMContext):
-    """Шаг мастера: владелец присылает текст ответа."""
-    text = normalize_reply(message.text)
-    if not text:
-        await message.answer("Текст не может быть пустым. Пришлите текст ответа.")
-        return
-
-    data = await state.get_data()
-    command = data.get("command")
-    if not command:
-        await state.clear()
-        await show_templates_list(message.chat.id, message.from_user.id)
-        return
-
-    await state.update_data(text=text)
-    await show_draft_preview(message.chat.id, command, text)
 
 
 @business_router.callback_query(F.data == "show_bookings")

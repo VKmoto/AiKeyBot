@@ -1,0 +1,134 @@
+package com.aikeybot.keyboard.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Правила шаблонов клавиатуры: команды, разбор ввода, список и сохранение. */
+class TemplatesTest {
+
+    @Test
+    fun normalize_command_accepts_slash_commands() {
+        assertEquals("/crypto", Templates.normalizeCommand("/crypto"))
+        assertEquals("/price", Templates.normalizeCommand("  /Price  "))
+        assertEquals("/hello", Templates.normalizeCommand("/hello@MyBot"))
+        assertEquals("/цена", Templates.normalizeCommand("/цена"))
+    }
+
+    @Test
+    fun normalize_command_rejects_garbage() {
+        assertNull(Templates.normalizeCommand("crypto"))
+        assertNull(Templates.normalizeCommand(""))
+        assertNull(Templates.normalizeCommand("/"))
+        assertNull(Templates.normalizeCommand("/bad!char"))
+        assertNull(Templates.normalizeCommand("/bad/char"))
+        assertNull(Templates.normalizeCommand("/" + "x".repeat(40)))
+    }
+
+    @Test
+    fun extract_command_finds_last_word() {
+        val plain = Templates.extractCommand("/crypto")
+        assertNotNull(plain)
+        assertEquals("/crypto", plain!!.command)
+        assertEquals(7, plain.typedLength)
+
+        val afterText = Templates.extractCommand("курс /crypto")
+        assertEquals("/crypto", afterText!!.command)
+        assertEquals(7, afterText.typedLength)
+    }
+
+    @Test
+    fun extract_command_counts_trailing_spaces_for_replacement() {
+        val withSpaces = Templates.extractCommand("/crypto   ")!!
+        assertEquals("/crypto", withSpaces.command)
+        // Команда + три пробела: заменяем всё, что набрано перед курсором.
+        assertEquals(10, withSpaces.typedLength)
+    }
+
+    @Test
+    fun extract_command_ignores_plain_text() {
+        assertNull(Templates.extractCommand("просто текст"))
+        assertNull(Templates.extractCommand("   "))
+        assertNull(Templates.extractCommand(""))
+        assertNull(Templates.extractCommand("текст /bad!x"))
+    }
+
+    @Test
+    fun builtin_crypto_is_always_first() {
+        val all = Templates.all(emptyList())
+        assertEquals(Templates.CRYPTO_COMMAND, all.first().command)
+        assertTrue(all.first().isBuiltin)
+        assertEquals(1, all.size)
+    }
+
+    @Test
+    fun sanitize_drops_blank_duplicates_and_builtin_command() {
+        val sanitized = Templates.sanitize(
+            listOf(
+                MessageTemplate("/hello", "Привет!"),
+                MessageTemplate("/hello", "Дубль"),
+                MessageTemplate("/empty", "   "),
+                MessageTemplate("/crypto", "Своя попытка переопределить встроенный"),
+                MessageTemplate("без слеша", "текст")
+            )
+        )
+        assertEquals(listOf("/hello"), sanitized.map { it.command })
+        assertEquals("Привет!", sanitized.first().text)
+    }
+
+    @Test
+    fun upsert_adds_edits_and_renames() {
+        var list = Templates.upsert(emptyList(), -1, "/hello", "Привет!", false)
+        assertEquals(listOf("/hello"), list.map { it.command })
+        assertEquals("Привет!", list.first().text)
+        assertTrue(!list.first().isPrompt)
+
+        list = Templates.upsert(list, 0, "/hello", "Здравствуйте!", true)
+        assertEquals(1, list.size)
+        assertEquals("Здравствуйте!", list[0].text)
+        assertTrue(list[0].isPrompt)
+
+        list = Templates.upsert(list, 0, "/hi", "Здравствуйте!", true)
+        assertEquals(listOf("/hi"), list.map { it.command })
+    }
+
+    @Test
+    fun upsert_removes_template_when_text_is_cleared() {
+        val list = Templates.upsert(emptyList(), -1, "/hello", "Привет!", false)
+        assertEquals(emptyList<MessageTemplate>(), Templates.upsert(list, 0, "/hello", "  ", false))
+    }
+
+    @Test
+    fun upsert_does_not_add_invalid_command() {
+        val list = Templates.upsert(emptyList(), -1, "hello", "Привет!", false)
+        assertTrue(list.isEmpty())
+    }
+
+    @Test
+    fun find_is_case_insensitive_and_knows_builtin() {
+        val custom = listOf(MessageTemplate("/hello", "Привет!"))
+        assertEquals("/hello", Templates.find(custom, "/HELLO")?.command)
+        assertEquals(Templates.CRYPTO_COMMAND, Templates.find(custom, "/Crypto")?.command)
+        assertNull(Templates.find(custom, "/unknown"))
+        assertNull(Templates.find(custom, "hello"))
+    }
+
+    @Test
+    fun remove_deletes_only_valid_index() {
+        val custom = listOf(
+            MessageTemplate("/one", "1"),
+            MessageTemplate("/two", "2")
+        )
+        assertEquals(listOf("/two"), Templates.remove(custom, 0).map { it.command })
+        assertEquals(2, Templates.remove(custom, 9).size)
+    }
+
+    @Test
+    fun text_is_capped_to_limit() {
+        val long = "я".repeat(Templates.MAX_TEXT_LENGTH + 50)
+        val list = Templates.upsert(emptyList(), -1, "/long", long, false)
+        assertEquals(Templates.MAX_TEXT_LENGTH, list.first().text.length)
+    }
+}

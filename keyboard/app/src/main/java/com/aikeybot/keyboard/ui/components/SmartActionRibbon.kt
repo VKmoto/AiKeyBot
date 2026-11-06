@@ -177,7 +177,8 @@ fun IncomingSourcesStrip(
     isRecordingVoice: Boolean,
     onSelect: (SourceSelection) -> Unit,
     onVoiceClick: () -> Unit,
-    isDark: Boolean = isSystemInDarkTheme()
+    isDark: Boolean = isSystemInDarkTheme(),
+    onTemplateClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -229,7 +230,17 @@ fun IncomingSourcesStrip(
             )
         }
 
-        // 4. Голос — самый правый: аудио как источник текста.
+        // 4. Шаблоны: заменить набранную команду (/crypto, свои шаблоны).
+        SourceChip(
+            icon = "📄",
+            text = UiStrings.template,
+            selected = false,
+            enabled = true,
+            isDark = isDark,
+            onClick = onTemplateClick
+        )
+
+        // 5. Голос — самый правый: аудио как источник текста.
         SourceChip(
             icon = if (isRecordingVoice) "⏹" else "🎙",
             text = if (isRecordingVoice) UiStrings.recordingShort else UiStrings.voice,

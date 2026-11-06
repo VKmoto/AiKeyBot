@@ -16,6 +16,7 @@ from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
 from app.core.db import async_session
 from app.models.database import Device, PromoCode, User, utcnow
+from app.services import crypto
 
 
 # ----------------------------------------------------------------------
@@ -201,8 +202,25 @@ class SmartReplyRequest(BaseModel):
 class SmartReplyResponse(BaseModel):
     suggestions: list[str]
 
+class TemplateRequest(BaseModel):
+    """Шаблон из клавиатуры: команда + (для промпт-шаблонов) инструкция для AI."""
+
+    command: str = Field(..., max_length=32)
+    prompt: str = Field(default="", max_length=4000)
+    is_prompt: bool = False
+
+class TemplateResponse(BaseModel):
+    command: str
+    text: str
+    #: builtin — посчитано на сервере без LLM (/crypto), ai — ответ нейросети.
+    source: str = "builtin"
+
 class SpeechToTextResponse(BaseModel):
     text: str
+
+
+#: Встроенные команды, которые считает сервер (без токенов LLM).
+BUILTIN_TEMPLATE_COMMANDS = frozenset({"/crypto"})
 
 
 # ----------------------------------------------------------------------
@@ -275,6 +293,58 @@ async def smart_reply(payload: SmartReplyRequest):
     raw = await _ai_complete(prompt=payload.context_text, system_prompt=system)
     lines = [line.strip().lstrip("-•123. ") for line in raw.strip().split("\n") if line.strip()]
     return SmartReplyResponse(suggestions=lines[:3])
+
+
+@router.post("/template", response_model=TemplateResponse)
+async def run_template(
+    payload: TemplateRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Выполняет шаблон, набранный в клавиатуре: встроенный или AI-промпт.
+
+    Простые шаблоны «текст на замену» клавиатура подставляет сама, без сети:
+    на сервер уходят только запросы, которым нужны данные или нейросеть.
+    """
+    command = payload.command.strip().lower()
+
+    # Встроенные команды: считаются на сервере без обращения к LLM (экономим токены).
+    if command in BUILTIN_TEMPLATE_COMMANDS:
+        try:
+            text = await crypto.build_crypto_table() if command == "/crypto" else ""
+        except crypto.CryptoUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Не удалось получить курс криптовалют: {exc}",
+            ) from exc
+        return TemplateResponse(command=command, text=text, source="builtin")
+
+    if not payload.is_prompt:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Это не промпт-шаблон: текст на замену клавиатура подставляет локально. "
+                "На сервер отправляются только шаблоны-промпты и встроенные команды."
+            ),
+        )
+    if not payload.prompt.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Пустой промпт шаблона.",
+        )
+
+    # Промпт-шаблоны тратят токены — только Pro/business.
+    await require_pro(x_api_key=x_api_key, x_device_id=x_device_id)
+
+    answer = await _ai_complete(
+        prompt=payload.prompt.strip(),
+        system_prompt=(
+            "Ты — помощник владельца в переписке. Выполни инструкцию пользователя "
+            "и верни ТОЛЬКО готовый текст ответа: без пояснений, без кавычек и без вступлений."
+        ),
+    )
+    return TemplateResponse(command=command, text=answer.strip(), source="ai")
 
 
 @router.post("/stt", response_model=SpeechToTextResponse, dependencies=[Depends(require_pro)])

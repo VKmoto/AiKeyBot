@@ -1,6 +1,7 @@
 package com.aikeybot.keyboard.ui
 
 import com.aikeybot.keyboard.data.CustomStyles
+import com.aikeybot.keyboard.data.Templates
 import java.util.Locale
 
 /**
@@ -122,6 +123,68 @@ object UiStrings {
     val cancel get() = tr("Отмена", "Cancel")
     val back get() = tr("Назад", "Back")
     val choose get() = tr("Выбрать", "Choose")
+
+    // ---------- Шаблоны ----------
+    val template get() = tr("Шаблон", "Template")
+    val templatesTitle get() = tr("Работа с шаблонами", "Templates")
+    val templatesOpen get() = tr("Открыть", "Open")
+    val templatesHint get() = tr(
+        "Наберите команду в любом чате и нажмите «Шаблон» в ленте клавиатуры — команда заменится результатом.",
+        "Type a command in any chat and tap «Template» in the keyboard strip — the command is replaced by the result."
+    )
+    val templatesEmpty get() = tr("Своих шаблонов пока нет", "No custom templates yet")
+    val templateAdd get() = tr("Добавить шаблон", "Add template")
+    val templateEditTitle get() = tr("Шаблон", "Template")
+    val templateNewTitle get() = tr("Новый шаблон", "New template")
+    val templateCommandLabel get() = tr("Команда", "Command")
+    val templateCommandPlaceholder get() = tr("Например: /hello", "e.g. /hello")
+    val templateTextLabel get() = tr("Текст на замену", "Replacement text")
+    val templatePromptLabel get() = tr("Промпт для AI", "AI prompt")
+    val templateTextPlaceholder get() = tr("Что подставить вместо команды", "What to insert instead of the command")
+    val templatePromptPlaceholder get() =
+        tr("Инструкция для нейросети, например: Напиши напоминание о встрече завтра в 15:00",
+            "Instruction for the AI, e.g. Write a reminder about tomorrow's 15:00 meeting")
+    val templateIsPrompt get() = tr("Это промпт для AI", "This is an AI prompt")
+    val templateIsPromptHint get() = tr(
+        "Текст уйдёт на сервер как инструкция, а в поле вставится ответ нейросети.",
+        "The text is sent to the server as an instruction and the AI answer is inserted."
+    )
+    val templateTextHint get() = tr(
+        "Готовый текст подставляется сразу, без обращения к серверу.",
+        "The ready text is inserted immediately, without a server call."
+    )
+    val templateBuiltin get() = tr("Встроенный", "Built-in")
+    val templateBadgeText get() = tr("текст", "text")
+    val templateBuiltinHint get() = tr(
+        "Встроенный шаблон: значение считает сервер (курсы из открытых API).",
+        "Built-in template: the server computes the value (rates from public APIs)."
+    )
+    val templateSaved get() = tr("Шаблон сохранён", "Template saved")
+    val templateDeleted get() = tr("Шаблон удалён", "Template deleted")
+    val templateLimitReached get() = tr("Можно до ${Templates.MAX_CUSTOM_COUNT} шаблонов", "Up to ${Templates.MAX_CUSTOM_COUNT} templates")
+    val templateCommandRequired get() =
+        tr("Укажите команду — она начинается с «/»", "Enter a command — it starts with «/»")
+    val templateBadCommand get() = tr(
+        "Команда: «/», буквы, цифры и «_», до ${Templates.MAX_COMMAND_LENGTH} символов",
+        "Command: «/», letters, digits and «_», up to ${Templates.MAX_COMMAND_LENGTH} characters"
+    )
+    val templateTypeCommand get() = tr(
+        "Наберите команду шаблона (например /crypto) и нажмите «Шаблон».",
+        "Type a template command (e.g. /crypto) and tap «Template»."
+    )
+    fun templateNotFound(command: String) = tr(
+        "Шаблон $command не найден. Добавьте его: Настройки → Работа с шаблонами.",
+        "Template $command not found. Add it: Settings → Templates."
+    )
+    fun templateApplied(command: String) = tr("Шаблон $command вставлен", "Template $command inserted")
+    val templateServiceDown get() = tr(
+        "Не удалось получить данные шаблона. Попробуйте позже.",
+        "Could not fetch the template data. Try again later."
+    )
+    fun templateTooLong(limit: Int) = tr(
+        "Текст шаблона длиннее $limit символов",
+        "Template text is longer than $limit characters"
+    )
 
     val toneBusiness get() = tr("Деловой / Формальный", "Business / Formal")
     val toneFriendly get() = tr("Дружелюбный / Вежливый", "Friendly / Polite")

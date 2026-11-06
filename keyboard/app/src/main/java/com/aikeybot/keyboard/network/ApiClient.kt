@@ -25,6 +25,18 @@ data class StylizeResponse(val original: String, val stylized: String, val style
 data class SmartReplyRequest(val context_text: String)
 data class SmartReplyResponse(val suggestions: List<String>)
 
+/** Шаблон из клавиатуры: простая команда (/crypto) или промпт для нейросети. */
+data class TemplateRequest(
+    val command: String,
+    val prompt: String = "",
+    val is_prompt: Boolean = false
+)
+data class TemplateResponse(
+    val command: String = "",
+    val text: String = "",
+    val source: String = "builtin"
+)
+
 data class SpeechToTextResponse(val text: String)
 
 data class StatusResponse(
@@ -113,6 +125,20 @@ object ApiClient {
             gson.fromJson(it, SmartReplyResponse::class.java).suggestions
         }
     }
+
+    /**
+     * Выполняет шаблон, набранный в клавиатуре.
+     *
+     * Сервер нужен только там, где без него не обойтись: встроенные команды
+     * (/crypto — курсы из открытых API) и шаблоны-промпты (ответ нейросети).
+     * Простые шаблоны «текст на замену» подставляются локально, без сети.
+     */
+    suspend fun runTemplate(command: String, prompt: String, isPrompt: Boolean): Result<String> =
+        withContext(Dispatchers.IO) {
+            postJson("/keyboard/template", TemplateRequest(command, prompt, isPrompt)) {
+                gson.fromJson(it, TemplateResponse::class.java).text
+            }
+        }
 
     /** Лёгкая проверка связи и валидности ключа (для индикатора в настройках). */
     suspend fun checkStatus(): Result<StatusResponse> = withContext(Dispatchers.IO) {

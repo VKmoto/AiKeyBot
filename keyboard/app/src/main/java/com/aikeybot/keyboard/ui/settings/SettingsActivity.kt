@@ -323,6 +323,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             SettingsCategoryTitle(UiStrings.aiCategory)
             AiToneCard(settingsManager = settingsManager, isDark = isDark)
 
+            // БЛОК 4.1: ШАБЛОНЫ КОМАНД (/crypto и свои)
+            TemplatesCard(isDark = isDark)
+
             Spacer(modifier = Modifier.height(20.dp))
 
             tierMessage?.let { message ->

@@ -55,6 +55,7 @@ fun KeyboardMainView(
     onSelectSource: (SourceSelection) -> Unit,
     onEmojiClick: () -> Unit,
     onEmojiSelected: (String) -> Unit,
+    onTemplateClick: () -> Unit = {},
     swipeController: SwipeGestureController? = null,
     onSwipeGeometry: ((List<SwipeKey>) -> Unit)? = null,
     onSwipeDecoded: ((List<String>) -> Unit)? = null,
@@ -131,7 +132,7 @@ fun KeyboardMainView(
                 }
             }
 
-            // Нижняя лента источников: буфер, поле ввода, сообщения, голос (справа).
+            // Нижняя лента источников: буфер, поле ввода, сообщения, шаблоны, голос (справа).
             IncomingSourcesStrip(
                 clipboardSnippet = clipboardSnippet,
                 inputSnippet = inputSnippet,
@@ -140,7 +141,8 @@ fun KeyboardMainView(
                 isRecordingVoice = isRecordingVoice,
                 onSelect = onSelectSource,
                 onVoiceClick = onVoiceToggle,
-                isDark = isDark
+                isDark = isDark,
+                onTemplateClick = onTemplateClick
             )
 
             Spacer(modifier = Modifier.height(2.dp))

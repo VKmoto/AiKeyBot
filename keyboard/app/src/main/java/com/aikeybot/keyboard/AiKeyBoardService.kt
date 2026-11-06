@@ -31,6 +31,7 @@ import com.aikeybot.keyboard.audio.VoiceRecorder
 import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.data.Templates
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.ApiException
@@ -323,6 +324,7 @@ class AiKeyBoardService : InputMethodService(),
                     onSelectSource = { source -> toggleSource(source) },
                     onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
+                    onTemplateClick = { handleTemplate() },
                     swipeController = swipeControllerState.value,
                     onSwipeGeometry = { keys -> onSwipeGeometry(keys) },
                     onSwipeDecoded = { candidates -> insertTopSwipeCandidate(candidates) },
@@ -777,6 +779,70 @@ class AiKeyBoardService : InputMethodService(),
         error is java.net.SocketTimeoutException -> UiStrings.aiTimeout
         error is ApiException -> UiStrings.connCode(error.code)
         else -> error.message ?: UiStrings.aiNoNetwork
+    }
+
+    /**
+     * «Шаблон»: заменяет набранную команду результатом.
+     *
+     * Готовый текст подставляется локально, без сети. Команды, которым нужны данные
+     * или нейросеть (`/crypto`, шаблоны-промпты), выполняет сервер.
+     */
+    private fun handleTemplate() {
+        val before = currentInputConnection
+            ?.getTextBeforeCursor(INPUT_SOURCE_LIMIT, 0)
+            ?.toString()
+            .orEmpty()
+        val match = Templates.extractCommand(before)
+        if (match == null) {
+            Toast.makeText(this, UiStrings.templateTypeCommand, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val template = Templates.find(settingsManager.templates(), match.command)
+        if (template == null) {
+            Toast.makeText(this, UiStrings.templateNotFound(match.command), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (template.isBuiltin || template.isPrompt) {
+            isLoadingAi.value = true
+            serviceScope.launch {
+                val result = ApiClient.runTemplate(template.command, template.text, template.isPrompt)
+                isLoadingAi.value = false
+                result.onSuccess { text ->
+                    replaceTypedCommand(match.typedLength, text)
+                    Toast.makeText(
+                        this@AiKeyBoardService,
+                        UiStrings.templateApplied(template.command),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        this@AiKeyBoardService,
+                        describeTemplateFailure(err),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return
+        }
+
+        replaceTypedCommand(match.typedLength, template.text)
+    }
+
+    /** Заменяет набранную команду (и пробелы после неё) результатом шаблона. */
+    private fun replaceTypedCommand(typedLength: Int, text: String) {
+        val ic = currentInputConnection ?: return
+        if (typedLength > 0) ic.deleteSurroundingText(typedLength, 0)
+        ic.commitText(text, 1)
+        updateInputSnippet()
+    }
+
+    private fun describeTemplateFailure(error: Throwable): String = when {
+        // 502 от /template — не «AI недоступна», а недоступный источник данных.
+        error is ApiException && error.code == 502 -> UiStrings.templateServiceDown
+        error is ApiException && error.code == 403 -> UiStrings.aiTierDenied
+        else -> describeAiFailure(error)
     }
 
     private fun openSettingsScreen() {

@@ -22,6 +22,7 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_PROMPT = "custom_tone_prompt"
         private const val KEY_CUSTOM_TITLE = "custom_tone_title"
         private const val KEY_CUSTOM_STYLES = "custom_styles"
+        private const val KEY_TEMPLATES = "message_templates"
         private const val KEY_TONE_USAGE = "tone_usage"
         private const val KEY_LANGUAGE_USAGE = "language_usage"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
@@ -124,6 +125,40 @@ class SettingsManager(context: Context) {
             )
         }
         prefs.edit().putString(KEY_CUSTOM_STYLES, array.toString()).apply()
+    }
+
+    /** Свои шаблоны (без встроенных: /crypto добавляется в [Templates.all]). */
+    fun templates(): List<MessageTemplate> {
+        val raw = prefs.getString(KEY_TEMPLATES, null) ?: return emptyList()
+        return try {
+            val array = org.json.JSONArray(raw)
+            val parsed = (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                MessageTemplate(
+                    command = item.optString("command", ""),
+                    text = item.optString("text", ""),
+                    isPrompt = item.optBoolean("is_prompt", false),
+                    isBuiltin = false
+                )
+            }
+            Templates.sanitize(parsed)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveTemplates(templates: List<MessageTemplate>) {
+        val array = org.json.JSONArray()
+        Templates.sanitize(templates).forEach { template ->
+            array.put(
+                org.json.JSONObject().apply {
+                    put("command", template.command)
+                    put("text", template.text)
+                    put("is_prompt", template.isPrompt)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_TEMPLATES, array.toString()).apply()
     }
 
     private fun loadUsage(key: String): MutableMap<String, Int> {

@@ -1,4 +1,5 @@
 <resources>
     <string name="my_styles">My styles</string>
+    <string name="activity_templates">Templates</string>
     <string name="accessibility_service_desc">Reads message text in messengers (Telegram, WhatsApp, VK, etc.) so the AiKeyBot keyboard can suggest quick replies without manual copying. The text is processed only inside the app and is never sent anywhere.</string>
 </resources>

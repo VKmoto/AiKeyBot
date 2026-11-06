@@ -107,6 +107,44 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
 }
 
 @Composable
+fun TemplatesCard(isDark: Boolean) {
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+    val context = LocalContext.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = UiStrings.templatesTitle,
+                    fontSize = 14.sp,
+                    color = textColor,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    context.startActivity(Intent(context, TemplatesActivity::class.java))
+                }) {
+                    Text(UiStrings.templatesOpen, fontSize = 12.sp)
+                }
+            }
+            Text(
+                UiStrings.templatesHint,
+                fontSize = 11.sp,
+                color = textColor.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
 fun AiToneCard(settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
