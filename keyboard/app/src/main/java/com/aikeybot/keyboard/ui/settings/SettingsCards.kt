@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -202,20 +203,23 @@ fun TariffCard(
                 color = textColor.copy(alpha = 0.6f)
             )
 
+            // ID устройства — отдельной строкой: длинный хеш в одном Row с кнопкой
+            // растягивал кнопку в узкую колонку и раздувал карточку по высоте.
+            if (isOwner) {
+                Text(
+                    text = "${UiStrings.deviceIdLabel}: ${settingsManager.deviceId}",
+                    fontSize = 9.sp,
+                    color = textColor.copy(alpha = 0.45f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isOwner) {
-                    Text(
-                        text = "${UiStrings.deviceIdLabel}: ${settingsManager.deviceId}",
-                        fontSize = 9.sp,
-                        color = textColor.copy(alpha = 0.45f)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
                 TextButton(onClick = onOpenSubscription) {
                     Text(UiStrings.subscriptionTitle, fontSize = 12.sp)
                 }
