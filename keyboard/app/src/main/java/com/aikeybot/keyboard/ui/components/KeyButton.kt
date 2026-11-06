@@ -140,7 +140,7 @@ fun KeyButton(
         // Второе действие клавиши — маленькой подсказкой в углу, как у Gboard:
         // «ё» у «е», запятая у точки, шестерёнка у глобуса.
         val secondValue: String? = when {
-            key.action == KeyAction.SWITCH_LANGUAGE -> "⚙"
+            key.action == KeyAction.SWITCH_LANGUAGE -> "⚙\uFE0E"
             key.action == KeyAction.NONE && key.primaryText.equals("е", ignoreCase = true) ->
                 if (displayLetter.firstOrNull()?.isUpperCase() == true) "Ё" else "ё"
             key.action == KeyAction.NONE && !key.secondaryText.isNullOrEmpty() -> key.secondaryText
@@ -159,13 +159,24 @@ fun KeyButton(
                 fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
             )
             if (secondValue != null) {
+                // У глобуса шестерёнка — отдельный акцент: крупнее, контрастнее и в
+                // правом нижнем углу, чтобы не тонуть в цветном эмодзи. Остальные
+                // подсказки (ё, запятая) — маленькие в верхнем углу, как у Gboard.
+                val isGlobe = key.action == KeyAction.SWITCH_LANGUAGE
                 Text(
                     text = secondValue,
-                    fontSize = 8.sp,
-                    color = textColor.copy(alpha = 0.5f),
+                    fontSize = if (isGlobe) 11.sp else 8.sp,
+                    color = if (isGlobe) {
+                        (if (isDark) DarkKeyText else LightKeyText).copy(alpha = 0.9f)
+                    } else {
+                        textColor.copy(alpha = 0.5f)
+                    },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 1.dp, end = 2.dp)
+                        .align(if (isGlobe) Alignment.BottomEnd else Alignment.TopEnd)
+                        .padding(
+                            top = if (isGlobe) 0.dp else 1.dp,
+                            end = if (isGlobe) 1.dp else 2.dp
+                        )
                 )
             }
         }
