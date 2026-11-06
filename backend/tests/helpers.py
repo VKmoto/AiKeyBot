@@ -7,8 +7,10 @@ from app.models.database import (
     Base,
     Booking,
     BotMessage,
+    BotSetting,
     BusinessConnection,
     Device,
+    FaqRule,
     Payment,
     PromoCode,
     User,
@@ -21,6 +23,16 @@ async def reset_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     async with async_session() as session:
-        for model in (BotMessage, PromoCode, Payment, Booking, BusinessConnection, Device, User):
+        for model in (
+            BotMessage,
+            FaqRule,
+            BotSetting,
+            PromoCode,
+            Payment,
+            Booking,
+            BusinessConnection,
+            Device,
+            User,
+        ):
             await session.execute(delete(model))
         await session.commit()

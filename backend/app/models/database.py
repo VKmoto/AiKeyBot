@@ -59,6 +59,25 @@ class FaqRule(Base):
     user: Mapped["User"] = relationship(back_populates="faq_rules")
 
 
+class BotSetting(Base):
+    """Настройки автоответчика владельца.
+
+    Отдельная таблица, а не колонка в ``users``: схема создаётся через
+    ``Base.metadata.create_all``, который добавляет только новые таблицы —
+    новая колонка в уже существующей таблице на проде не появилась бы.
+
+    По умолчанию автоответчик **выключен**: пока владелец сам его не включит,
+    бот не отвечает клиентам в бизнес-чатах.
+    """
+
+    __tablename__ = "bot_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    autoreply_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class Booking(Base):
     """Записи клиентов на услуги"""
     __tablename__ = "bookings"
