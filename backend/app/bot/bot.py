@@ -12,6 +12,7 @@ from app.models.database import (
     User,
     BusinessConnection,
     BotSetting,
+    KeyboardTemplate,
     Booking,
     Payment,
     BotMessage,
@@ -20,6 +21,7 @@ from app.models.database import (
 )
 from app.core.ai import ai_router
 from app.services.payments import robokassa
+from app.services import crypto
 
 bot: Bot | None = None
 dp = Dispatcher()
@@ -210,6 +212,45 @@ async def set_autoreply_enabled(user_id: int, enabled: bool) -> None:
         else:
             setting.autoreply_enabled = enabled
         await session.commit()
+
+
+async def load_owner_templates(user_id: int) -> list[KeyboardTemplate]:
+    """Шаблоны, которые клавиатура владельца прислала в последней синхронизации."""
+    async with async_session() as session:
+        res = await session.execute(
+            select(KeyboardTemplate)
+            .where(KeyboardTemplate.user_id == user_id)
+            .order_by(KeyboardTemplate.command)
+        )
+        return list(res.scalars().all())
+
+
+async def build_template_context(user_id: int) -> str:
+    """
+    Подсказка для LLM: какие быстрые шаблоны есть у владельца и что в них.
+
+    Встроенный `/crypto` считаем здесь же (открытые API, без токенов) и отдаём
+    как готовый факт — так ИИ может ответить клиенту актуальными курсами.
+    Команды клиенту не показываются: это внутренние заготовки владельца.
+    """
+    parts: list[str] = []
+
+    try:
+        table = await crypto.build_crypto_table()
+        parts.append(f"/crypto — актуальные курсы криптовалют (можешь процитировать):\n{table}")
+    except crypto.CryptoUnavailable:
+        parts.append("/crypto — курсы криптовалют (данные временно недоступны)")
+
+    for template in await load_owner_templates(user_id):
+        kind = "инструкция" if template.is_prompt else "готовый текст"
+        text = template.text.strip()
+        if text:
+            parts.append(f"{template.command} — {kind}: {text[:600]}")
+
+    return (
+        "\n\nУ владельца есть заготовки ответов. Используй их содержание и тон, если это "
+        "уместно в ответе клиенту; сами команды клиенту не показывай:\n" + "\n".join(parts)
+    )
 
 
 # ---------------------------------------------------------
@@ -487,6 +528,7 @@ async def handle_incoming_business_message(message: types.Message):
             "Отвечай вежливо, кратко, по делу от имени владельца. "
             "Если клиент спрашивает о встрече или прайсе — предложи записаться или запросить прайс."
         )
+        system_prompt += await build_template_context(owner.id)
         ai_answer = await ai_router.complete(prompt=message.text or "", system_prompt=system_prompt)
         await bot.send_message(
             business_connection_id=bc_id,

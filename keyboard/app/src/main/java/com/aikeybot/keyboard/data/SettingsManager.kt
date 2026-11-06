@@ -23,6 +23,7 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_TITLE = "custom_tone_title"
         private const val KEY_CUSTOM_STYLES = "custom_styles"
         private const val KEY_TEMPLATES = "message_templates"
+        private const val KEY_TEMPLATE_SYNC_AT = "template_sync_at"
         private const val KEY_TONE_USAGE = "tone_usage"
         private const val KEY_LANGUAGE_USAGE = "language_usage"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
@@ -146,6 +147,11 @@ class SettingsManager(context: Context) {
             emptyList()
         }
     }
+
+    /** Когда шаблоны последний раз уходили на сервер (мс epoch); 0 — ещё не отправляли. */
+    var lastTemplateSyncAt: Long
+        get() = prefs.getLong(KEY_TEMPLATE_SYNC_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_TEMPLATE_SYNC_AT, value).apply()
 
     fun saveTemplates(templates: List<MessageTemplate>) {
         val array = org.json.JSONArray()

@@ -35,6 +35,7 @@ import com.aikeybot.keyboard.data.Templates
 import com.aikeybot.keyboard.model.*
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.ApiException
+import com.aikeybot.keyboard.network.KeyboardTemplateItem
 import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeDictionary
 import com.aikeybot.keyboard.swipe.SwipeEngineType
@@ -148,6 +149,9 @@ class AiKeyBoardService : InputMethodService(),
 
         /** У `/keyboard/places` лимит ниже — 1000 символов. */
         const val MAX_PLACES_TEXT = 1000
+
+        /** Шаблоны уходят в бот раз в час: реже — достаточно, чаще — лишняя нагрузка. */
+        const val TEMPLATE_SYNC_INTERVAL_MS = 60L * 60L * 1000L
     }
 
     override fun onCreate() {
@@ -225,6 +229,8 @@ class AiKeyBoardService : InputMethodService(),
             }
             checkClipboard()
             updateInputSnippet()
+            // Раз в час отдаём шаблоны автоответчику (фоном, без влияния на ввод).
+            maybeSyncTemplates()
             // Подсказку про Accessibility показываем в чужих приложениях, а не в наших
             // формах: иначе Toast вылезает прямо во время набора.
             hintIfAccessibilityDisabled()
@@ -322,7 +328,6 @@ class AiKeyBoardService : InputMethodService(),
                     onPlacesClick = { handlePlacesClick() },
                     onSmartReply = { handleSmartReplySelected() },
                     onSelectSource = { source -> toggleSource(source) },
-                    onEmojiClick = { activeSheet.value = ModalSheetType.Emoji },
                     onEmojiSelected = { emoji -> insertText(emoji) },
                     onTemplateClick = { handleTemplate() },
                     swipeController = swipeControllerState.value,
@@ -496,7 +501,15 @@ class AiKeyBoardService : InputMethodService(),
      * Долгое нажатие: если у клавиши задан secondaryText — вставляем его.
      * Например, долгое нажатие на «.» даёт «,».
      */
+    /**
+     * Долгое нажатие на пробел открывает выбор эмодзи — отдельной кнопки в ленте нет.
+     * Сама клавиша пробела показывает смайлик, чтобы это было очевидно.
+     */
     private fun handleKeyLongPress(key: KeyModel) {
+        if (key.action == KeyAction.SPACE) {
+            activeSheet.value = ModalSheetType.Emoji
+            return
+        }
         val secondary = key.secondaryText
         if (!secondary.isNullOrEmpty()) {
             currentInputConnection?.commitText(secondary, 1)
@@ -940,6 +953,25 @@ class AiKeyBoardService : InputMethodService(),
     private fun isAutoCapContext(ic: InputConnection): Boolean {
         val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: return true
         return KeyboardTextRules.isAutoCapContext(before)
+    }
+
+    /**
+     * Раз в [TEMPLATE_SYNC_INTERVAL_MS] отправляет шаблоны клавиатуры на сервер,
+     * чтобы автоответчик мог использовать их в ответах ИИ. Ошибка сети не критична:
+     * при следующем открытии клавиатуры попробуем снова.
+     */
+    private fun maybeSyncTemplates() {
+        val now = System.currentTimeMillis()
+        if (now - settingsManager.lastTemplateSyncAt < TEMPLATE_SYNC_INTERVAL_MS) return
+        settingsManager.lastTemplateSyncAt = now
+        serviceScope.launch {
+            val payload = settingsManager.templates().map {
+                KeyboardTemplateItem(command = it.command, text = it.text, is_prompt = it.isPrompt)
+            }
+            ApiClient.syncTemplates(payload).onFailure {
+                settingsManager.lastTemplateSyncAt = 0L
+            }
+        }
     }
 
     private fun syncApiClient() {

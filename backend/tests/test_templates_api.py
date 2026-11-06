@@ -2,12 +2,17 @@
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
+import app.bot.bot as botmod
 from app.api import keyboard as kb
 from app.core.ai import ai_router
 from app.core.config import settings
+from app.core.db import async_session
 from app.main import app
+from app.models.database import KeyboardTemplate, User
 from app.services import crypto
+from tests.helpers import reset_db
 
 
 def _client() -> AsyncClient:
@@ -247,3 +252,110 @@ async def test_prompt_template_requires_pro_beyond_testing(monkeypatch):
         )
 
     assert response.status_code == 403
+
+
+# ---------------------------------------------------------
+# Синхронизация шаблонов клавиатуры с ботом
+# ---------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_templates_sync_requires_device_id(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+
+    async with _client() as client:
+        response = await client.post("/api/v1/keyboard/templates/sync", json={"templates": []})
+
+    assert response.status_code == 400
+    assert "X-Device-Id" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_templates_sync_replaces_device_set(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+    headers = {"X-Device-Id": "device-1"}
+
+    async with _client() as client:
+        first = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers=headers,
+            json={
+                "templates": [
+                    {"command": "/hello", "text": "Привет!", "is_prompt": False},
+                    {"command": "/followup", "text": "Напиши напоминание", "is_prompt": True},
+                ]
+            },
+        )
+        second = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers=headers,
+            json={"templates": [{"command": "/hello", "text": "Здравствуйте!", "is_prompt": False}]},
+        )
+
+    assert first.status_code == 200 and first.json()["saved"] == 2
+    assert second.status_code == 200 and second.json()["saved"] == 1
+
+    async with async_session() as session:
+        rows = (await session.execute(select(KeyboardTemplate))).scalars().all()
+    assert [row.command for row in rows] == ["/hello"]
+    assert rows[0].text == "Здравствуйте!"
+
+
+@pytest.mark.asyncio
+async def test_templates_sync_links_owner_when_master_is_known(monkeypatch):
+    _testing(monkeypatch)
+    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 4242)
+    await reset_db()
+
+    async with async_session() as session:
+        user = User(telegram_id=4242, tier="pro")
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers={"X-Device-Id": "device-1"},
+            json={"templates": [{"command": "/hello", "text": "Привет!", "is_prompt": False}]},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["owner_linked"] is True
+    async with async_session() as session:
+        row = (await session.execute(select(KeyboardTemplate))).scalars().one()
+    assert row.user_id == user.id
+
+
+@pytest.mark.asyncio
+async def test_bot_template_context_contains_crypto_and_custom(monkeypatch):
+    await reset_db()
+    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 4242)
+
+    async with async_session() as session:
+        user = User(telegram_id=4242, tier="pro")
+        session.add(user)
+        await session.flush()
+        session.add(
+            KeyboardTemplate(
+                user_id=user.id,
+                device_id="device-1",
+                command="/hello",
+                text="Здравствуйте! Отвечу в течение 15 минут.",
+                is_prompt=False,
+            )
+        )
+        await session.commit()
+
+    async def fake_table(force: bool = False) -> str:
+        return "Криптовалюта\tСтоимость (USD)\tИзменение\t% Изменение\nBitcoin\t76 000.00\t-1.00\t-0.01%"
+
+    monkeypatch.setattr(crypto, "build_crypto_table", fake_table)
+
+    context = await botmod.build_template_context(user.id)
+
+    assert "/crypto" in context
+    assert "Bitcoin" in context
+    assert "/hello" in context
+    assert "Здравствуйте" in context

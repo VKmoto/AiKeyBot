@@ -25,7 +25,6 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     business_connection: Mapped["BusinessConnection | None"] = relationship(back_populates="user", uselist=False)
-    faq_rules: Mapped[list["FaqRule"]] = relationship(back_populates="user")
     bookings: Mapped[list["Booking"]] = relationship(back_populates="user")
     payments: Mapped[list["Payment"]] = relationship(back_populates="user")
 
@@ -45,18 +44,25 @@ class BusinessConnection(Base):
     user: Mapped["User"] = relationship(back_populates="business_connection")
 
 
-class FaqRule(Base):
-    """Правила автоответчика и шаблоны команд (/addr, /price)"""
-    __tablename__ = "faq_rules"
+class KeyboardTemplate(Base):
+    """Шаблон команды, сохранённый клавиатурой.
+
+    Клавиатура держит шаблоны у себя и раз в час присылает их на сервер, чтобы
+    автоответчик мог использовать их в работе ИИ: подсказать нейросети, какие
+    команды есть у владельца и что в них написано. Храним по устройству —
+    у каждого пользователя клавиатуры свои шаблоны.
+    """
+
+    __tablename__ = "keyboard_templates"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    trigger_keyword: Mapped[str] = mapped_column(String(128), index=True)  # Ключевое слово или команда (/addr)
-    reply_text: Mapped[str] = mapped_column(Text)
-    is_command: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    user: Mapped["User"] = relationship(back_populates="faq_rules")
+    #: Владелец в боте (MASTER_TELEGRAM_ID); None, если владелец ещё не привязан.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    command: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text)
+    is_prompt: Mapped[bool] = mapped_column(Boolean, default=False)
+    synced_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class BotSetting(Base):

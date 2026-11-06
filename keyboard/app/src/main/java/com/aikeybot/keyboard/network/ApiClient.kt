@@ -37,6 +37,18 @@ data class TemplateResponse(
     val source: String = "builtin"
 )
 
+/** Шаблон для синхронизации с ботом: команда, текст и признак «это промпт». */
+data class KeyboardTemplateItem(
+    val command: String,
+    val text: String,
+    val is_prompt: Boolean
+)
+data class SyncTemplatesRequest(val templates: List<KeyboardTemplateItem>)
+data class SyncTemplatesResponse(
+    val saved: Int = 0,
+    val owner_linked: Boolean = false
+)
+
 data class SpeechToTextResponse(val text: String)
 
 data class StatusResponse(
@@ -137,6 +149,17 @@ object ApiClient {
         withContext(Dispatchers.IO) {
             postJson("/keyboard/template", TemplateRequest(command, prompt, isPrompt)) {
                 gson.fromJson(it, TemplateResponse::class.java).text
+            }
+        }
+
+    /**
+     * Отдаёт шаблоны клавиатуры на сервер, чтобы автоответчик мог ими пользоваться.
+     * Вызывается не чаще раза в час: редкая фоновая синхронизация, не на каждое нажатие.
+     */
+    suspend fun syncTemplates(templates: List<KeyboardTemplateItem>): Result<SyncTemplatesResponse> =
+        withContext(Dispatchers.IO) {
+            postJson("/keyboard/templates/sync", SyncTemplatesRequest(templates)) {
+                gson.fromJson(it, SyncTemplatesResponse::class.java)
             }
         }
 

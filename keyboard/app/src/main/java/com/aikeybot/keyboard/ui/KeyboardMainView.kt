@@ -53,7 +53,6 @@ fun KeyboardMainView(
     onPlacesClick: () -> Unit = {},
     onSmartReply: () -> Unit,
     onSelectSource: (SourceSelection) -> Unit,
-    onEmojiClick: () -> Unit,
     onEmojiSelected: (String) -> Unit,
     onTemplateClick: () -> Unit = {},
     swipeController: SwipeGestureController? = null,
@@ -126,7 +125,6 @@ fun KeyboardMainView(
                         onWebSearch = onWebSearch,
                         onPlacesClick = onPlacesClick,
                         onSmartReply = onSmartReply,
-                        onEmojiClick = onEmojiClick,
                         isDark = isDark
                     )
                 }

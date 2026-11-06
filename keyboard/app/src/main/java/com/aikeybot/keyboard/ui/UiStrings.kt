@@ -70,7 +70,6 @@ object UiStrings {
     val place get() = tr("Место", "Place")
     val translate get() = tr("Перевод", "Translate")
     val style get() = tr("Стилизация", "Style")
-    val emoji get() = tr("Эмодзи", "Emoji")
     val settings get() = tr("Настройки", "Settings")
 
     // ---------- Нижняя лента ----------
@@ -272,7 +271,6 @@ object UiStrings {
     val promoEmpty get() = tr("Пустой промокод.", "Empty promo code.")
 
     // ---------- Клавиатура ----------
-    val space get() = tr("Пробел", "Space")
 
     // ---------- Тосты и ошибки тарифа ----------
     val micGranted get() = tr("Разрешение на микрофон предоставлено 🎙", "Microphone permission granted 🎙")

@@ -10,12 +10,12 @@ import httpx
 import openai
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import Device, PromoCode, User, utcnow
+from app.models.database import Device, KeyboardTemplate, PromoCode, User, utcnow
 from app.services import crypto
 
 
@@ -215,6 +215,21 @@ class TemplateResponse(BaseModel):
     #: builtin — посчитано на сервере без LLM (/crypto), ai — ответ нейросети.
     source: str = "builtin"
 
+class KeyboardTemplateItem(BaseModel):
+    """Один шаблон из клавиатуры: команда + текст (или промпт для AI)."""
+
+    command: str = Field(..., max_length=32)
+    text: str = Field(default="", max_length=4000)
+    is_prompt: bool = False
+
+class SyncTemplatesRequest(BaseModel):
+    templates: list[KeyboardTemplateItem] = Field(default_factory=list, max_length=50)
+
+class SyncTemplatesResponse(BaseModel):
+    saved: int
+    #: true, если шаблоны привязаны к владельцу в боте (MASTER_TELEGRAM_ID).
+    owner_linked: bool = False
+
 class SpeechToTextResponse(BaseModel):
     text: str
 
@@ -345,6 +360,55 @@ async def run_template(
         ),
     )
     return TemplateResponse(command=command, text=answer.strip(), source="ai")
+
+
+@router.post("/templates/sync", response_model=SyncTemplatesResponse)
+async def sync_templates(
+    payload: SyncTemplatesRequest,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Клавиатура присылает свои шаблоны (раз в час), чтобы автоответчик мог
+    использовать их в ответах ИИ. Набор устройства заменяется целиком.
+    """
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id: по нему шаблоны привязываются к устройству.",
+        )
+
+    # Шаблоны принадлежат владельцу экосистемы, от имени которого отвечает бот.
+    owner: User | None = None
+    if settings.MASTER_TELEGRAM_ID:
+        async with async_session() as session:
+            res = await session.execute(
+                select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
+            )
+            owner = res.scalar_one_or_none()
+
+    saved = 0
+    async with async_session() as session:
+        await session.execute(
+            delete(KeyboardTemplate).where(KeyboardTemplate.device_id == device_id)
+        )
+        for item in payload.templates:
+            command = item.command.strip().lower()
+            if not command.startswith("/") or len(command) > 32:
+                continue
+            session.add(
+                KeyboardTemplate(
+                    user_id=owner.id if owner else None,
+                    device_id=device_id,
+                    command=command,
+                    text=item.text.strip(),
+                    is_prompt=item.is_prompt,
+                )
+            )
+            saved += 1
+        await session.commit()
+
+    return SyncTemplatesResponse(saved=saved, owner_linked=owner is not None)
 
 
 @router.post("/stt", response_model=SpeechToTextResponse, dependencies=[Depends(require_pro)])

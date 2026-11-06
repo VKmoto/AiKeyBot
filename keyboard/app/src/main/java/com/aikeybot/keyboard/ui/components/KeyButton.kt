@@ -65,7 +65,8 @@ fun KeyButton(
 
     Box(
         modifier = modifier
-            .padding(horizontal = 1.5.dp, vertical = 5.dp)
+            // Пробел выше остальных клавиш: на нём смайлик-подсказка долгого нажатия.
+            .padding(horizontal = 1.5.dp, vertical = if (key.action == KeyAction.SPACE) 1.5.dp else 5.dp)
             .scale(scale)
             .shadow(
                 elevation = if (isPressed) 0.5.dp else 2.dp,
@@ -127,14 +128,14 @@ fun KeyButton(
             KeyAction.DELETE -> "⌫"
             KeyAction.SHIFT -> "⇧"
             KeyAction.ENTER -> "↵"
-            KeyAction.SPACE -> UiStrings.space
+            KeyAction.SPACE -> "😊"
             else -> displayLetter.ifEmpty { key.primaryText }
         }
 
         Text(
             text = label,
             color = textColor,
-            fontSize = if (key.action == KeyAction.SPACE) 13.sp else letterFontSize,
+            fontSize = if (key.action == KeyAction.SPACE) 20.sp else letterFontSize,
             fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
         )
     }

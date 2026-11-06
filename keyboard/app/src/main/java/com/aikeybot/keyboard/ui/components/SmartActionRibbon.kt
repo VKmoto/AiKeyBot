@@ -38,7 +38,6 @@ fun SmartActionRibbon(
     onWebSearch: () -> Unit,
     onPlacesClick: () -> Unit,
     onSmartReply: () -> Unit,
-    onEmojiClick: () -> Unit,
     isDark: Boolean = isSystemInDarkTheme()
 ) {
     val scrollState = rememberScrollState()
@@ -114,14 +113,6 @@ fun SmartActionRibbon(
             label = UiStrings.style,
             accentColor = Color(0xFFEC4899),
             onClick = onToneClick,
-            isDark = isDark
-        )
-
-        ActionChip(
-            icon = "😊",
-            label = UiStrings.emoji,
-            accentColor = Color(0xFFF59E0B),
-            onClick = onEmojiClick,
             isDark = isDark
         )
 
