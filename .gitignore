@@ -9,6 +9,8 @@
 *.keystore
 *.jks
 *.b64
+*.p12
+.signing/
 
 # Python / Backend
 *.db

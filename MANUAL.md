@@ -198,25 +198,37 @@ docker compose up -d --build         # пересобрать вручную
   если настроить подпись (пункт 4);
 * либо сразу настроить подпись и ставить уже подписанные сборки.
 
-**4. Стабильная подпись для CI (один раз).** Создайте ключ и добавьте его в GitHub Secrets:
+**4. Стабильная подпись для CI (один раз).** Ключ можно создать **без Java** — генератором
+из репозитория (нужен только Python с библиотекой `cryptography`):
+
+```bash
+python tools/make_signing_key.py .signing
+```
+
+Скрипт создаёт PKCS#12-хранилище, пароль (24 символа) и файл `github-secrets.txt` со всеми
+значениями для секретов. Каталог `.signing/` уже в `.gitignore` — в git он не попадает.
+
+Альтернатива с Java (`keytool`), если Python-вариант не подходит:
 
 ```bash
 keytool -genkeypair -v -keystore aikeybot-release.jks \
-  -alias aikeybot -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 aikeybot-release.jks > aikeybot-release.b64   # Windows: base64 -w 0 не нужен, см. ниже
+  -alias aikeybot -keyalg RSA -keysize 2048 -validity 10000 -storetype JKS
+# затем base64: Linux/macOS base64 -w0 aikeybot-release.jks > aikeybot-release.b64
 ```
 
-В репозитории: **Settings → Secrets and variables → Actions → New repository secret**:
+Добавьте в репозиторий: **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Секрет | Значение |
 |---|---|
 | `KEYSTORE_BASE64` | содержимое `aikeybot-release.b64` (одна строка base64) |
 | `KEYSTORE_PASSWORD` | пароль хранилища |
 | `KEY_ALIAS` | `aikeybot` |
-| `KEY_PASSWORD` | пароль ключа |
+| `KEY_PASSWORD` | пароль ключа (у PKCS12 тот же, что у хранилища) |
+| `KEYSTORE_TYPE` | `PKCS12` для генератора выше, `JKS` для keytool (можно не задавать — по умолчанию PKCS12) |
 
-После этого воркфлоу собирает **release**-APK с этим ключом, и все следующие версии
-устанавливаются поверх без удаления. `*.jks` и `*.b64` в git не коммитить.
+После этого воркфлоу собирает **release**-APK с этим ключом, а перед сборкой проверяет
+keystore и alias отдельным шагом (ошибка видна сразу, а не на подписи). Все следующие версии
+устанавливаются поверх без удаления. `*.p12`, `*.jks`, `*.b64` и `.signing/` в git не коммитить.
 Если секретов нет, воркфлоу по-прежнему соберёт debug-APK и предупредит в логе.
 
 **5. Вернуть роль устройства владельца** (если переустанавливали с удалением):

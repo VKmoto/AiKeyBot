@@ -95,6 +95,7 @@ AiKeyBot/
 │
 ├── docker-compose.yml        # Прод-запуск бэкенда на VPS (Docker Compose v2)
 ├── .github/workflows/        # CI/CD: ci.yml (Pytest/Lint/Gradle), build-apk.yml (APK), deploy.yml (VPS)
+├── tools/                    # make_signing_key.py (ключ подписи APK), make-signing-key.ps1/.bat
 ├── amvera.yml                # Архив: старая схема деплоя на Amvera (не используется)
 ├── PROJECT_RULES.md          # Правила проекта (пуш только за владельцем!)
 ├── MANUAL.md                 # Пошаговое руководство по настройке, деплою и запуску

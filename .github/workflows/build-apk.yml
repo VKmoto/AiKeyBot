@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir -p release-artifacts
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > keyboard/aikeybot-release.jks
+            echo "$KEYSTORE_BASE64" | base64 -d > keyboard/aikeybot-release.p12
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Keystore найден: APK будет подписан стабильным ключом."
           else
@@ -57,13 +57,28 @@ jobs:
             echo "::warning::KEYSTORE_BASE64 не задан — собирается debug APK, установка поверх старой версии невозможна."
           fi
 
+      - name: Verify signing key
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_PATH: ${{ format('{0}/keyboard/aikeybot-release.p12', github.workspace) }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_TYPE: ${{ secrets.KEYSTORE_TYPE || 'PKCS12' }}
+        run: |
+          # Ранняя проверка: если alias или пароль не совпадают, падаем здесь,
+          # а не через десять минут на подписи APK.
+          keytool -list -keystore "$KEYSTORE_PATH" -storetype "$KEYSTORE_TYPE" -storepass "$KEYSTORE_PASSWORD" > aliases.txt
+          cat aliases.txt
+          grep -qi "$KEY_ALIAS" aliases.txt || { echo "::error::Alias '$KEY_ALIAS' не найден в keystore"; exit 1; }
+
       - name: Build APK
         working-directory: keyboard
         env:
-          KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && format('{0}/keyboard/aikeybot-release.jks', github.workspace) || '' }}
+          KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && format('{0}/keyboard/aikeybot-release.p12', github.workspace) || '' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_TYPE: ${{ secrets.KEYSTORE_TYPE || 'PKCS12' }}
         run: |
           if [ -n "$KEYSTORE_PATH" ]; then
             gradle assembleRelease --stacktrace

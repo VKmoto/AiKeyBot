@@ -34,6 +34,9 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+                // PKCS12 — формат, который умеет создавать Python без Java;
+                // для JKS из keytool задайте KEYSTORE_TYPE=JKS.
+                storeType = System.getenv("KEYSTORE_TYPE") ?: "PKCS12"
             }
         }
     }
