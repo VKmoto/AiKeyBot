@@ -39,6 +39,7 @@ fun ApiConnectionCard(
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
     var statusText by remember { mutableStateOf(UiStrings.checking) }
@@ -165,11 +166,12 @@ fun ApiConnectionCard(
                             } catch (error: Exception) {
                                 Result.failure(error)
                             }
-                            val message = when {
-                                result == null -> UiStrings.aiTimeout
-                                result.isSuccess -> UiStrings.aiOk
-                                else -> UiStrings.aiError(result.exceptionOrNull()?.message)
-                            }
+                            // result имеет тип Result<...>? — берём значение через ?.fold,
+                            // а не через when: smart cast по nullable Result не сработает.
+                            val message = result?.fold(
+                                onSuccess = { UiStrings.aiOk },
+                                onFailure = { error -> UiStrings.aiError(error.message) },
+                            ) ?: UiStrings.aiTimeout
                             aiMessage = message
                             isCheckingAi = false
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
