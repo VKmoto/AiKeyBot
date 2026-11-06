@@ -10,7 +10,7 @@ from app.core.db import async_session
 from app.main import app
 from app.models.database import DeviceOrder, PromoCode
 from app.services.payments import robokassa
-from tests.helpers import reset_db
+from tests.helpers import issue_device_key, reset_db
 
 
 def _client() -> AsyncClient:
@@ -32,10 +32,8 @@ def _testing(monkeypatch) -> None:
     kb.clear_auth_caches()
 
 
-def _production(monkeypatch, key: str = "secret-key") -> None:
+def _production(monkeypatch) -> None:
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(settings, "SECRET_KEY", key)
-    monkeypatch.setattr(settings, "MASTER_DEV_KEY", "master-key")
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
     kb.clear_auth_caches()
 
@@ -204,7 +202,7 @@ async def test_pro_endpoints_require_subscription_in_production(monkeypatch):
     monkeypatch.setattr(ai_router, "complete", fake_complete)
 
     payload = {"command": "/followup", "prompt": "напиши напоминание", "is_prompt": True}
-    headers = {"X-API-Key": "secret-key", "X-Device-Id": "dev-1"}
+    headers = {"X-API-Key": await issue_device_key(), "X-Device-Id": "dev-1"}
 
     anonymous = await _post("/api/v1/keyboard/template", headers=headers, json=payload)
     assert anonymous.status_code == 403
@@ -213,10 +211,10 @@ async def test_pro_endpoints_require_subscription_in_production(monkeypatch):
     async with async_session() as session:
         session.add(PromoCode(code="AIKEY-FREE", created_by=0))
         await session.commit()
-    # Промокод, как и весь API клавиатуры, требует X-API-Key.
+    # Промокод, как и весь API клавиатуры, требует персональный ключ устройства.
     redeemed = await _post(
         "/api/v1/keyboard/promo/redeem",
-        headers={"X-API-Key": "secret-key"},
+        headers={"X-API-Key": headers["X-API-Key"]},
         json={"code": "AIKEY-FREE", "device_id": "dev-1"},
     )
     assert redeemed.status_code == 200

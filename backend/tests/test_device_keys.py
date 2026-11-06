@@ -1,18 +1,12 @@
-"""Тесты персональных ключей устройства и Dev-Mode переключения тарифа."""
+"""Тесты персональных ключей устройства и переключателя тарифа владельца."""
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
 
 from app.api import keyboard as kb
 from app.core.ai import ai_router
 from app.core.config import settings
-from app.core.db import async_session
 from app.main import app
-from app.models.database import DeviceApiKey, DeviceOverride
 from tests.helpers import reset_db
-
-MASTER_KEY = "master-key"
-LEGACY_KEY = "legacy-secret"
 
 
 def _client() -> AsyncClient:
@@ -29,19 +23,37 @@ async def _get(path: str, headers=None):
         return await client.get(path, headers=headers)
 
 
-def _production(monkeypatch, legacy: bool = True) -> None:
+def _production(monkeypatch) -> None:
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(settings, "SECRET_KEY", LEGACY_KEY)
-    monkeypatch.setattr(settings, "MASTER_DEV_KEY", MASTER_KEY)
-    monkeypatch.setattr(settings, "ALLOW_LEGACY_API_KEY", legacy)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
     kb.clear_auth_caches()
 
 
-async def _register(device_id: str = "dev-1") -> str:
+async def _register(device_id: str) -> dict:
     response = await _post("/api/v1/keyboard/register", headers={"X-Device-Id": device_id})
     assert response.status_code == 200, response.text
-    return response.json()["api_key"]
+    return response.json()
+
+
+async def _status(key: str, device_id: str) -> dict:
+    response = await _get(
+        "/api/v1/keyboard/status",
+        headers={"X-Device-Id": device_id, "X-API-Key": key},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _template(key: str, device_id: str):
+    async def fake_complete(*args, **kwargs):
+        return "ответ"
+
+    async with _client() as client:
+        return await client.post(
+            "/api/v1/keyboard/template",
+            headers={"X-Device-Id": device_id, "X-API-Key": key},
+            json={"command": "/followup", "prompt": "напиши", "is_prompt": True},
+        )
 
 
 # ---------------------------------------------------------
@@ -49,64 +61,63 @@ async def _register(device_id: str = "dev-1") -> str:
 # ---------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_register_issues_key_that_unlocks_the_api(monkeypatch):
+async def test_first_registered_device_becomes_owner(monkeypatch):
     _production(monkeypatch)
     await reset_db()
 
-    api_key = await _register()
-    assert len(api_key) >= 32
+    first = await _register("dev-1")
+    second = await _register("dev-2")
 
-    status = await _get(
+    assert first["owner"] is True
+    assert second["owner"] is False
+    assert len(first["api_key"]) >= 32
+
+    # Статус: владелец только у первого устройства.
+    assert (await _status(first["api_key"], "dev-1"))["owner"] is True
+    assert (await _status(second["api_key"], "dev-2"))["owner"] is False
+
+
+@pytest.mark.asyncio
+async def test_registered_key_unlocks_api_and_unknown_key_is_rejected(monkeypatch):
+    _production(monkeypatch)
+    await reset_db()
+
+    registered = await _register("dev-1")
+
+    ok = await _get(
         "/api/v1/keyboard/status",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": api_key},
+        headers={"X-Device-Id": "dev-1", "X-API-Key": registered["api_key"]},
     )
-    assert status.status_code == 200
-    assert status.json()["tier"] == "start"
+    assert ok.status_code == 200
+    assert ok.json()["tier"] == "start"
 
-    # Чужой/старый общий ключ больше не подходит (legacy выключен).
-    monkeypatch.setattr(settings, "ALLOW_LEGACY_API_KEY", False)
     denied = await _get(
         "/api/v1/keyboard/status",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": LEGACY_KEY},
+        headers={"X-Device-Id": "dev-1", "X-API-Key": "not-a-real-key"},
     )
     assert denied.status_code == 401
 
-    async with async_session() as session:
-        rows = (await session.execute(select(DeviceApiKey))).scalars().all()
-    assert len(rows) == 1
-    assert rows[0].device_id == "dev-1"
+    missing = await _get("/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1"})
+    assert missing.status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_register_rotates_key_on_reinstall(monkeypatch):
+async def test_reregistration_rotates_key_and_keeps_owner(monkeypatch):
     _production(monkeypatch)
     await reset_db()
 
-    first = await _register()
-    second = await _register()
+    first = await _register("dev-1")
+    second = await _register("dev-1")
 
-    assert second != first
+    assert second["api_key"] != first["api_key"]
     old = await _get(
-        "/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1", "X-API-Key": first}
+        "/api/v1/keyboard/status",
+        headers={"X-Device-Id": "dev-1", "X-API-Key": first["api_key"]},
     )
     assert old.status_code == 401
 
-    new = await _get(
-        "/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1", "X-API-Key": second}
-    )
-    assert new.status_code == 200
-
-
-@pytest.mark.asyncio
-async def test_legacy_key_works_during_transition(monkeypatch):
-    _production(monkeypatch)
-    await reset_db()
-
-    response = await _get(
-        "/api/v1/keyboard/status",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": LEGACY_KEY},
-    )
-    assert response.status_code == 200
+    fresh = await _status(second["api_key"], "dev-1")
+    assert fresh["owner"] is True  # владелец не «переезжает» при смене ключа
 
 
 @pytest.mark.asyncio
@@ -114,38 +125,15 @@ async def test_register_requires_device_id(monkeypatch):
     _production(monkeypatch)
     await reset_db()
 
-    response = await _post("/api/v1/keyboard/register")
-    assert response.status_code == 400
+    assert (await _post("/api/v1/keyboard/register")).status_code == 400
 
 
 # ---------------------------------------------------------
-# Dev-Mode: переключение тарифа на своём устройстве
+# Переключатель PRO/START у устройства владельца
 # ---------------------------------------------------------
 
-async def _template(headers):
-    async def fake_complete(*args, **kwargs):
-        return "ответ"
-
-    return await _post(
-        "/api/v1/keyboard/template",
-        headers=headers,
-        json={"command": "/followup", "prompt": "напиши", "is_prompt": True},
-    )
-
-
 @pytest.mark.asyncio
-async def test_master_key_is_pro_until_dev_tier_is_set(monkeypatch):
-    _production(monkeypatch)
-    await reset_db()
-
-    status = await _get(
-        "/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY}
-    )
-    assert status.json()["tier"] == "pro"
-
-
-@pytest.mark.asyncio
-async def test_dev_tier_switches_between_start_and_pro(monkeypatch):
+async def test_owner_can_switch_tier(monkeypatch):
     _production(monkeypatch)
     await reset_db()
 
@@ -153,47 +141,38 @@ async def test_dev_tier_switches_between_start_and_pro(monkeypatch):
         return "ответ"
 
     monkeypatch.setattr(ai_router, "complete", fake_complete)
+    owner = await _register("dev-1")
 
-    # START: PRO-функции закрыты даже с мастер-ключом.
     switched = await _post(
         "/api/v1/keyboard/dev-tier",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY},
+        headers={"X-Device-Id": "dev-1", "X-API-Key": owner["api_key"]},
         json={"tier": "start"},
     )
-    assert switched.json()["tier"] == "start"
+    assert switched.status_code == 200
+    assert (await _status(owner["api_key"], "dev-1"))["tier"] == "start"
+    assert (await _template(owner["api_key"], "dev-1")).status_code == 403
 
-    status = await _get(
-        "/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY}
-    )
-    assert status.json()["tier"] == "start"
-    assert (await _template({"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY})).status_code == 403
-
-    # PRO: снова всё открыто.
     await _post(
         "/api/v1/keyboard/dev-tier",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY},
+        headers={"X-Device-Id": "dev-1", "X-API-Key": owner["api_key"]},
         json={"tier": "pro"},
     )
-    status = await _get(
-        "/api/v1/keyboard/status", headers={"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY}
-    )
-    assert status.json()["tier"] == "pro"
-    assert (await _template({"X-Device-Id": "dev-1", "X-API-Key": MASTER_KEY})).status_code == 200
-
-    async with async_session() as session:
-        override = (await session.execute(select(DeviceOverride))).scalars().one()
-    assert override.tier == "pro"
+    assert (await _status(owner["api_key"], "dev-1"))["tier"] == "pro"
+    assert (await _template(owner["api_key"], "dev-1")).status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_dev_tier_requires_master_key(monkeypatch):
+async def test_other_devices_cannot_switch_tier(monkeypatch):
     _production(monkeypatch)
     await reset_db()
 
-    api_key = await _register()
+    await _register("dev-1")
+    other = await _register("dev-2")
+
     response = await _post(
         "/api/v1/keyboard/dev-tier",
-        headers={"X-Device-Id": "dev-1", "X-API-Key": api_key},
+        headers={"X-Device-Id": "dev-2", "X-API-Key": other["api_key"]},
         json={"tier": "pro"},
     )
     assert response.status_code == 403
+    assert (await _status(other["api_key"], "dev-2"))["tier"] == "start"

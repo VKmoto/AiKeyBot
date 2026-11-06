@@ -22,6 +22,7 @@ from app.models.database import (
     DeviceOrder,
     DeviceOverride,
     DeviceToken,
+    OwnerDevice,
     KeyboardTemplate,
     PairingCode,
     PromoCode,
@@ -74,49 +75,60 @@ def _register_allowed(ip: str) -> bool:
 # ----------------------------------------------------------------------
 # Авторизация и тарифы
 # ----------------------------------------------------------------------
-async def _is_registered_device_key(api_key: str) -> bool:
-    """Ключ выдан этому устройству при первом запуске (в базе только хэш)."""
+async def device_id_from_key(api_key: str | None) -> str | None:
+    """Устройство, которому выдан этот персональный ключ (в базе только хэш)."""
+    key = (api_key or "").strip()
+    if not key:
+        return None
     async with async_session() as session:
         res = await session.execute(
-            select(DeviceApiKey.id).where(
-                DeviceApiKey.key_hash == subscription.hash_secret(api_key),
+            select(DeviceApiKey.device_id).where(
+                DeviceApiKey.key_hash == subscription.hash_secret(key),
                 DeviceApiKey.revoked_at.is_(None),
             )
         )
-        return res.scalar_one_or_none() is not None
+        return res.scalar_one_or_none()
+
+
+async def owner_device_id() -> str | None:
+    """
+    Устройство владельца — первое зарегистрировавшееся.
+
+    Если строки ещё нет (переход с версии без этой таблицы), владельцем считается
+    единственное зарегистрированное устройство: так уже подключённый телефон
+    не теряет переключатель тарифа.
+    """
+    async with async_session() as session:
+        res = await session.execute(select(OwnerDevice.device_id).order_by(OwnerDevice.id).limit(1))
+        owner = res.scalar_one_or_none()
+        if owner:
+            return owner
+
+        res_dev = await session.execute(
+            select(DeviceApiKey.device_id)
+            .where(DeviceApiKey.revoked_at.is_(None))
+            .distinct()
+        )
+        devices = list(res_dev.scalars().all())
+        return devices[0] if len(devices) == 1 else None
 
 
 async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-API-Key")):
     """
     Авторизация запросов клавиатуры + защита от расходования AI-токенов.
 
-    В production нужен X-API-Key, и он бывает трёх видов:
-      * персональный ключ устройства (выдаётся при первом запуске, постоянный);
-      * MASTER_DEV_KEY — ключ владельца/администратора;
-      * SECRET_KEY — только в переходный период (ALLOW_LEGACY_API_KEY), чтобы
-        старые сборки не отвалились до обновления.
+    В production нужен персональный ключ устройства (X-API-Key), который выдаётся
+    при первом запуске: он постоянный и привязан к устройству. Никаких общих ключей
+    сборка больше не носит и сервер их не принимает.
     В development/testing проверки отключены для локальной отладки.
     """
     if settings.APP_ENV in ("development", "testing"):
         return True
 
-    key = (x_api_key or "").strip()
-    if not key:
+    if await device_id_from_key(x_api_key) is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный или отсутствующий ключ авторизации API клавиатуры (X-API-Key).",
-        )
-
-    is_master = bool(settings.MASTER_DEV_KEY) and key == settings.MASTER_DEV_KEY
-    is_legacy = (
-        settings.ALLOW_LEGACY_API_KEY
-        and bool(settings.SECRET_KEY)
-        and key == settings.SECRET_KEY
-    )
-    if not is_master and not is_legacy and not await _is_registered_device_key(key):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный ключ авторизации API клавиатуры (X-API-Key).",
+            detail="Неверный или отсутствующий ключ устройства (X-API-Key).",
         )
 
     if settings.RATE_LIMIT_ENABLED and not _rate_limit_allow(f"kb:{x_api_key}"):
@@ -129,32 +141,10 @@ async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-A
 
 # Небольшие TTL-кэши: тариф владельца и Pro устройства меняются редко,
 # а запросы к ним идут на каждый /status, /stylize и /stt.
-_TIER_TTL_SECONDS = 30.0
 _DEVICE_PRO_TTL_SECONDS = 30.0
 _DEVICE_PRO_CACHE_MAX = 1000
 
-_tier_cache: tuple[float, str] | None = None
 _device_pro_cache: dict[str, tuple[float, bool]] = {}
-
-
-async def resolve_owner_tier() -> str:
-    """Тариф владельца (по MASTER_TELEGRAM_ID). Если владелец не зарегистрирован — 'start'."""
-    global _tier_cache
-    if settings.MASTER_TELEGRAM_ID <= 0:
-        return "start"
-
-    now = time.monotonic()
-    if _tier_cache is not None and now - _tier_cache[0] < _TIER_TTL_SECONDS:
-        return _tier_cache[1]
-
-    async with async_session() as session:
-        result = await session.execute(
-            select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
-        )
-        user = result.scalar_one_or_none()
-        tier = user.tier if user else "start"
-    _tier_cache = (now, tier)
-    return tier
 
 
 async def resolve_device_pro(device_id: str | None) -> bool:
@@ -185,9 +175,7 @@ def invalidate_device_pro(device_id: str | None) -> None:
 
 
 def clear_auth_caches() -> None:
-    """Сбросить TTL-кэши тарифа/Pro (используется тестами и при смене тарифа)."""
-    global _tier_cache
-    _tier_cache = None
+    """Сбросить TTL-кэш PRO устройства (используется тестами и после оплаты)."""
     _device_pro_cache.clear()
 
 
@@ -289,28 +277,25 @@ async def require_pro(
     Доступ только с активной подпиской PRO на устройстве.
 
     - В development/testing доступ открыт (для локальной отладки).
-    - MASTER_DEV_KEY даёт Pro без подписки (владелец/разработчик).
+    - Устройство владельца может принудительно переключить тариф (переключатель PRO/START).
     - Иначе нужен токен устройства с действующей подпиской
       (или промокод, активированный на этом устройстве).
-    Никакой привязки к MASTER_TELEGRAM_ID в проверке тарифа больше нет:
-    PRO принадлежит устройству, а не владельцу бота.
+    Общих ключей и привязки к MASTER_TELEGRAM_ID в проверке тарифа нет:
+    PRO принадлежит устройству.
     """
     if settings.APP_ENV in ("development", "testing"):
         return "pro"
 
-    # Dev-Mode владельца: принудительный тариф устройства сильнее всего остального,
-    # чтобы можно было тестировать START на своём телефоне, имея MASTER_DEV_KEY.
+    # Переключатель устройства владельца сильнее всего остального: он и существует,
+    # чтобы смотреть START на своём телефоне, не сбрасывая подписку.
     override = await device_override_tier(x_device_id)
     if override is not None:
         if override == "pro":
             return "pro"
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="В Dev-Mode включён тариф START.",
+            detail="Тариф START включён переключателем на устройстве владельца.",
         )
-
-    if x_api_key and x_api_key == settings.MASTER_DEV_KEY:
-        return "pro"
 
     is_pro, _until = await active_device_proof(x_device_id, bearer_token(authorization))
     if is_pro:
@@ -721,6 +706,8 @@ class StatusResponse(BaseModel):
     ai_configured: bool
     #: Дата окончания подписки PRO (ISO) — чтобы показать «PRO до …».
     pro_until: str | None = None
+    #: Это устройство владельца: у него есть переключатель PRO/START.
+    owner: bool = False
 
 
 class AiCheckResponse(BaseModel):
@@ -736,8 +723,11 @@ async def keyboard_status(
 ):
     """
     Лёгкая проверка связи и подписки — для индикатора в настройках клавиатуры.
-    Порядок: Dev-Mode владельца → мастер-ключ → подписка устройства.
+    Порядок: переключатель устройства владельца → подписка устройства.
     """
+    caller_device = await device_id_from_key(x_api_key)
+    is_owner = caller_device is not None and caller_device == await owner_device_id()
+
     override = await device_override_tier(x_device_id)
     if override is not None:
         return StatusResponse(
@@ -745,14 +735,7 @@ async def keyboard_status(
             tier=override,
             ai_configured=bool(settings.AI_API_KEY),
             pro_until=None,
-        )
-
-    if settings.MASTER_DEV_KEY and x_api_key == settings.MASTER_DEV_KEY:
-        return StatusResponse(
-            ok=True,
-            tier="pro",
-            ai_configured=bool(settings.AI_API_KEY),
-            pro_until=None,
+            owner=is_owner,
         )
 
     is_pro, pro_until = await active_device_proof(x_device_id, bearer_token(authorization))
@@ -761,6 +744,7 @@ async def keyboard_status(
         tier="pro" if is_pro else "start",
         ai_configured=bool(settings.AI_API_KEY),
         pro_until=pro_until.isoformat() if pro_until else None,
+        owner=is_owner,
     )
 
 
@@ -782,8 +766,6 @@ async def ai_check(
     override = await device_override_tier(x_device_id)
     if override is not None:
         return AiCheckResponse(ok=True, tier=override)
-    if settings.MASTER_DEV_KEY and x_api_key == settings.MASTER_DEV_KEY:
-        return AiCheckResponse(ok=True, tier="pro")
 
     is_pro, _until = await active_device_proof(x_device_id, bearer_token(authorization))
     return AiCheckResponse(ok=True, tier="pro" if is_pro else "start")
@@ -955,23 +937,21 @@ async def set_dev_tier(
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
 ):
     """
-    Dev-Mode владельца: принудительный тариф для ЭТОГО устройства.
+    Переключатель тарифа устройства владельца (первое подключившееся устройство).
 
-    Доступно только по MASTER_DEV_KEY. Нужно, чтобы тестировать START и PRO
-    на своём телефоне, не сбрасывая оплаченную подписку и не меняя тариф бота.
+    Нужен, чтобы смотреть START и PRO на своём телефоне, не сбрасывая оплаченную
+    подписку. Доступен только тому устройству, чей персональный ключ зарегистрирован
+    первым: остальные идут стандартным путём (подписка или промокод).
     """
-    if x_api_key != settings.MASTER_DEV_KEY:
+    caller_device = await device_id_from_key(x_api_key)
+    owner = await owner_device_id()
+    if caller_device is None or owner is None or caller_device != owner:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Переключение тарифа устройства доступно только по MASTER_DEV_KEY.",
+            detail="Переключатель тарифа доступен только устройству владельца.",
         )
 
-    device_id = (x_device_id or "").strip()
-    if not device_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Не передан X-Device-Id.",
-        )
+    device_id = caller_device
 
     async with async_session() as session:
         res = await session.execute(
@@ -991,6 +971,8 @@ async def set_dev_tier(
 class RegisterResponse(BaseModel):
     #: Персональный ключ устройства. Хранится только на телефоне (в базе — хэш).
     api_key: str
+    #: Первое устройство становится устройством владельца.
+    owner: bool = False
 
 
 public_router = APIRouter(prefix="/keyboard", tags=["Keyboard API"])
@@ -1026,6 +1008,13 @@ async def register_device(
     api_key = subscription.new_secret()
     now = utcnow()
     async with async_session() as session:
+        # Первое зарегистрировавшееся устройство становится устройством владельца:
+        # у него будет постоянный переключатель тарифа.
+        owner_exists = await session.execute(select(OwnerDevice.id).limit(1))
+        is_owner = owner_exists.scalar_one_or_none() is None
+        if is_owner:
+            session.add(OwnerDevice(device_id=device_id))
+
         await session.execute(
             update(DeviceApiKey)
             .where(DeviceApiKey.device_id == device_id, DeviceApiKey.revoked_at.is_(None))
@@ -1034,7 +1023,7 @@ async def register_device(
         session.add(DeviceApiKey(device_id=device_id, key_hash=subscription.hash_secret(api_key)))
         await session.commit()
 
-    return RegisterResponse(api_key=api_key)
+    return RegisterResponse(api_key=api_key, owner=is_owner)
 
 
 class SubscribeRequest(BaseModel):
@@ -1246,45 +1235,3 @@ async def recover_subscription(
     )
 
 
-class TierRequest(BaseModel):
-    tier: str = Field(..., pattern="^(start|pro)$")
-
-
-class TierResponse(BaseModel):
-    tier: str
-
-
-@router.post("/tier", response_model=TierResponse)
-async def set_tier(
-    payload: TierRequest,
-    x_api_key: str = Header(default="", alias="X-API-Key"),
-):
-    """
-    Смена тарифа владельца — ТОЛЬКО по MASTER_DEV_KEY (обычный SECRET_KEY не может).
-    Нужна для Dev-Mode в настройках клавиатуры, чтобы тестировать Start и Pro.
-    """
-    if x_api_key != settings.MASTER_DEV_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Смена тарифа доступна только по MASTER_DEV_KEY.",
-        )
-    if settings.MASTER_TELEGRAM_ID <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="MASTER_TELEGRAM_ID не задан на сервере.",
-        )
-
-    async with async_session() as session:
-        result = await session.execute(
-            select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
-        )
-        user = result.scalar_one_or_none()
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Владелец не найден. Отправьте /start боту.",
-            )
-        user.tier = payload.tier
-        await session.commit()
-
-    return TierResponse(tier=payload.tier)

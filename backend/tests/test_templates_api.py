@@ -14,7 +14,7 @@ from app.models.database import DeviceLink, KeyboardTemplate, PairingCode, User,
 from app.services import crypto
 from datetime import timedelta
 
-from tests.helpers import reset_db
+from tests.helpers import issue_device_key, reset_db
 
 
 def _client() -> AsyncClient:
@@ -241,15 +241,14 @@ async def test_empty_prompt_is_rejected(monkeypatch):
 @pytest.mark.asyncio
 async def test_prompt_template_requires_pro_beyond_testing(monkeypatch):
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(settings, "SECRET_KEY", "secret-key")
-    monkeypatch.setattr(settings, "MASTER_DEV_KEY", "master-key")
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
     kb.clear_auth_caches()
+    key = await issue_device_key()
 
     async with _client() as client:
         response = await client.post(
             "/api/v1/keyboard/template",
-            headers={"X-API-Key": "secret-key"},
+            headers={"X-API-Key": key},
             json={"command": "/followup", "prompt": "Напиши напоминание", "is_prompt": True},
         )
 

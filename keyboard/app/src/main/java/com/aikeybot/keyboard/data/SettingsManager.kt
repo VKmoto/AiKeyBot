@@ -15,7 +15,6 @@ class SettingsManager(context: Context) {
         /** Лимит живёт в [CustomStyles], здесь оставлен для совместимости с UI. */
         const val MAX_CUSTOM_STYLES = CustomStyles.MAX_COUNT
         private const val KEY_TIER = "user_tier" // "start" or "pro"
-        private const val KEY_DEV_MODE = "dev_mode_unlocked"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
         private const val KEY_HAPTIC_STRENGTH = "haptic_strength" // 1..3
         private const val KEY_SERVER_URL = "server_url"
@@ -100,10 +99,6 @@ class SettingsManager(context: Context) {
         get() = prefs.getString(KEY_PENDING_CLAIM, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PENDING_CLAIM, value).apply()
 
-    var isDevModeUnlocked: Boolean
-        get() = prefs.getBoolean(KEY_DEV_MODE, false)
-        set(value) = prefs.edit().putBoolean(KEY_DEV_MODE, value).apply()
-
     var userTier: String
         get() = prefs.getString(KEY_TIER, "start") ?: "start"
         set(value) = prefs.edit().putString(KEY_TIER, value).apply()
@@ -119,9 +114,17 @@ class SettingsManager(context: Context) {
         get() = prefs.getInt(KEY_HAPTIC_STRENGTH, 2)
         set(value) = prefs.edit().putInt(KEY_HAPTIC_STRENGTH, value).apply()
 
-    var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
-        set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
+    /**
+     * Адрес сервера зашит в приложение: пользователю нечего настраивать,
+     * а смена адреса — осознанное изменение кода.
+     */
+    val serverUrl: String
+        get() = DEFAULT_SERVER_URL
+
+    /** Это устройство владельца: у него есть переключатель PRO/START. */
+    var isOwnerDevice: Boolean
+        get() = prefs.getBoolean("owner_device", false)
+        set(value) = prefs.edit().putBoolean("owner_device", value).apply()
 
     // Ключ авторизации API-сервера (X-API-Key). Должен совпадать с SECRET_KEY или MASTER_DEV_KEY
     // на бэкенде. В development-режиме бэкенда проверка отключена; в production — обязателен.

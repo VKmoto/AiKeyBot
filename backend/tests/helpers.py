@@ -11,6 +11,7 @@ from app.models.database import (
     BusinessConnection,
     Device,
     DeviceApiKey,
+    OwnerDevice,
     DeviceOrder,
     DeviceOverride,
     DeviceToken,
@@ -40,6 +41,7 @@ async def reset_db() -> None:
             Payment,
             Booking,
             DeviceApiKey,
+            OwnerDevice,
             DeviceOrder,
             DeviceOverride,
             DeviceToken,
@@ -50,3 +52,22 @@ async def reset_db() -> None:
         ):
             await session.execute(delete(model))
         await session.commit()
+
+
+async def issue_device_key(device_id: str = "test-device") -> str:
+    """
+    Регистрирует устройство напрямую в БД и возвращает его персональный ключ.
+
+    Нужно тестам production-режима: общих ключей больше нет, каждый запрос
+    должен идти с ключом конкретного устройства.
+    """
+    from app.models.database import DeviceApiKey
+    from app.services import subscription
+
+    plain = subscription.new_secret()
+    async with async_session() as session:
+        session.add(
+            DeviceApiKey(device_id=device_id, key_hash=subscription.hash_secret(plain))
+        )
+        await session.commit()
+    return plain

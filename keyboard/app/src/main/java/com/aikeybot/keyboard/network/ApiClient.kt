@@ -63,16 +63,15 @@ data class StatusResponse(
     val tier: String = "start",
     val ai_configured: Boolean = false,
     /** Дата окончания подписки PRO (ISO), если она активна. */
-    val pro_until: String? = null
+    val pro_until: String? = null,
+    /** Устройство владельца: у него есть переключатель PRO/START. */
+    val owner: Boolean = false
 )
 
 data class AiCheckResponse(
     val ok: Boolean,
     val tier: String = "start"
 )
-
-data class TierRequest(val tier: String)
-data class TierResponse(val tier: String = "start")
 
 data class PlacesRequest(val text: String)
 data class PlaceOption(
@@ -110,7 +109,7 @@ data class SubscribeStatusResponse(
     val pro_until: String = "",
     val recovery_code: String = ""
 )
-data class RegisterResponse(val api_key: String = "")
+data class RegisterResponse(val api_key: String = "", val owner: Boolean = false)
 data class DevTierRequest(val tier: String)
 data class DevTierResponse(val tier: String = "")
 data class RecoverRequest(val code: String)
@@ -221,12 +220,6 @@ object ApiClient {
     }
 
     /** Смена тарифа владельца (работает только с MASTER_DEV_KEY). */
-    suspend fun setTier(tier: String): Result<String> = withContext(Dispatchers.IO) {
-        postJson("/keyboard/tier", TierRequest(tier)) {
-            gson.fromJson(it, TierResponse::class.java).tier
-        }
-    }
-
     /**
      * Персональный постоянный ключ устройства (выдаётся при первом запуске).
      * Приходит один раз — хранится в настройках, в базе остаётся только хэш.

@@ -9,8 +9,6 @@ class Settings(BaseSettings):
     APP_ENV: str = "production"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
-    SECRET_KEY: str = "insecure-default-secret-key"  # Замените на стойкий случайный ключ в проде
-
     # Telegram Bot
     BOT_TOKEN: str = ""
     WEBHOOK_URL: Optional[str] = None
@@ -38,10 +36,6 @@ class Settings(BaseSettings):
 
     # Master Owner & Developer Settings (Тестовый режим)
     MASTER_TELEGRAM_ID: int = 0  # Твой Telegram User ID (будет Pro навсегда и иметь админ-команды)
-    MASTER_DEV_KEY: str = "aikeybot_dev_secret_2026"  # Мастер-ключ для моментального переключения тарифа
-    #: Переходный период: принимать прежний общий SECRET_KEY из старых сборок.
-    #: После обновления всех установок выключить (ALLOW_LEGACY_API_KEY=false).
-    ALLOW_LEGACY_API_KEY: bool = True
 
     # Payment Gateways (Robokassa & YooKassa)
     ROBOKASSA_MERCHANT_LOGIN: str = ""

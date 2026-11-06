@@ -394,7 +394,7 @@ async def handle_tier_switch(message: types.Message):
     args = message.text.split()
     target_tier = args[1].lower() if len(args) > 1 else None
 
-    if not is_owner and (len(args) < 3 or args[2] != settings.MASTER_DEV_KEY):
+    if not is_owner:
         await message.answer("🔒 Доступно только разработчику и владельцу системы.")
         return
 

@@ -139,26 +139,14 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
         ApiClient.checkStatus().onSuccess { status -> serverTier = status.tier }
     }
 
-    // Счётчик тапов по логотипу для разблокировки режима разработчика (как в Android сборке)
-    var logoTapCount by remember { mutableStateOf(0) }
-    var isDevUnlocked by remember { mutableStateOf(settingsManager.isDevModeUnlocked) }
+    // Устройство владельца (первое подключившееся) видит переключатель PRO/START.
+    var isOwner by remember { mutableStateOf(settingsManager.isOwnerDevice) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = if (isDevUnlocked) UiStrings.devModeTitle else UiStrings.settingsTitle,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-                            logoTapCount++
-                            if (logoTapCount >= 5) {
-                                isDevUnlocked = true
-                                settingsManager.isDevModeUnlocked = true
-                                android.widget.Toast.makeText(context, UiStrings.devModeUnlocked, android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
+                    Text(text = UiStrings.settingsTitle, fontWeight = FontWeight.Bold)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, titleContentColor = textColor)
             )
@@ -199,7 +187,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         }
 
                         // Если разблокирован Dev-Mode — доступно прямое переключение тарифа тумблером!
-                        if (isDevUnlocked) {
+                        if (isOwner) {
                             val currentTier = displayTier
                             Button(
                                 onClick = {
@@ -259,7 +247,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
                     // В Dev-Mode показываем id устройства: по нему включается тариф
                     // снаружи (POST /keyboard/dev-tier) и видно, какое устройство выбрано.
-                    if (isDevUnlocked) {
+                    if (isOwner) {
                         Text(
                             text = "device_id: ${settingsManager.deviceId}",
                             fontSize = 9.sp,
@@ -325,7 +313,8 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 ApiConnectionCard(
                     settingsManager = settingsManager,
                     isDark = isDark,
-                    onServerTierChanged = { serverTier = it }
+                    onServerTierChanged = { serverTier = it },
+                    onOwnerChanged = { isOwner = it }
                 )
             }
 

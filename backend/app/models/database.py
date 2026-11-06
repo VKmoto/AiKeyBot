@@ -128,6 +128,20 @@ class DeviceApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class OwnerDevice(Base):
+    """Устройство владельца: первое подключившееся, у него есть переключатель PRO/START.
+
+    Назначается при первой регистрации ключа. Все остальные устройства идут
+    стандартным путём — подписка или промокод.
+    """
+
+    __tablename__ = "owner_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class DeviceOverride(Base):
     """Dev-Mode владельца: принудительный тариф для одного устройства.
 

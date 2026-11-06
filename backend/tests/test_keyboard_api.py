@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.core.db import async_session
 from app.main import app
 from app.models.database import User
-from tests.helpers import reset_db
+from tests.helpers import issue_device_key, reset_db
 
 
 def _client() -> AsyncClient:
@@ -20,12 +20,10 @@ def _testing(monkeypatch) -> None:
     monkeypatch.setattr(settings, "APP_ENV", "testing")
 
 
-def _production(monkeypatch, key: str = "secret-key") -> None:
+def _production(monkeypatch) -> None:
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(settings, "SECRET_KEY", key)
-    monkeypatch.setattr(settings, "MASTER_DEV_KEY", "master-key")
-    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 0)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    kb.clear_auth_caches()
 
 
 @pytest.mark.asyncio
@@ -49,21 +47,22 @@ async def test_missing_api_key_returns_401(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_valid_api_key_passes(monkeypatch):
-    _production(monkeypatch, key="secret-key")
+    _production(monkeypatch)
+    key = await issue_device_key()
     async with _client() as client:
         response = await client.get(
-            "/api/v1/keyboard/status", headers={"X-API-Key": "secret-key"}
+            "/api/v1/keyboard/status", headers={"X-API-Key": key}
         )
     assert response.status_code == 200
 
 
 @pytest.mark.asyncio
 async def test_rate_limit_returns_429(monkeypatch):
-    _production(monkeypatch, key="secret-key")
+    _production(monkeypatch)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", True)
     monkeypatch.setattr(settings, "RATE_LIMIT_REQUESTS", 2)
     kb._rate_hits.clear()
-    headers = {"X-API-Key": "secret-key"}
+    headers = {"X-API-Key": await issue_device_key()}
     async with _client() as client:
         first = await client.get("/api/v1/keyboard/status", headers=headers)
         second = await client.get("/api/v1/keyboard/status", headers=headers)
@@ -75,11 +74,11 @@ async def test_rate_limit_returns_429(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_stylize_forbidden_for_start_tier(monkeypatch):
-    _production(monkeypatch, key="secret-key")
+    _production(monkeypatch)
     async with _client() as client:
         response = await client.post(
             "/api/v1/keyboard/stylize",
-            headers={"X-API-Key": "secret-key"},
+            headers={"X-API-Key": await issue_device_key()},
             json={"text": "привет", "style": "деловой"},
         )
     assert response.status_code == 403
@@ -207,41 +206,6 @@ async def test_ai_check_reports_unavailable(monkeypatch):
     async with _client() as client:
         response = await client.post("/api/v1/keyboard/ai-check")
     assert response.status_code == 502
-
-
-@pytest.mark.asyncio
-async def test_tier_switch_requires_master_key(monkeypatch):
-    _production(monkeypatch, key="secret-key")
-    async with _client() as client:
-        response = await client.post(
-            "/api/v1/keyboard/tier",
-            headers={"X-API-Key": "secret-key"},
-            json={"tier": "pro"},
-        )
-    assert response.status_code == 403
-
-
-@pytest.mark.asyncio
-async def test_tier_switch_updates_owner(monkeypatch):
-    _production(monkeypatch, key="secret-key")
-    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 4242)
-    await reset_db()
-    async with async_session() as session:
-        session.add(User(telegram_id=4242, tier="start"))
-        await session.commit()
-
-    async with _client() as client:
-        response = await client.post(
-            "/api/v1/keyboard/tier",
-            headers={"X-API-Key": "master-key"},
-            json={"tier": "pro"},
-        )
-
-    assert response.status_code == 200
-    assert response.json()["tier"] == "pro"
-    async with async_session() as session:
-        user = (await session.execute(select(User).where(User.telegram_id == 4242))).scalar_one()
-    assert user.tier == "pro"
 
 
 @pytest.mark.asyncio
