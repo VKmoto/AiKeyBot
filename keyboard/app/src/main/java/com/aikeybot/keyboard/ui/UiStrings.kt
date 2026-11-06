@@ -207,10 +207,6 @@ object UiStrings {
     )
     val templateBuiltin get() = tr("Встроенный", "Built-in")
     val templateBadgeText get() = tr("текст", "text")
-    val templateBuiltinHint get() = tr(
-        "Встроенный шаблон: значение считает сервер (курсы из открытых API).",
-        "Built-in template: the server computes the value (rates from public APIs)."
-    )
     val templateSaved get() = tr("Шаблон сохранён", "Template saved")
     val templateDeleted get() = tr("Шаблон удалён", "Template deleted")
     val templateLimitReached get() = tr("Можно до ${Templates.MAX_CUSTOM_COUNT} шаблонов", "Up to ${Templates.MAX_CUSTOM_COUNT} templates")

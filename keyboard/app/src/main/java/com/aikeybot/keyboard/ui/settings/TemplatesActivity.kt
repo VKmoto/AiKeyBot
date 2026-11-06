@@ -528,11 +528,6 @@ private fun TemplateEditorContent(
                 }
             }
 
-            Text(
-                UiStrings.templateBuiltinHint,
-                fontSize = 11.sp,
-                color = textColor.copy(alpha = 0.55f)
-            )
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
