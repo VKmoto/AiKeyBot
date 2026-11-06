@@ -825,7 +825,7 @@ class AiKeyBoardService : InputMethodService(),
                 Toast.makeText(this, UiStrings.templateNotFound(typed.command), Toast.LENGTH_SHORT).show()
                 return
             }
-            applyTemplate(template, typed.typedLength)
+            applyTemplate(template, typed.typedLength, typed.argument)
             return
         }
 
@@ -835,22 +835,24 @@ class AiKeyBoardService : InputMethodService(),
             Toast.makeText(this, UiStrings.templateTypeCommand, Toast.LENGTH_SHORT).show()
             return
         }
-        val command = Templates.commandIn(settingsManager.templates(), sourceText)
-        val template = command?.let { Templates.find(settingsManager.templates(), it) }
-        if (template == null) {
+        val match = Templates.commandIn(settingsManager.templates(), sourceText)
+        val template = match?.let { Templates.find(settingsManager.templates(), it.command) }
+        if (template == null || match == null) {
             Toast.makeText(this, UiStrings.templateSourceNoCommand, Toast.LENGTH_SHORT).show()
             return
         }
         // Источник не меняем: результат вставляется в позицию курсора.
-        applyTemplate(template, typedLength = 0)
+        applyTemplate(template, typedLength = 0, argument = match.argument)
     }
 
     /** Выполняет шаблон и вставляет результат вместо [typedLength] символов перед курсором. */
-    private fun applyTemplate(template: MessageTemplate, typedLength: Int) {
+    private fun applyTemplate(template: MessageTemplate, typedLength: Int, argument: String = "") {
         if (template.isBuiltin || template.isPrompt) {
             isLoadingAi.value = true
             serviceScope.launch {
-                val result = ApiClient.runTemplate(template.command, template.text, template.isPrompt)
+                val result = ApiClient.runTemplate(
+                    template.command, template.text, template.isPrompt, argument
+                )
                 isLoadingAi.value = false
                 result.onSuccess { text ->
                     replaceTypedCommand(typedLength, text)

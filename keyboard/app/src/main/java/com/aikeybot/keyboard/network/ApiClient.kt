@@ -29,7 +29,9 @@ data class SmartReplyResponse(val suggestions: List<String>)
 data class TemplateRequest(
     val command: String,
     val prompt: String = "",
-    val is_prompt: Boolean = false
+    val is_prompt: Boolean = false,
+    /** Аргумент встроенной команды: /ip 8.8.8.8, /country Япония. */
+    val argument: String = ""
 )
 data class TemplateResponse(
     val command: String = "",
@@ -189,12 +191,16 @@ object ApiClient {
      * (/crypto — курсы из открытых API) и шаблоны-промпты (ответ нейросети).
      * Простые шаблоны «текст на замену» подставляются локально, без сети.
      */
-    suspend fun runTemplate(command: String, prompt: String, isPrompt: Boolean): Result<String> =
-        withContext(Dispatchers.IO) {
-            postJson("/keyboard/template", TemplateRequest(command, prompt, isPrompt)) {
-                gson.fromJson(it, TemplateResponse::class.java).text
-            }
+    suspend fun runTemplate(
+        command: String,
+        prompt: String,
+        isPrompt: Boolean,
+        argument: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/template", TemplateRequest(command, prompt, isPrompt, argument)) {
+            gson.fromJson(it, TemplateResponse::class.java).text
         }
+    }
 
     /**
      * Отдаёт шаблоны клавиатуры на сервер, чтобы автоответчик мог ими пользоваться.

@@ -33,15 +33,31 @@ object Templates {
     /** Встроенная команда: курсы криптовалют, считается на сервере без токенов LLM. */
     const val CRYPTO_COMMAND = "/crypto"
 
-    /** Встроенные шаблоны, которые всегда есть в списке. */
+    /** Максимальная длина аргумента команды (/ip 8.8.8.8, /country Япония). */
+    const val MAX_ARGUMENT_LENGTH = 80
+
+    /** Встроенные шаблоны, которые всегда есть в списке (только чтение). */
     fun builtin(): List<MessageTemplate> = listOf(
-        MessageTemplate(
-            command = CRYPTO_COMMAND,
-            text = "Курсы криптовалют за 24 часа (USD)",
-            isPrompt = false,
-            isBuiltin = true
-        )
+        builtinTemplate(CRYPTO_COMMAND, "Курсы криптовалют за 24 часа (USD)"),
+        builtinTemplate("/fiat", "Курсы ЦБ РФ и изменение за день"),
+        builtinTemplate("/launch", "Ближайшие запуски ракет и их статус"),
+        builtinTemplate("/orbit", "Кто сейчас на орбите и где МКС"),
+        builtinTemplate("/quake", "Землетрясения за сутки (магнитуда ≥ 4.5)"),
+        builtinTemplate("/games", "Бесплатные раздачи игр в Steam, Epic и GOG"),
+        builtinTemplate("/history", "Этот день в истории — на русском"),
+        builtinTemplate("/tech", "Топ новостей Hacker News"),
+        builtinTemplate("/recipe", "Случайный рецепт с ингредиентами"),
+        builtinTemplate("/cocktail", "Случайный коктейль с рецептом"),
+        builtinTemplate("/country", "Досье на страну: /country Япония"),
+        builtinTemplate("/holiday", "Ближайшие праздники в мире"),
+        builtinTemplate("/ip", "Справка по IP-адресу: /ip 8.8.8.8")
     )
+
+    private fun builtinTemplate(command: String, text: String) =
+        MessageTemplate(command = command, text = text, isPrompt = false, isBuiltin = true)
+
+    /** Команды встроенных шаблонов — их нельзя занять своим шаблоном. */
+    fun builtinCommands(): Set<String> = builtin().map { it.command }.toSet()
 
     /**
      * Приводит ввод к виду `/команда` или возвращает null.
@@ -66,7 +82,7 @@ object Templates {
     fun sanitize(custom: List<MessageTemplate>): List<MessageTemplate> = custom
         .mapNotNull { template ->
             val command = normalizeCommand(template.command) ?: return@mapNotNull null
-            if (command == CRYPTO_COMMAND) return@mapNotNull null // встроенная команда
+            if (command in builtinCommands()) return@mapNotNull null // встроенная команда
             val text = normalizeText(template.text)
             if (text.isEmpty()) return@mapNotNull null
             MessageTemplate(command = command, text = text, isPrompt = template.isPrompt, isBuiltin = false)
@@ -137,7 +153,11 @@ object Templates {
      * @param typedLength сколько символов перед курсором занимает команда
      *                    (вместе с пробелами после неё) — их и нужно заменить.
      */
-    data class CommandMatch(val command: String, val typedLength: Int)
+    data class CommandMatch(
+        val command: String,
+        val typedLength: Int,
+        val argument: String = "",
+    )
 
     /**
      * Команда шаблона, найденная в произвольном тексте (например, в выбранном источнике).
@@ -145,20 +165,41 @@ object Templates {
      * Возвращает последнюю известную команду: в сообщении их может быть несколько,
      * и последняя — та, которую пользователь цитирует.
      */
-    fun commandIn(custom: List<MessageTemplate>, text: String): String? {
+    fun commandIn(custom: List<MessageTemplate>, text: String): CommandMatch? {
         if (text.isBlank()) return null
         val known = all(custom).map { it.command }.toSet()
-        return Regex("/[A-Za-z0-9_]+")
+        val match = Regex("/[A-Za-z0-9_]+")
             .findAll(text)
-            .mapNotNull { normalizeCommand(it.value) }
-            .lastOrNull { it in known }
+            .lastOrNull { normalizeCommand(it.value) in known } ?: return null
+        val command = normalizeCommand(match.value) ?: return null
+        val argument = text.substring(match.range.last + 1)
+            .lineSequence().first().trim()
+            .take(MAX_ARGUMENT_LENGTH)
+        return CommandMatch(command, typedLength = 0, argument = argument)
     }
 
     fun extractCommand(textBeforeCursor: String): CommandMatch? {
         if (textBeforeCursor.isBlank()) return null
-        val match = Regex("(\\S+)\\s*$").find(textBeforeCursor) ?: return null
-        val command = normalizeCommand(match.groupValues[1]) ?: return null
-        val typedLength = textBeforeCursor.length - match.range.first
-        return CommandMatch(command, typedLength)
+
+        // 1. Последний токен — команда без аргумента (обычный случай).
+        Regex("(\\S+)\\s*$").find(textBeforeCursor)?.let { match ->
+            normalizeCommand(match.groupValues[1])?.let { command ->
+                return CommandMatch(command, textBeforeCursor.length - match.range.first)
+            }
+        }
+
+        // 2. Команда с аргументом: /ip 8.8.8.8, /country Япония.
+        val regex = Regex("/([A-Za-z0-9_]{1,31})(?=\\s)")
+        for (match in regex.findAll(textBeforeCursor).toList().asReversed()) {
+            val command = normalizeCommand(match.value) ?: continue
+            val argument = textBeforeCursor.substring(match.range.last + 1).trim()
+            if (argument.isEmpty() || argument.length > MAX_ARGUMENT_LENGTH) continue
+            return CommandMatch(
+                command = command,
+                typedLength = textBeforeCursor.length - match.range.first,
+                argument = argument,
+            )
+        }
+        return null
     }
 }

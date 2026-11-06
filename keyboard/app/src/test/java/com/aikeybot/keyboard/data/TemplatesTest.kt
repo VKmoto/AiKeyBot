@@ -157,4 +157,41 @@ class TemplatesTest {
         val list = Templates.upsert(emptyList(), -1, "/long", long, false)
         assertEquals(Templates.MAX_TEXT_LENGTH, list.first().text.length)
     }
+
+    @Test
+    fun extract_command_with_argument() {
+        val ip = Templates.extractCommand("/ip 8.8.8.8")!!
+        assertEquals("/ip", ip.command)
+        assertEquals("8.8.8.8", ip.argument)
+        assertEquals(14, ip.typedLength)
+
+        val country = Templates.extractCommand("/country Япония")!!
+        assertEquals("/country", country.command)
+        assertEquals("Япония", country.argument)
+
+        val plain = Templates.extractCommand("/crypto")!!
+        assertEquals("", plain.argument)
+    }
+
+    @Test
+    fun builtin_list_has_crypto_then_fiat() {
+        val builtins = Templates.builtin()
+        assertEquals(13, builtins.size)
+        assertEquals("/crypto", builtins[0].command)
+        assertEquals("/fiat", builtins[1].command)
+        assertTrue(builtins.all { it.isBuiltin })
+    }
+
+    @Test
+    fun custom_template_cannot_shadow_builtin() {
+        val list = Templates.upsert(emptyList(), -1, "/fiat", "свой текст", false)
+        assertTrue(list.isEmpty())
+    }
+
+    @Test
+    fun command_in_source_returns_argument() {
+        val match = Templates.commandIn(Templates.builtin(), "смотри /country Япония")
+        assertEquals("/country", match?.command)
+        assertEquals("Япония", match?.argument)
+    }
 }

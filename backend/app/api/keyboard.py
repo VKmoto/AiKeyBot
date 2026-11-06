@@ -31,7 +31,7 @@ from app.models.database import (
     User,
     utcnow,
 )
-from app.services import crypto, subscription
+from app.services import builtins, crypto, subscription
 from app.services.payments import robokassa
 
 
@@ -366,6 +366,8 @@ class TemplateRequest(BaseModel):
     command: str = Field(..., max_length=32)
     prompt: str = Field(default="", max_length=4000)
     is_prompt: bool = False
+    #: Аргумент встроенной команды: /ip 8.8.8.8, /country Япония.
+    argument: str = Field(default="", max_length=120)
 
 class TemplateResponse(BaseModel):
     command: str
@@ -402,7 +404,7 @@ class SpeechToTextResponse(BaseModel):
 
 
 #: Встроенные команды, которые считает сервер (без токенов LLM).
-BUILTIN_TEMPLATE_COMMANDS = frozenset({"/crypto"})
+BUILTIN_TEMPLATE_COMMANDS = frozenset({"/crypto"}) | builtins.COMMANDS
 
 
 # ----------------------------------------------------------------------
@@ -495,11 +497,19 @@ async def run_template(
     # Встроенные команды: считаются на сервере без обращения к LLM (экономим токены).
     if command in BUILTIN_TEMPLATE_COMMANDS:
         try:
-            text = await crypto.build_crypto_table() if command == "/crypto" else ""
+            if command == "/crypto":
+                text = await crypto.build_crypto_table()
+            else:
+                text = await builtins.run(command, payload.argument)
         except crypto.CryptoUnavailable as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Не удалось получить курс криптовалют: {exc}",
+            ) from exc
+        except builtins.BuiltinUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Встроенный шаблон временно недоступен: {exc}",
             ) from exc
         return TemplateResponse(command=command, text=text, source="builtin")
 

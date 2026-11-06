@@ -381,6 +381,14 @@ PRO не требует Telegram, почты и вообще аккаунта: �
 
 ### 6.7. Шаблоны команд (`/crypto`, свои)
 
+Встроенных команд — тринадцать (`/crypto`, `/fiat`, `/launch`, `/orbit`, `/quake`,
+`/games`, `/history`, `/tech`, `/recipe`, `/cocktail`, `/country`, `/holiday`, `/ip`).
+Данные для них собирает `backend/app/services/builtins.py`: один-два GET-запроса к
+открытому API без ключей, компактное форматирование в текст и TTL-кэш (от 2 минут для
+МКС до 12 часов для стран). Аргумент команды (`/ip 8.8.8.8`, `/country Япония`)
+приходит в поле `argument` запроса `/keyboard/template`. LLM для встроенных команд не
+используется — токены не тратятся.
+
 Пользователь набирает в любом чате команду (`/crypto`), **не отправляя её**, и нажимает
 **📄 Шаблон** в нижней ленте клавиатуры. Клавиатура находит шаблон по команде и заменяет
 набранное результатом. Где что живёт:
@@ -527,6 +535,7 @@ PRO не требует Telegram, почты и вообще аккаунта: �
 | настройки на телефоне | `keyboard/.../data/SettingsManager.kt` + `ui/settings/SettingsActivity.kt` |
 | свои стили (название + промпт) | `keyboard/.../ui/settings/CustomStylesActivity.kt` + `data/CustomStyle.kt` |
 | шаблоны команд (`/crypto`, свои) | `keyboard/.../ui/settings/TemplatesActivity.kt` + `data/MessageTemplate.kt` + `backend/app/api/keyboard.py` (`/template`) |
+| встроенные команды (13 штук) | `backend/app/services/builtins.py` + `keyboard/.../data/MessageTemplate.kt` (`builtin()`) |
 | курсы криптовалют | `backend/app/services/crypto.py` |
 | правила ввода/сохранения в формах | раздел 6.6 этого файла |
 | чтение сообщений | `keyboard/.../accessibility/…` + `data/IncomingContextRepository.kt` |
