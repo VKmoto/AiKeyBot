@@ -199,7 +199,7 @@ fun KeyboardMainView(
                                 hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
                                 isDark = isDark,
-                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 19.sp else 18.sp
+                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 20.sp else 19.sp
                             )
                         }
                     }

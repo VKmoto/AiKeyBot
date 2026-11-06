@@ -137,35 +137,35 @@ fun KeyButton(
             else -> displayLetter.ifEmpty { key.primaryText }
         }
 
-        when {
-            key.action == KeyAction.SPACE -> {
-                // Подсказка долгого нажатия: смайлик в стиле нашего глобуса —
-                // голубой и полупрозрачный, чтобы не спорить с текстом клавиш.
-                SpaceHint(color = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f))
-            }
+        // Второе действие клавиши — маленькой подсказкой в углу, как у Gboard:
+        // «ё» у «е», запятая у точки, шестерёнка у глобуса.
+        val secondValue: String? = when {
+            key.action == KeyAction.SWITCH_LANGUAGE -> "⚙"
+            key.action == KeyAction.NONE && key.primaryText.equals("е", ignoreCase = true) ->
+                if (displayLetter.firstOrNull()?.isUpperCase() == true) "Ё" else "ё"
+            key.action == KeyAction.NONE && !key.secondaryText.isNullOrEmpty() -> key.secondaryText
+            else -> null
+        }
 
-            key.action == KeyAction.SWITCH_LANGUAGE -> {
-                // Глобус с маленькой шестерёнкой: подсказка, что долгое нажатие
-                // открывает настройки (отдельной клавиши в нижней строке нет).
-                Box(contentAlignment = Alignment.Center) {
-                    Text(text = "🌐", fontSize = 16.sp)
-                    Text(
-                        text = "⚙",
-                        fontSize = 7.sp,
-                        color = textColor.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 7.dp, y = 3.dp)
-                    )
-                }
-            }
-
-            else -> {
+        if (key.action == KeyAction.SPACE) {
+            // Подсказка долгого нажатия: смайлик в стиле нашего глобуса —
+            // голубой и полупрозрачный, чтобы не спорить с текстом клавиш.
+            SpaceHint(color = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f))
+        } else {
+            Text(
+                text = label,
+                color = textColor,
+                fontSize = letterFontSize,
+                fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+            )
+            if (secondValue != null) {
                 Text(
-                    text = label,
-                    color = textColor,
-                    fontSize = letterFontSize,
-                    fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+                    text = secondValue,
+                    fontSize = 8.sp,
+                    color = textColor.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.dp, end = 2.dp)
                 )
             }
         }
