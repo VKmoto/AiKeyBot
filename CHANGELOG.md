@@ -5,6 +5,22 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.8.5] — 2026-11-06
+
+### 🐞 Импорт `FontWeight` для новой карточки тарифа
+
+`TariffCard` в `SettingsCards.kt` использует `FontWeight.Bold` и `FontWeight.SemiBold`,
+а файл этот символ не импортировал — `:app:compileDebugKotlin` падал с
+`Unresolved reference 'FontWeight'`.
+
+* Добавлен `import androidx.compose.ui.text.font.FontWeight`.
+* Прогнал проверку импортов по всем изменённым файлам клавиатуры: остальные
+  Compose-символы (`Alignment`, `Color`, `Offset`, `Size`, `Stroke`, `ImeAction`,
+  `KeyboardOptions`, `Canvas`, `LocalContext`, `Toast`, `Icons` и т.д.) импортированы.
+* Версия APK — **0.8.5** (versionCode 22). Бэкенд не менялся (0.8.1).
+
+---
+
 ## [0.8.4] — 2026-11-06
 
 ### ё и запятая теперь видны на клавишах
