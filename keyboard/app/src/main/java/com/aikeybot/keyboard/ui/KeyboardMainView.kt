@@ -49,7 +49,6 @@ fun KeyboardMainView(
     onVoiceToggle: () -> Unit,
     onOpenTranslateSheet: () -> Unit,
     onOpenToneSheet: () -> Unit,
-    onOpenSettings: () -> Unit,
     onWebSearch: () -> Unit,
     onPlacesClick: () -> Unit = {},
     onSmartReply: () -> Unit,

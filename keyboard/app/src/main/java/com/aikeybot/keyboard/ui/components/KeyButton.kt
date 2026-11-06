@@ -133,22 +133,41 @@ fun KeyButton(
             KeyAction.DELETE -> "⌫"
             KeyAction.SHIFT -> "⇧"
             KeyAction.ENTER -> "↵"
-            KeyAction.SETTINGS -> "⚙"
             KeyAction.SPACE -> " "
             else -> displayLetter.ifEmpty { key.primaryText }
         }
 
-        if (key.action == KeyAction.SPACE) {
-            // Подсказка долгого нажатия: смайлик в стиле нашего глобуса —
-            // голубой и полупрозрачный, чтобы не спорить с текстом клавиш.
-            SpaceHint(color = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f))
-        } else {
-            Text(
-                text = label,
-                color = textColor,
-                fontSize = letterFontSize,
-                fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
-            )
+        when {
+            key.action == KeyAction.SPACE -> {
+                // Подсказка долгого нажатия: смайлик в стиле нашего глобуса —
+                // голубой и полупрозрачный, чтобы не спорить с текстом клавиш.
+                SpaceHint(color = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f))
+            }
+
+            key.action == KeyAction.SWITCH_LANGUAGE -> {
+                // Глобус с маленькой шестерёнкой: подсказка, что долгое нажатие
+                // открывает настройки (отдельной клавиши в нижней строке нет).
+                Box(contentAlignment = Alignment.Center) {
+                    Text(text = "🌐", fontSize = 16.sp)
+                    Text(
+                        text = "⚙",
+                        fontSize = 7.sp,
+                        color = textColor.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 7.dp, y = 3.dp)
+                    )
+                }
+            }
+
+            else -> {
+                Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = letterFontSize,
+                    fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
         }
     }
 }

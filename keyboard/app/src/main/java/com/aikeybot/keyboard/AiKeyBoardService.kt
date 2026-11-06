@@ -329,7 +329,6 @@ class AiKeyBoardService : InputMethodService(),
                     onVoiceToggle = { handleVoiceToggle() },
                     onOpenTranslateSheet = { handleTranslateClick() },
                     onOpenToneSheet = { handleOpenToneSheet() },
-                    onOpenSettings = { openSettingsScreen() },
                     onWebSearch = { selectedSource.value?.text?.let { handleWebSearch(it) } },
                     onPlacesClick = { handlePlacesClick() },
                     onSmartReply = { handleSmartReplySelected() },
@@ -361,12 +360,6 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun handleKeyPress(key: KeyModel) {
         if (symbolVariantsState.value.isNotEmpty()) symbolVariantsState.value = emptyList()
-
-        // Настройки — всегда в нижней строке и работают без InputConnection.
-        if (key.action == KeyAction.SETTINGS) {
-            openSettingsScreen()
-            return
-        }
 
         val ic: InputConnection = currentInputConnection ?: return
 
@@ -521,6 +514,11 @@ class AiKeyBoardService : InputMethodService(),
     private fun handleKeyLongPress(key: KeyModel) {
         if (key.action == KeyAction.SPACE) {
             activeSheet.value = ModalSheetType.Emoji
+            return
+        }
+        // Долгое нажатие на «глобус» открывает настройки: отдельной клавиши внизу нет.
+        if (key.action == KeyAction.SWITCH_LANGUAGE) {
+            openSettingsScreen()
             return
         }
         val secondary = key.secondaryText
@@ -890,9 +888,25 @@ class AiKeyBoardService : InputMethodService(),
         else -> describeAiFailure(error)
     }
 
+    /** Когда настройки запускались в последний раз — защита от двух окон подряд. */
+    private var lastSettingsLaunchAt = 0L
+
     private fun openSettingsScreen() {
-        val intent = android.content.Intent(this, com.aikeybot.keyboard.ui.settings.SettingsActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        // И клавиатура, и лонг-пресс могут прийти дважды за миллисекунды:
+        // без этой проверки открывалось два экземпляра настроек.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSettingsLaunchAt < 700L) return
+        lastSettingsLaunchAt = now
+
+        // SettingsActivity — ещё и лаунчер приложения. С NEW_TASK без SINGLE_TOP
+        // создавался второй экземпляр поверх первого, и «назад» приходилось жать дважды.
+        val intent = android.content.Intent(
+            this,
+            com.aikeybot.keyboard.ui.settings.SettingsActivity::class.java
+        ).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         startActivity(intent)
     }

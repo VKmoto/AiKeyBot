@@ -21,9 +21,8 @@ object KeyboardLayoutProvider {
         listOf(
             KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
             KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
-            KeyModel(primaryText = "⚙", action = KeyAction.SETTINGS, weight = 0.8f),
             KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.2f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
@@ -45,9 +44,8 @@ object KeyboardLayoutProvider {
         listOf(
             KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
             KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
-            KeyModel(primaryText = "⚙", action = KeyAction.SETTINGS, weight = 0.8f),
             KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.2f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
         )
@@ -68,9 +66,8 @@ object KeyboardLayoutProvider {
         // Ряд 4: АБВ/ABC, Запятая, Пробел, Точка, Ввод
         listOf(
             KeyModel(primaryText = "ABC", action = KeyAction.SWITCH_TO_LETTERS, weight = 1.4f),
-            KeyModel(primaryText = "⚙", action = KeyAction.SETTINGS, weight = 0.9f),
             KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
         )
@@ -91,9 +88,8 @@ object KeyboardLayoutProvider {
         // Ряд 4
         listOf(
             KeyModel(primaryText = "АБВ", action = KeyAction.SWITCH_TO_LETTERS, weight = 1.4f),
-            KeyModel(primaryText = "⚙", action = KeyAction.SETTINGS, weight = 0.9f),
             KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
+            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
             KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
         )
