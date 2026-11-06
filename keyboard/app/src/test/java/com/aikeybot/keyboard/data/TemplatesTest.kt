@@ -60,7 +60,9 @@ class TemplatesTest {
         val all = Templates.all(emptyList())
         assertEquals(Templates.CRYPTO_COMMAND, all.first().command)
         assertTrue(all.first().isBuiltin)
-        assertEquals(1, all.size)
+        // Встроенных команд теперь тринадцать, и все они идут перед своими.
+        assertEquals(Templates.builtin().size, all.size)
+        assertTrue(all.all { it.isBuiltin })
     }
 
     @Test
@@ -160,10 +162,11 @@ class TemplatesTest {
 
     @Test
     fun extract_command_with_argument() {
-        val ip = Templates.extractCommand("/ip 8.8.8.8")!!
+        val typed = "/ip 8.8.8.8"
+        val ip = Templates.extractCommand(typed)!!
         assertEquals("/ip", ip.command)
         assertEquals("8.8.8.8", ip.argument)
-        assertEquals(14, ip.typedLength)
+        assertEquals(typed.length, ip.typedLength)
 
         val country = Templates.extractCommand("/country Япония")!!
         assertEquals("/country", country.command)
