@@ -5,6 +5,23 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.7.1] — 2026-11-06
+
+### 🐞 Исправление для CI: импорт `datetime` в Keyboard API
+
+flake8 падал на `F821 undefined name 'datetime'`: возвращаемая аннотация
+`active_device_proof` записана строкой (`"datetime | None"`), а в модуле был
+импортирован только `timedelta`. В рантайме это не проявлялось — строка не
+вычисляется, — но статическая проверка справедливо ругалась.
+
+* Добавлен `from datetime import datetime, timedelta`.
+* Проверены остальные строковые аннотации в `backend/app` — неизвестных имён нет.
+* Документация приведена в соответствие с текущим кодом: README, ARCHITECTURE,
+  MANUAL, PROJECT_RULES, backend/README, keyboard/README.
+* Версия APK — **0.7.1** (versionCode 16), FastAPI 0.7.1.
+
+---
+
 ## [0.7.0] — 2026-11-06
 
 ### 🎛 Только личные ключи, адрес сервера в коде, переключатель PRO/START у владельца

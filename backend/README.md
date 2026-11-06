@@ -12,7 +12,11 @@
   * `/api/v1/keyboard/stylize` — адаптация под Tone of Voice (Деловой, Дружелюбный, Продающий и др.).
   * `/api/v1/keyboard/smart-reply` — генерация 3 вариантов быстрых реплик на входящее сообщение.
   * `/api/v1/keyboard/stt` — приём аудио WAV и транскрипция через Whisper API с очисткой от слов-паразитов.
-  * Все эндпоинты защищены проверкой заголовка `X-API-Key` (соответствует `SECRET_KEY` или `MASTER_DEV_KEY`).
+  * Все эндпоинты защищены заголовком `X-API-Key` — персональным ключом устройства (`device_api_keys`, в базе только хэш). Ключ выдаёт `POST /api/v1/keyboard/register` при первом запуске; общих ключей нет.
+  * `POST /api/v1/keyboard/subscribe` + `subscribe/status` — подписка PRO (100 ₽/30 дней, 1000 ₽/365), `POST /api/v1/keyboard/recover` — перенос подписки по коду.
+  * `POST /api/v1/keyboard/dev-tier` — переключатель PRO/START устройства владельца (первое зарегистрировавшееся устройство).
+  * `POST /api/v1/keyboard/templates/sync` — шаблоны из клавиатуры для ИИ автоответчика.
+  * `POST /api/v1/keyboard/link` — привязка клавиатуры к пользователю бота по коду (нужна для шаблонов/автоответчика).
 * **Telegram Business Bot (`app/bot/`):**
   * Автономный секретарь от имени владельца бизнес-аккаунта (`business_message`).
   * Режим перехвата (**Takeover Mode**): 30-минутная тихая пауза при личном ответе владельца.
@@ -23,6 +27,8 @@
 * **База данных (`app/models/`, `app/core/db.py`):**
   * SQLAlchemy 2.0 Async (SQLite / aiosqlite локально, PostgreSQL / asyncpg в продакшене).
   * Таблица `KeyboardTemplate` хранит шаблоны, синхронизированные с клавиатуры — их использует ИИ автоответчика.
+  * Таблицы подписки: `device_api_keys`, `device_orders`, `device_tokens`, `recovery_codes`, `owner_devices`, `device_overrides`; привязка к боту: `device_links`, `pairing_codes`.
+  * `faq_rules` удалена: шаблоны команд переехали в клавиатуру. `init_db` чистит эту таблицу, если она осталась от старых версий.
 
 ---
 
