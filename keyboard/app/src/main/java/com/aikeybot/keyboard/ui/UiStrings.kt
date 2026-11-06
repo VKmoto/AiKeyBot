@@ -285,7 +285,7 @@ object UiStrings {
     val promoLabel get() = tr("Промокод на PRO (30 дней)", "PRO promo code (30 days)")
     val promoActivate get() = tr("Активировать промокод", "Activate promo code")
     val checkAi get() = tr("Проверить AI", "Check AI")
-    val aiTimeout get() = tr("AI не ответил за 25 секунд", "AI did not answer within 25 seconds")
+    val aiCheckTimeout get() = tr("AI не ответил за 25 секунд", "AI did not answer within 25 seconds")
     val templateSourceNoCommand get() = tr("В выбранном источнике нет команды шаблона", "No template command in the selected source")
     val checkConnection get() = tr("Проверить связь", "Check connection")
     val serverLabel get() = tr("Сервер", "Server")

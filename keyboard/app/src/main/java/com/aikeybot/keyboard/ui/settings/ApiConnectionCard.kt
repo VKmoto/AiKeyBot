@@ -171,7 +171,7 @@ fun ApiConnectionCard(
                             val message = result?.fold(
                                 onSuccess = { UiStrings.aiOk },
                                 onFailure = { error -> UiStrings.aiError(error.message) },
-                            ) ?: UiStrings.aiTimeout
+                            ) ?: UiStrings.aiCheckTimeout
                             aiMessage = message
                             isCheckingAi = false
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
