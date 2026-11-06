@@ -8,6 +8,7 @@ import android.content.SharedPreferences
  */
 class SettingsManager(context: Context) {
 
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("aikeybot_settings", Context.MODE_PRIVATE)
 
     companion object {
@@ -33,6 +34,10 @@ class SettingsManager(context: Context) {
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_TOKEN = "device_token"
+        private const val KEY_PRO_UNTIL = "pro_until"
+        private const val KEY_RECOVERY_CODE = "recovery_code"
+        private const val KEY_PENDING_CLAIM = "pending_claim_token"
 
         // Прод-настройки по умолчанию. Можно изменить в настройках клавиатуры.
         // Ключ клиента (X-API-Key) должен совпадать с SECRET_KEY на сервере.
@@ -40,14 +45,58 @@ class SettingsManager(context: Context) {
         private const val DEFAULT_API_KEY = "fed39faeb5fc3d6faf435a5bd717526606ec0c6dc0763da2"
     }
 
-    /** Стабильный идентификатор устройства (для промо-PRO). */
+    /**
+     * Стабильный идентификатор устройства (для подписки и промо).
+     *
+     * Для новых установок считается из ANDROID_ID: он не требует разрешений, не
+     * содержит персональных данных и переживает переустановку APK с той же подписью,
+     * а сбрасывается только при factory reset — это и есть «граница устройства».
+     * Старое сохранённое значение не пересчитываем, чтобы не потерять уже оплаченный PRO.
+     */
     val deviceId: String
         get() {
             prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
-            val generated = java.util.UUID.randomUUID().toString()
+            val androidId = try {
+                android.provider.Settings.Secure.getString(
+                    appContext.contentResolver,
+                    android.provider.Settings.Secure.ANDROID_ID
+                )
+            } catch (_: Exception) {
+                null
+            }
+            val generated = if (!androidId.isNullOrBlank()) {
+                sha256("aikeybot-device:$androidId")
+            } else {
+                java.util.UUID.randomUUID().toString()
+            }
             prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
             return generated
         }
+
+    private fun sha256(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+    /** Токен устройства: доказывает серверу право на PRO. */
+    var deviceToken: String
+        get() = prefs.getString(KEY_DEVICE_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_DEVICE_TOKEN, value).apply()
+
+    /** Дата окончания подписки (ISO-строка с сервера) — для экрана подписки. */
+    var proUntil: String
+        get() = prefs.getString(KEY_PRO_UNTIL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PRO_UNTIL, value).apply()
+
+    /** Код восстановления подписки на новое устройство. */
+    var recoveryCode: String
+        get() = prefs.getString(KEY_RECOVERY_CODE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_RECOVERY_CODE, value).apply()
+
+    /** claim-токен последнего заказа подписки: по нему забираем токен после оплаты. */
+    var pendingClaimToken: String
+        get() = prefs.getString(KEY_PENDING_CLAIM, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PENDING_CLAIM, value).apply()
 
     var isDevModeUnlocked: Boolean
         get() = prefs.getBoolean(KEY_DEV_MODE, false)

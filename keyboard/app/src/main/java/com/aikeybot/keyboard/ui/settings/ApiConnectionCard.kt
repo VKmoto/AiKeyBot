@@ -238,8 +238,17 @@ fun ApiConnectionCard(
                     ApiClient.deviceId = settingsManager.deviceId
                     scope.launch {
                         ApiClient.redeemPromo(promoCode.trim(), settingsManager.deviceId)
-                            .onSuccess { proUntil ->
-                                promoMessage = UiStrings.promoActivated(proUntil.take(10))
+                            .onSuccess { redeemed ->
+                                // Промокод выдаёт токен устройства — сохраняем, чтобы PRO работал.
+                                if (redeemed.token.isNotBlank()) {
+                                    settingsManager.deviceToken = redeemed.token
+                                    ApiClient.deviceToken = redeemed.token
+                                }
+                                if (redeemed.recovery_code.isNotBlank()) {
+                                    settingsManager.recoveryCode = redeemed.recovery_code
+                                }
+                                settingsManager.proUntil = redeemed.pro_until
+                                promoMessage = UiStrings.promoActivated(redeemed.pro_until.take(10))
                                 promoCode = ""
                                 runStatusCheck()
                             }

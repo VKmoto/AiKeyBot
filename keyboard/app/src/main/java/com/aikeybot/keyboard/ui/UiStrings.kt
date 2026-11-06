@@ -32,7 +32,7 @@ object UiStrings {
     val tariffStart get() = tr("Тариф START 🚀", "START plan 🚀")
     val enableStart get() = tr("Включить START", "Switch to START")
     val enablePro get() = tr("Включить PRO", "Switch to PRO")
-    val goPro get() = tr("Перейти на PRO (390 ₽)", "Upgrade to PRO (390 ₽)")
+    val goPro get() = tr("Перейти на PRO (100 ₽)", "Upgrade to PRO (100 ₽)")
     val activeUnlimited get() = tr("Активен безлимит", "Unlimited active")
     val proBenefits get() = tr(
         "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили.",
@@ -122,6 +122,35 @@ object UiStrings {
     val cancel get() = tr("Отмена", "Cancel")
     val back get() = tr("Назад", "Back")
     val choose get() = tr("Выбрать", "Choose")
+
+    // ---------- Подписка PRO ----------
+    val subscriptionTitle get() = tr("Подписка PRO", "PRO subscription")
+    val subscriptionOpen get() = tr("Открыть", "Open")
+    val subscriptionHint get() = tr(
+        "PRO привязан к устройству: 100 ₽ в месяц или 1000 ₽ в год. Telegram не нужен.",
+        "PRO is bound to the device: 100 ₽/month or 1000 ₽/year. No Telegram needed."
+    )
+    val subscriptionActive get() = tr("PRO активен", "PRO active")
+    val subscriptionInactive get() = tr("Тариф START", "START plan")
+    fun subscriptionUntil(date: String) = tr("PRO до $date", "PRO until $date")
+    val subscriptionMonth get() = tr("1 месяц — 100 ₽", "1 month — 100 ₽")
+    val subscriptionYear get() = tr("1 год — 1000 ₽", "1 year — 1000 ₽")
+    val subscriptionCheckPayment get() = tr("Я оплатил — проверить", "I paid — check")
+    val subscriptionPaid get() = tr("Оплата получена, PRO активирован", "Payment received, PRO activated")
+    val subscriptionPending get() = tr("Оплата ещё не пришла. Попробуйте через минуту.", "Payment not received yet. Try again in a minute.")
+    val subscriptionLinkError get() = tr("Не удалось создать заказ на оплату", "Could not create the payment order")
+    val subscriptionRecoveryTitle get() = tr("Код восстановления", "Recovery code")
+    val subscriptionRecoveryHint get() = tr(
+        "Сохраните код: он переносит PRO на новый телефон после переустановки или поломки.",
+        "Save the code: it moves PRO to a new phone after reinstall or replacement."
+    )
+    val subscriptionRecoveryEmpty get() = tr("Появится после первой оплаты", "Appears after the first payment")
+    val subscriptionRecoverLabel get() = tr("Ввести код восстановления", "Enter a recovery code")
+    val subscriptionRecoverButton get() = tr("Восстановить", "Restore")
+    val subscriptionRecovered get() = tr("PRO перенесён на это устройство", "PRO moved to this device")
+    val subscriptionRecoverCodeNotFound get() = tr("Код не найден — проверьте символы", "Code not found — check the characters")
+    val subscriptionRecoverUsed get() = tr("Код уже использован. Новый выдаётся после следующего платежа.", "The code was already used. A new one is issued after the next payment.")
+    val subscriptionRecoverInactive get() = tr("На устройстве, к которому привязан код, подписка не активна", "The subscription on the original device is not active")
 
     // ---------- Шаблоны ----------
     val template get() = tr("Шаблон", "Template")

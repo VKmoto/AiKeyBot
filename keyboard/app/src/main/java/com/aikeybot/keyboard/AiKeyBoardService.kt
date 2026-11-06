@@ -982,6 +982,7 @@ class AiKeyBoardService : InputMethodService(),
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.apiKey = settingsManager.apiKey
         ApiClient.deviceId = settingsManager.deviceId
+        ApiClient.deviceToken = settingsManager.deviceToken
     }
 
     /** Подставляет слово-подсказку вместо набранного префикса. */

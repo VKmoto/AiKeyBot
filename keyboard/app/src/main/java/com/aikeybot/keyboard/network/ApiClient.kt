@@ -61,7 +61,9 @@ data class SpeechToTextResponse(val text: String)
 data class StatusResponse(
     val ok: Boolean,
     val tier: String = "start",
-    val ai_configured: Boolean = false
+    val ai_configured: Boolean = false,
+    /** Дата окончания подписки PRO (ISO), если она активна. */
+    val pro_until: String? = null
 )
 
 data class AiCheckResponse(
@@ -86,7 +88,33 @@ data class PromoRedeemRequest(val code: String, val device_id: String)
 data class PromoRedeemResponse(
     val ok: Boolean,
     val pro_until: String = "",
-    val detail: String = ""
+    val detail: String = "",
+    /** Токен устройства: по нему подтверждается PRO. */
+    val token: String = "",
+    /** Код восстановления подписки на новое устройство. */
+    val recovery_code: String = ""
+)
+
+data class SubscribeRequest(val plan: String)
+data class SubscribeResponse(
+    val payment_url: String = "",
+    val claim_token: String = "",
+    val amount: Double = 0.0,
+    val days: Int = 0,
+    val plan: String = ""
+)
+data class SubscribeStatusRequest(val claim_token: String)
+data class SubscribeStatusResponse(
+    val status: String = "pending",
+    val token: String = "",
+    val pro_until: String = "",
+    val recovery_code: String = ""
+)
+data class RecoverRequest(val code: String)
+data class RecoverResponse(
+    val token: String = "",
+    val pro_until: String = "",
+    val recovery_code: String = ""
 )
 
 /** HTTP-ошибка сервера с кодом (401 — ключ, 403 — тариф, 502 — AI и т.п.). */
@@ -100,6 +128,8 @@ object ApiClient {
     var baseUrl: String = "https://aikeybot.ru/api/v1"
     var apiKey: String = ""
     var deviceId: String = ""
+    //: Токен устройства: доказывает право на PRO (см. подписку в настройках).
+    var deviceToken: String = ""
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()
     private val gson = Gson()
@@ -202,11 +232,35 @@ object ApiClient {
     }
 
     /** Активация промокода на 30 дней Pro для этого устройства. */
-    suspend fun redeemPromo(code: String, deviceId: String): Result<String> = withContext(Dispatchers.IO) {
-        postJson("/keyboard/promo/redeem", PromoRedeemRequest(code, deviceId)) {
-            gson.fromJson(it, PromoRedeemResponse::class.java).pro_until
+    suspend fun redeemPromo(code: String, deviceId: String): Result<PromoRedeemResponse> =
+        withContext(Dispatchers.IO) {
+            postJson("/keyboard/promo/redeem", PromoRedeemRequest(code, deviceId)) {
+                gson.fromJson(it, PromoRedeemResponse::class.java)
+            }
+        }
+
+    /** Создаёт заказ подписки PRO (month | year) и возвращает ссылку на оплату. */
+    suspend fun subscribe(plan: String): Result<SubscribeResponse> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/subscribe", SubscribeRequest(plan)) {
+            gson.fromJson(it, SubscribeResponse::class.java)
         }
     }
+
+    /** Опрос заказа: после оплаты отдаёт токен устройства и код восстановления. */
+    suspend fun subscribeStatus(claimToken: String): Result<SubscribeStatusResponse> =
+        withContext(Dispatchers.IO) {
+            postJson("/keyboard/subscribe/status", SubscribeStatusRequest(claimToken)) {
+                gson.fromJson(it, SubscribeStatusResponse::class.java)
+            }
+        }
+
+    /** Переносит подписку PRO на это устройство по коду восстановления. */
+    suspend fun recoverSubscription(code: String): Result<RecoverResponse> =
+        withContext(Dispatchers.IO) {
+            postJson("/keyboard/recover", RecoverRequest(code)) {
+                gson.fromJson(it, RecoverResponse::class.java)
+            }
+        }
 
     /**
      * Высокоточный STT Whisper с удалением паразитов и авто-эмодзи
@@ -227,6 +281,9 @@ object ApiClient {
             }
             if (deviceId.isNotBlank()) {
                 requestBuilder.addHeader("X-Device-Id", deviceId)
+            }
+            if (deviceToken.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $deviceToken")
             }
             val request = requestBuilder.build()
 
@@ -255,6 +312,9 @@ object ApiClient {
             if (deviceId.isNotBlank()) {
                 requestBuilder.addHeader("X-Device-Id", deviceId)
             }
+            if (deviceToken.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $deviceToken")
+            }
             val request = requestBuilder.build()
 
             val response = client.newCall(request).execute()
@@ -279,6 +339,9 @@ object ApiClient {
             }
             if (deviceId.isNotBlank()) {
                 requestBuilder.addHeader("X-Device-Id", deviceId)
+            }
+            if (deviceToken.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $deviceToken")
             }
             val response = client.newCall(requestBuilder.build()).execute()
             if (response.isSuccessful) {

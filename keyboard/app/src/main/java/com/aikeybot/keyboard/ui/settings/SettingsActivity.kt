@@ -258,6 +258,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 }
             }
 
+            // Подписка PRO на устройство (без Telegram и аккаунта)
+            SubscriptionCard(settingsManager = settingsManager, isDark = isDark)
+
             // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
             SettingsCategoryTitle(UiStrings.systemCategory)
             SettingsActionItem(

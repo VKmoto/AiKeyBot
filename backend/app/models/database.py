@@ -95,6 +95,56 @@ class PairingCode(Base):
     used_by_device: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class DeviceToken(Base):
+    """Долгоживущий токен устройства — доказательство права на PRO.
+
+    Выдаётся при активации подписки (оплата или промокод) и хранится на телефоне.
+    В базе лежит только хэш: утечка базы не даёт возможность пользоваться PRO.
+    """
+
+    __tablename__ = "device_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DeviceOrder(Base):
+    """Заказ подписки PRO на устройство: 100 ₽/мес или 1000 ₽/год."""
+
+    __tablename__ = "device_orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    plan: Mapped[str] = mapped_column(String(16), default="month")  # month | year
+    days: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 8))
+    currency: Mapped[str] = mapped_column(String(8), default="RUB")
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | paid
+    #: Секрет, по которому приложение забирает токен после оплаты.
+    claim_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RecoveryCode(Base):
+    """Код восстановления PRO: переносит подписку на новое устройство."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_by_device: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 class BotSetting(Base):
     """Настройки автоответчика владельца.
 

@@ -50,6 +50,14 @@
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Экран подписки PRO (привязана к устройству) -->
+        <activity
+            android:name=".ui.settings.SubscriptionActivity"
+            android:exported="false"
+            android:label="@string/activity_subscription"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Экран работы с шаблонами команд (/crypto и свои) -->
         <activity
             android:name=".ui.settings.TemplatesActivity"

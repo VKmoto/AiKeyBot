@@ -2,6 +2,7 @@
     <string name="app_name">AiKeyBot Keyboard</string>
     <string name="my_styles">Мои стили</string>
     <string name="activity_templates">Работа с шаблонами</string>
+    <string name="activity_subscription">Подписка PRO</string>
     <string name="keyboard_label">AiKeyBot AI Keyboard</string>
     <string name="accessibility_service_desc">Считывает текст сообщений в мессенджерах (Telegram, WhatsApp, VK и др.), чтобы клавиатура AiKeyBot могла предложить быстрые ответы без ручного копирования. Текст обрабатывается только внутри приложения и никуда не передаётся.</string>
 </resources>

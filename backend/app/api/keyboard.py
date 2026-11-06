@@ -10,13 +10,25 @@ import httpx
 import openai
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import Device, DeviceLink, KeyboardTemplate, PairingCode, PromoCode, User, utcnow
-from app.services import crypto
+from app.models.database import (
+    Device,
+    DeviceLink,
+    DeviceOrder,
+    DeviceToken,
+    KeyboardTemplate,
+    PairingCode,
+    PromoCode,
+    RecoveryCode,
+    User,
+    utcnow,
+)
+from app.services import crypto, subscription
+from app.services.payments import robokassa
 
 
 # ----------------------------------------------------------------------
@@ -120,6 +132,12 @@ async def resolve_device_pro(device_id: str | None) -> bool:
     return is_pro
 
 
+def invalidate_device_pro(device_id: str | None) -> None:
+    """Сбрасывает кэш PRO устройства после активации подписки/промокода."""
+    if device_id:
+        _device_pro_cache.pop(device_id, None)
+
+
 def clear_auth_caches() -> None:
     """Сбросить TTL-кэши тарифа/Pro (используется тестами и при смене тарифа)."""
     global _tier_cache
@@ -127,32 +145,112 @@ def clear_auth_caches() -> None:
     _device_pro_cache.clear()
 
 
+def bearer_token(authorization: str | None) -> str | None:
+    """Достаёт токен устройства из заголовка Authorization: Bearer <token>."""
+    if not authorization:
+        return None
+    scheme, _, value = authorization.partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    token = value.strip()
+    return token or None
+
+
+async def active_device_proof(
+    device_id: str | None,
+    token: str | None,
+) -> tuple[bool, "datetime | None"]:
+    """
+    Есть ли у устройства активный PRO и до какого числа.
+
+    Доказательство — токен устройства (в базе только хэш). Если токена нет,
+    остаётся совместимость: промокод, активированный на этом устройстве.
+    """
+    now = utcnow()
+
+    if token:
+        async with async_session() as session:
+            res = await session.execute(
+                select(DeviceToken).where(
+                    DeviceToken.token_hash == subscription.hash_secret(token),
+                    DeviceToken.revoked_at.is_(None),
+                )
+            )
+            device_token = res.scalar_one_or_none()
+            if device_token is not None:
+                res_dev = await session.execute(
+                    select(Device).where(Device.device_id == device_token.device_id)
+                )
+                device = res_dev.scalar_one_or_none()
+                if device is not None and subscription.is_active(device.pro_until, now):
+                    return True, device.pro_until
+                return False, None
+
+    # Совместимость: промокод на устройстве (без токена).
+    if await resolve_device_pro(device_id):
+        async with async_session() as session:
+            res = await session.execute(select(Device).where(Device.device_id == device_id))
+            device = res.scalar_one_or_none()
+        return True, device.pro_until if device else None
+
+    return False, None
+
+
+async def _grant_pro(session, device_id: str, days: int):
+    """Продлевает PRO устройству и возвращает новую дату окончания."""
+    now = utcnow()
+    res = await session.execute(select(Device).where(Device.device_id == device_id))
+    device = res.scalar_one_or_none()
+    if device is None:
+        device = Device(device_id=device_id, pro_until=subscription.extend_until(None, days, now))
+        session.add(device)
+    else:
+        device.pro_until = subscription.extend_until(device.pro_until, days, now)
+    return device.pro_until
+
+
+async def _issue_device_token(session, device_id: str) -> str:
+    """Выдаёт новый токен устройства (в базе — только хэш) и возвращает его клиенту."""
+    token = subscription.new_secret()
+    session.add(DeviceToken(device_id=device_id, token_hash=subscription.hash_secret(token)))
+    return token
+
+
+async def _issue_recovery_code(session, device_id: str) -> str:
+    """Выдаёт код восстановления подписки на новое устройство."""
+    code = subscription.new_recovery_code()
+    session.add(RecoveryCode(device_id=device_id, code_hash=subscription.hash_secret(code)))
+    return code
+
+
 async def require_pro(
     x_api_key: str = Header(default="", alias="X-API-Key"),
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
 ):
     """
-    Доступ только на тарифе Pro/business.
+    Доступ только с активной подпиской PRO на устройстве.
 
     - В development/testing доступ открыт (для локальной отладки).
-    - Устройство с активным промо-PRO получает Pro.
-    - MASTER_DEV_KEY даёт Pro без привязки к тарифу в БД (владелец/разработчик).
-    - Иначе тариф берётся из записи владельца; при 'start' — 403.
+    - MASTER_DEV_KEY даёт Pro без подписки (владелец/разработчик).
+    - Иначе нужен токен устройства с действующей подпиской
+      (или промокод, активированный на этом устройстве).
+    Никакой привязки к MASTER_TELEGRAM_ID в проверке тарифа больше нет:
+    PRO принадлежит устройству, а не владельцу бота.
     """
     if settings.APP_ENV in ("development", "testing"):
         return "pro"
-    if await resolve_device_pro(x_device_id):
-        return "pro"
-    if x_api_key == settings.MASTER_DEV_KEY:
+    if x_api_key and x_api_key == settings.MASTER_DEV_KEY:
         return "pro"
 
-    tier = await resolve_owner_tier()
-    if tier not in ("pro", "business"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Функция доступна только на тарифе Pro.",
-        )
-    return tier
+    is_pro, _until = await active_device_proof(x_device_id, bearer_token(authorization))
+    if is_pro:
+        return "pro"
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Функция доступна по подписке PRO. Оформить можно в настройках клавиатуры.",
+    )
 
 
 router = APIRouter(
@@ -324,6 +422,7 @@ async def run_template(
     payload: TemplateRequest,
     x_api_key: str = Header(default="", alias="X-API-Key"),
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
 ):
     """
     Выполняет шаблон, набранный в клавиатуре: встроенный или AI-промпт.
@@ -359,7 +458,9 @@ async def run_template(
         )
 
     # Промпт-шаблоны тратят токены — только Pro/business.
-    await require_pro(x_api_key=x_api_key, x_device_id=x_device_id)
+    await require_pro(
+        x_api_key=x_api_key, x_device_id=x_device_id, authorization=authorization
+    )
 
     answer = await _ai_complete(
         prompt=payload.prompt.strip(),
@@ -549,6 +650,8 @@ class StatusResponse(BaseModel):
     ok: bool
     tier: str
     ai_configured: bool
+    #: Дата окончания подписки PRO (ISO) — чтобы показать «PRO до …».
+    pro_until: str | None = None
 
 
 class AiCheckResponse(BaseModel):
@@ -557,21 +660,28 @@ class AiCheckResponse(BaseModel):
 
 
 @router.get("/status", response_model=StatusResponse)
-async def keyboard_status(x_device_id: str | None = Header(default=None, alias="X-Device-Id")):
+async def keyboard_status(
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+):
     """
-    Лёгкая проверка связи и ключа — для индикатора в настройках клавиатуры.
-    Тариф Pro может быть активирован на устройстве промокодом.
+    Лёгкая проверка связи и подписки — для индикатора в настройках клавиатуры.
+    Тариф берётся для этого устройства (токен или промокод), а не у владельца бота.
     """
-    tier = "pro" if await resolve_device_pro(x_device_id) else await resolve_owner_tier()
+    is_pro, pro_until = await active_device_proof(x_device_id, bearer_token(authorization))
     return StatusResponse(
         ok=True,
-        tier=tier,
+        tier="pro" if is_pro else "start",
         ai_configured=bool(settings.AI_API_KEY),
+        pro_until=pro_until.isoformat() if pro_until else None,
     )
 
 
 @router.post("/ai-check", response_model=AiCheckResponse)
-async def ai_check():
+async def ai_check(
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+):
     """
     Реальная проверка доступности AI: минимальный запрос к LLM.
     Возвращает 502 с причиной, если провайдер не ответил.
@@ -581,7 +691,8 @@ async def ai_check():
         system_prompt="Ответь одним словом: ok",
         model=settings.AI_FAST_MODEL,
     )
-    return AiCheckResponse(ok=True, tier=await resolve_owner_tier())
+    is_pro, _until = await active_device_proof(x_device_id, bearer_token(authorization))
+    return AiCheckResponse(ok=True, tier="pro" if is_pro else "start")
 
 
 class PlacesRequest(BaseModel):
@@ -683,6 +794,10 @@ class PromoRedeemResponse(BaseModel):
     ok: bool
     pro_until: str
     detail: str = ""
+    #: Токен устройства: по нему клавиатура подтверждает PRO.
+    token: str = ""
+    #: Код восстановления подписки на новое устройство.
+    recovery_code: str = ""
 
 
 @router.post("/promo/redeem", response_model=PromoRedeemResponse)
@@ -716,9 +831,228 @@ async def redeem_promo(payload: PromoRedeemRequest):
         else:
             device.pro_until = pro_until
 
+        token = await _issue_device_token(session, device_id)
+        recovery_code = await _issue_recovery_code(session, device_id)
+
         await session.commit()
 
-    return PromoRedeemResponse(ok=True, pro_until=pro_until.isoformat())
+    invalidate_device_pro(device_id)
+
+    return PromoRedeemResponse(
+        ok=True,
+        pro_until=pro_until.isoformat(),
+        token=token,
+        recovery_code=recovery_code,
+    )
+
+
+class SubscribeRequest(BaseModel):
+    """Тариф подписки: `month` (100 ₽ / 30 дней) или `year` (1000 ₽ / 365 дней)."""
+
+    plan: str = Field(default="month", max_length=16)
+
+
+class SubscribeResponse(BaseModel):
+    payment_url: str
+    #: Секрет заказа: по нему клавиатура заберёт токен после оплаты.
+    claim_token: str
+    amount: float
+    days: int
+    plan: str
+
+
+class SubscribeStatusRequest(BaseModel):
+    claim_token: str = Field(..., max_length=128)
+
+
+class SubscribeStatusResponse(BaseModel):
+    #: pending | paid
+    status: str = "pending"
+    token: str = ""
+    pro_until: str = ""
+    recovery_code: str = ""
+
+
+class RecoverRequest(BaseModel):
+    code: str = Field(..., max_length=32)
+
+
+class RecoverResponse(BaseModel):
+    token: str
+    pro_until: str
+    recovery_code: str
+
+
+@router.post("/subscribe", response_model=SubscribeResponse)
+async def subscribe(
+    payload: SubscribeRequest,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """Создаёт заказ подписки PRO для этого устройства и ссылку на оплату."""
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id.",
+        )
+
+    plan = subscription.get_plan(payload.plan)
+    if plan is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Неизвестный тариф. Доступны: month, year.",
+        )
+
+    invoice_id = robokassa.generate_invoice_id()
+    claim_token = subscription.new_secret()
+
+    async with async_session() as session:
+        session.add(
+            DeviceOrder(
+                invoice_id=invoice_id,
+                device_id=device_id,
+                plan=plan.key,
+                days=plan.days,
+                amount=plan.amount,
+                currency="RUB",
+                status="pending",
+                claim_hash=subscription.hash_secret(claim_token),
+            )
+        )
+        await session.commit()
+
+    payment_url = robokassa.generate_payment_link(
+        invoice_id=invoice_id,
+        amount=float(plan.amount),
+        description=f"AiKeyBot PRO — {plan.title}",
+    )
+    return SubscribeResponse(
+        payment_url=payment_url,
+        claim_token=claim_token,
+        amount=float(plan.amount),
+        days=plan.days,
+        plan=plan.key,
+    )
+
+
+@router.post("/subscribe/status", response_model=SubscribeStatusResponse)
+async def subscribe_status(payload: SubscribeStatusRequest):
+    """
+    Статус заказа подписки. После оплаты один раз выдаёт токен устройства
+    и код восстановления (дальше они хранятся на телефоне).
+    """
+    claim_hash = subscription.hash_secret(payload.claim_token)
+
+    async with async_session() as session:
+        res = await session.execute(
+            select(DeviceOrder).where(DeviceOrder.claim_hash == claim_hash)
+        )
+        order = res.scalar_one_or_none()
+        if order is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Заказ не найден.")
+        if order.status != "paid":
+            return SubscribeStatusResponse(status="pending")
+
+        if order.claimed_at is not None:
+            # Повторный опрос: секреты уже выданы, показываем только статус.
+            return SubscribeStatusResponse(status="paid")
+
+        token = await _issue_device_token(session, order.device_id)
+        recovery_code = await _issue_recovery_code(session, order.device_id)
+        order.claimed_at = utcnow()
+        await session.commit()
+
+        res_dev = await session.execute(select(Device).where(Device.device_id == order.device_id))
+        device = res_dev.scalar_one_or_none()
+
+    return SubscribeStatusResponse(
+        status="paid",
+        token=token,
+        pro_until=device.pro_until.isoformat() if device and device.pro_until else "",
+        recovery_code=recovery_code,
+    )
+
+
+@router.post("/recover", response_model=RecoverResponse)
+async def recover_subscription(
+    payload: RecoverRequest,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Переносит подписку PRO на это устройство по коду восстановления.
+
+    Старое устройство теряет PRO (его токены отзываются), новое получает
+    остаток подписки, свой токен и новый код восстановления.
+    """
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id.",
+        )
+
+    code = subscription.normalize_recovery_code(payload.code)
+    if not code:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Пустой код.")
+
+    now = utcnow()
+    async with async_session() as session:
+        res = await session.execute(
+            select(RecoveryCode).where(RecoveryCode.code_hash == subscription.hash_secret(code))
+        )
+        recovery = res.scalar_one_or_none()
+        if recovery is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Код не найден.")
+        if recovery.used_at is not None and (now - recovery.used_at) < timedelta(days=30):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Этот код уже использован. Новый выдаётся после следующего платежа.",
+            )
+
+        res_old = await session.execute(select(Device).where(Device.device_id == recovery.device_id))
+        old_device = res_old.scalar_one_or_none()
+        if old_device is None or not subscription.is_active(old_device.pro_until, now):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Подписка на устройстве, к которому привязан код, не активна.",
+            )
+
+        res_new = await session.execute(select(Device).where(Device.device_id == device_id))
+        new_device = res_new.scalar_one_or_none()
+
+        # Остаток подписки переезжает на новое устройство; если у него уже есть
+        # своя подписка — берём более позднюю дату, чтобы дни не сгорали.
+        candidates = [d for d in (old_device.pro_until, new_device.pro_until if new_device else None) if d]
+        target_until = max(candidates) if candidates else old_device.pro_until
+
+        if new_device is None:
+            new_device = Device(device_id=device_id, pro_until=target_until)
+            session.add(new_device)
+        else:
+            new_device.pro_until = target_until
+
+        old_device.pro_until = now
+        await session.execute(
+            update(DeviceToken)
+            .where(DeviceToken.device_id == old_device.device_id, DeviceToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+
+        token = await _issue_device_token(session, device_id)
+        recovery_code = await _issue_recovery_code(session, device_id)
+        recovery.used_at = now
+        recovery.used_by_device = device_id
+
+        await session.commit()
+
+    invalidate_device_pro(device_id)
+    invalidate_device_pro(recovery.device_id)
+
+    return RecoverResponse(
+        token=token,
+        pro_until=target_until.isoformat(),
+        recovery_code=recovery_code,
+    )
 
 
 class TierRequest(BaseModel):
