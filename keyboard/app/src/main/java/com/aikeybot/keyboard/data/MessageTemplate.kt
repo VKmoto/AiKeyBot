@@ -100,15 +100,22 @@ object Templates {
             isPrompt = isPrompt,
             isBuiltin = false
         )
-        // Убираем старую запись с этой командой (переименование или дубль),
-        // затем вставляем новую на то же место или в конец.
-        list.removeAll { it.command == normalizedCommand }
-        if (index in list.indices) {
-            list.add(index.coerceAtMost(list.size), updated)
+
+        // Редактируемая запись заменяется, а не добавляется рядом: убираем её саму
+        // и чужие шаблоны с той же командой (переименование в существующую команду).
+        val editing = index in list.indices
+        val kept = list.filterIndexed { position, template ->
+            position != index && template.command != normalizedCommand
+        }.toMutableList()
+
+        // Вставляем на прежнее место (с поправкой на удалённые дубли) или в конец.
+        val insertAt = if (editing) {
+            list.take(index).count { it.command != normalizedCommand }
         } else {
-            list.add(updated)
+            kept.size
         }
-        return sanitize(list)
+        kept.add(insertAt.coerceAtMost(kept.size), updated)
+        return sanitize(kept)
     }
 
     /** Удаляет свой шаблон по позиции; неверный индекс игнорируется. */

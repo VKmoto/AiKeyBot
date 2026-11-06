@@ -95,6 +95,32 @@ class TemplatesTest {
     }
 
     @Test
+    fun upsert_rename_keeps_position_and_does_not_duplicate() {
+        val list = listOf(
+            MessageTemplate("/a", "1"),
+            MessageTemplate("/b", "2"),
+            MessageTemplate("/c", "3")
+        )
+
+        // Переименование в середине: позиция сохраняется, старый не остаётся.
+        val renamed = Templates.upsert(list, 1, "/x", "2", false)
+        assertEquals(listOf("/a", "/x", "/c"), renamed.map { it.command })
+
+        // Переименование в уже существующую команду: дубля быть не должно.
+        val merged = Templates.upsert(list, 2, "/a", "3", false)
+        assertEquals(listOf("/b", "/a"), merged.map { it.command })
+    }
+
+    @Test
+    fun upsert_without_rename_changes_only_text() {
+        val list = listOf(MessageTemplate("/a", "1"), MessageTemplate("/b", "2"))
+        val updated = Templates.upsert(list, 1, "/b", "новый текст", true)
+        assertEquals(listOf("/a", "/b"), updated.map { it.command })
+        assertEquals("новый текст", updated[1].text)
+        assertTrue(updated[1].isPrompt)
+    }
+
+    @Test
     fun upsert_removes_template_when_text_is_cleared() {
         val list = Templates.upsert(emptyList(), -1, "/hello", "Привет!", false)
         assertEquals(emptyList<MessageTemplate>(), Templates.upsert(list, 0, "/hello", "  ", false))
