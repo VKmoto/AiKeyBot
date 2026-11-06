@@ -13,6 +13,8 @@ from app.models.database import (
     BusinessConnection,
     BotSetting,
     KeyboardTemplate,
+    DeviceLink,
+    PairingCode,
     Booking,
     Payment,
     BotMessage,
@@ -253,6 +255,74 @@ async def build_template_context(user_id: int) -> str:
     )
 
 
+#: Алфавит без похожих символов (нет O/0, I/1), чтобы код было легко ввести.
+PAIRING_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+PAIRING_CODE_LENGTH = 8
+PAIRING_CODE_TTL_MINUTES = 15
+
+
+async def create_pairing_code(user_id: int) -> str:
+    """Одноразовый код привязки клавиатуры, живёт 15 минут."""
+    async with async_session() as session:
+        for _ in range(5):
+            code = "".join(
+                secrets.choice(PAIRING_CODE_ALPHABET) for _ in range(PAIRING_CODE_LENGTH)
+            )
+            exists = await session.execute(select(PairingCode.id).where(PairingCode.code == code))
+            if exists.scalar_one_or_none() is not None:
+                continue
+            session.add(
+                PairingCode(
+                    code=code,
+                    user_id=user_id,
+                    expires_at=utcnow() + timedelta(minutes=PAIRING_CODE_TTL_MINUTES),
+                )
+            )
+            await session.commit()
+            return code
+    raise RuntimeError("Не удалось сгенерировать уникальный код привязки")
+
+
+async def show_link_screen(chat_id: int, telegram_id: int, code: str | None = None) -> None:
+    """Экран «Связать клавиатуру»: сколько устройств связано и код привязки."""
+    user = await get_user_by_telegram_id(telegram_id)
+    if user is None:
+        return
+
+    async with async_session() as session:
+        res = await session.execute(select(DeviceLink).where(DeviceLink.user_id == user.id))
+        devices = list(res.scalars().all())
+
+    kb = InlineKeyboardBuilder()
+    kb.button(text="🔗 Получить код", callback_data="link:new")
+    kb.button(text="◀️ Назад", callback_data="menu_main")
+    kb.adjust(1)
+
+    lines = [
+        "🔗 **Связь с клавиатурой**",
+        "",
+        f"Связанных клавиатур: **{len(devices)}**",
+        "",
+    ]
+    if code:
+        lines += [
+            f"Код для клавиатуры: `{code}`",
+            f"Одноразовый, действует {PAIRING_CODE_TTL_MINUTES} минут.",
+            "",
+            "Введите его в клавиатуре:",
+            "**Настройки → Работа с шаблонами → «Связать с ботом»**.",
+            "",
+            "После привязки шаблоны этого телефона будут попадать в автоответчик.",
+        ]
+    else:
+        lines += [
+            "Нажмите «🔗 Получить код» и введите его в настройках клавиатуры.",
+            "Так бот поймёт, что клавиатура принадлежит вам, и сможет использовать её шаблоны в ответах ИИ.",
+        ]
+
+    await send_menu(chat_id, "\n".join(lines), kb.as_markup())
+
+
 # ---------------------------------------------------------
 # Экраны меню владельца
 # ---------------------------------------------------------
@@ -269,9 +339,10 @@ async def show_main_menu(chat_id: int, telegram_id: int) -> None:
         text=f"🤖 Автоответчик: {'ВКЛ' if enabled else 'ВЫКЛ'}",
         callback_data="auto:screen",
     )
+    kb.button(text="🔗 Связать клавиатуру", callback_data="link:screen")
     kb.button(text="📅 Записи клиентов", callback_data="show_bookings")
     kb.button(text="📊 Саммари за сегодня", callback_data="generate_daily_summary")
-    kb.adjust(1, 1, 1, 1)
+    kb.adjust(1, 1, 2, 1)
 
     text = (
         f"👋 **AiKeyBot — Ваш персональный секретарь**\n\n"
@@ -589,6 +660,26 @@ async def cb_auto_toggle(callback: types.CallbackQuery):
         callback,
         "🟢 Автоответчик включён" if enabled else "🔴 Автоответчик выключен",
     )
+
+
+@business_router.callback_query(F.data == "link:screen")
+async def cb_link_screen(callback: types.CallbackQuery):
+    """Экран привязки клавиатуры."""
+    await show_link_screen(callback.message.chat.id, callback.from_user.id)
+    await safe_answer(callback)
+
+
+@business_router.callback_query(F.data == "link:new")
+async def cb_link_new(callback: types.CallbackQuery):
+    """Выдаёт одноразовый код привязки клавиатуры."""
+    user = await get_user_by_telegram_id(callback.from_user.id)
+    if user is None:
+        await safe_answer(callback, "Сначала отправьте /start для регистрации профиля.")
+        return
+
+    code = await create_pairing_code(user.id)
+    await show_link_screen(callback.message.chat.id, callback.from_user.id, code=code)
+    await safe_answer(callback, "Код готов — введите его в клавиатуре")
 
 
 @business_router.callback_query(F.data == "show_bookings")

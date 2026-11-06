@@ -10,7 +10,9 @@ from app.models.database import (
     BotSetting,
     BusinessConnection,
     Device,
+    DeviceLink,
     KeyboardTemplate,
+    PairingCode,
     Payment,
     PromoCode,
     User,
@@ -25,6 +27,8 @@ async def reset_db() -> None:
     async with async_session() as session:
         for model in (
             BotMessage,
+            DeviceLink,
+            PairingCode,
             KeyboardTemplate,
             BotSetting,
             PromoCode,

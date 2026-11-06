@@ -24,6 +24,7 @@ class SettingsManager(context: Context) {
         private const val KEY_CUSTOM_STYLES = "custom_styles"
         private const val KEY_TEMPLATES = "message_templates"
         private const val KEY_TEMPLATE_SYNC_AT = "template_sync_at"
+        private const val KEY_BOT_LINKED = "bot_linked"
         private const val KEY_TONE_USAGE = "tone_usage"
         private const val KEY_LANGUAGE_USAGE = "language_usage"
         private const val KEY_AUTO_EMOJI = "auto_emoji_enabled"
@@ -147,6 +148,11 @@ class SettingsManager(context: Context) {
             emptyList()
         }
     }
+
+    /** Привязана ли клавиатура к боту (локальный флаг для интерфейса). */
+    var botLinked: Boolean
+        get() = prefs.getBoolean(KEY_BOT_LINKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BOT_LINKED, value).apply()
 
     /** Когда шаблоны последний раз уходили на сервер (мс epoch); 0 — ещё не отправляли. */
     var lastTemplateSyncAt: Long

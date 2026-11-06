@@ -65,6 +65,36 @@ class KeyboardTemplate(Base):
     synced_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class DeviceLink(Base):
+    """Связь клавиатуры (device_id) с пользователем бота.
+
+    Опознание пользователя: одноразовый код из бота вводится в настройках
+    клавиатуры, после чего все шаблоны этого устройства привязываются к его
+    владельцу и автоответчик может их использовать.
+    """
+
+    __tablename__ = "device_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PairingCode(Base):
+    """Одноразовый код привязки клавиатуры (выдаётся в боте, живёт 15 минут)."""
+
+    __tablename__ = "pairing_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_by_device: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 class BotSetting(Base):
     """Настройки автоответчика владельца.
 

@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
 from app.core.db import async_session
-from app.models.database import Device, KeyboardTemplate, PromoCode, User, utcnow
+from app.models.database import Device, DeviceLink, KeyboardTemplate, PairingCode, PromoCode, User, utcnow
 from app.services import crypto
 
 
@@ -227,8 +227,17 @@ class SyncTemplatesRequest(BaseModel):
 
 class SyncTemplatesResponse(BaseModel):
     saved: int
-    #: true, если шаблоны привязаны к владельцу в боте (MASTER_TELEGRAM_ID).
+    #: true, если шаблоны привязаны к владельцу (по коду из бота или MASTER_TELEGRAM_ID).
     owner_linked: bool = False
+
+class LinkRequest(BaseModel):
+    """Код привязки, который бот выдал в личном чате."""
+
+    code: str = Field(..., max_length=32)
+
+class LinkResponse(BaseModel):
+    linked: bool
+    username: str | None = None
 
 class SpeechToTextResponse(BaseModel):
     text: str
@@ -378,14 +387,21 @@ async def sync_templates(
             detail="Не передан X-Device-Id: по нему шаблоны привязываются к устройству.",
         )
 
-    # Шаблоны принадлежат владельцу экосистемы, от имени которого отвечает бот.
+    # Шаблоны принадлежат владельцу, от имени которого отвечает бот: сначала
+    # смотрим связь устройства (код из бота), затем — MASTER_TELEGRAM_ID.
     owner: User | None = None
-    if settings.MASTER_TELEGRAM_ID:
-        async with async_session() as session:
-            res = await session.execute(
+    async with async_session() as session:
+        res_link = await session.execute(
+            select(User)
+            .join(DeviceLink, DeviceLink.user_id == User.id)
+            .where(DeviceLink.device_id == device_id)
+        )
+        owner = res_link.scalar_one_or_none()
+        if owner is None and settings.MASTER_TELEGRAM_ID:
+            res_master = await session.execute(
                 select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
             )
-            owner = res.scalar_one_or_none()
+            owner = res_master.scalar_one_or_none()
 
     saved = 0
     async with async_session() as session:
@@ -409,6 +425,77 @@ async def sync_templates(
         await session.commit()
 
     return SyncTemplatesResponse(saved=saved, owner_linked=owner is not None)
+
+
+@router.post("/link", response_model=LinkResponse)
+async def link_device(
+    payload: LinkRequest,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Привязывает клавиатуру к пользователю бота по одноразовому коду.
+
+    Код выдаётся в боте (меню «🔗 Связать клавиатуру») и живёт 15 минут.
+    После привязки шаблоны этого устройства попадают к владельцу.
+    """
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id.",
+        )
+
+    code = payload.code.strip().upper()
+    if not code:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Пустой код.")
+
+    async with async_session() as session:
+        res = await session.execute(select(PairingCode).where(PairingCode.code == code))
+        pairing = res.scalar_one_or_none()
+        if pairing is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Код не найден.")
+        if pairing.used_at is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Код уже использован.")
+        if pairing.expires_at < utcnow():
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="Код истёк.")
+
+        res_link = await session.execute(
+            select(DeviceLink).where(DeviceLink.device_id == device_id)
+        )
+        link = res_link.scalar_one_or_none()
+        if link is None:
+            session.add(DeviceLink(device_id=device_id, user_id=pairing.user_id))
+        else:
+            link.user_id = pairing.user_id
+
+        pairing.used_at = utcnow()
+        pairing.used_by_device = device_id
+        await session.commit()
+
+        res_user = await session.execute(select(User).where(User.id == pairing.user_id))
+        user = res_user.scalar_one_or_none()
+
+    return LinkResponse(linked=True, username=user.username if user else None)
+
+
+@router.get("/link", response_model=LinkResponse)
+async def link_status(
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """Связана ли эта клавиатура с пользователем бота."""
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        return LinkResponse(linked=False)
+
+    async with async_session() as session:
+        res = await session.execute(
+            select(User)
+            .join(DeviceLink, DeviceLink.user_id == User.id)
+            .where(DeviceLink.device_id == device_id)
+        )
+        user = res.scalar_one_or_none()
+
+    return LinkResponse(linked=user is not None, username=user.username if user else None)
 
 
 @router.post("/stt", response_model=SpeechToTextResponse, dependencies=[Depends(require_pro)])

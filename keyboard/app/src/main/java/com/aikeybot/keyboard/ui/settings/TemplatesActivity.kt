@@ -31,6 +31,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.MessageTemplate
+import com.aikeybot.keyboard.network.ApiClient
+import com.aikeybot.keyboard.network.ApiException
+import com.aikeybot.keyboard.network.KeyboardTemplateItem
+import kotlinx.coroutines.launch
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.data.Templates
 import com.aikeybot.keyboard.ui.UiStrings
@@ -67,9 +71,25 @@ private const val NEW_TEMPLATE_INDEX = -1
 @Composable
 private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var custom by remember { mutableStateOf(settingsManager.templates()) }
     var editorIndex by remember { mutableStateOf<Int?>(null) }
     var pendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
+    var linked by remember { mutableStateOf(settingsManager.botLinked) }
+    var linkCode by remember { mutableStateOf("") }
+    var linking by remember { mutableStateOf(false) }
+
+    /** Отдаёт шаблоны боту сразу после сохранения — не ждём суточной синхронизации. */
+    fun pushTemplatesNow() {
+        ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
+        settingsManager.lastTemplateSyncAt = System.currentTimeMillis()
+        val payload = custom.map {
+            KeyboardTemplateItem(command = it.command, text = it.text, is_prompt = it.isPrompt)
+        }
+        scope.launch { ApiClient.syncTemplates(payload) }
+    }
 
     fun commit(index: Int, command: String, text: String, isPrompt: Boolean) {
         val updated = Templates.upsert(custom, index, command, text, isPrompt)
@@ -77,6 +97,7 @@ private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
             settingsManager.saveTemplates(updated)
             custom = updated
             Toast.makeText(context, UiStrings.templateSaved, Toast.LENGTH_SHORT).show()
+            pushTemplatesNow()
         }
         editorIndex = null
     }
@@ -87,9 +108,34 @@ private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
             settingsManager.saveTemplates(updated)
             custom = updated
             Toast.makeText(context, UiStrings.templateDeleted, Toast.LENGTH_SHORT).show()
+            pushTemplatesNow()
         }
         pendingDeleteIndex = null
         editorIndex = null
+    }
+
+    fun link() {
+        val code = linkCode.trim()
+        if (code.isEmpty() || linking) return
+        linking = true
+        ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.apiKey = settingsManager.apiKey
+        ApiClient.deviceId = settingsManager.deviceId
+        scope.launch {
+            val result = ApiClient.linkDevice(code)
+            linking = false
+            result.onSuccess { response ->
+                if (response.linked) {
+                    settingsManager.botLinked = true
+                    linked = true
+                    linkCode = ""
+                    Toast.makeText(context, UiStrings.botLinkOk, Toast.LENGTH_SHORT).show()
+                    pushTemplatesNow()
+                }
+            }.onFailure { error ->
+                Toast.makeText(context, describeLinkError(error), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val editing = editorIndex
@@ -99,7 +145,12 @@ private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
             isDark = isDark,
             onAdd = { editorIndex = NEW_TEMPLATE_INDEX },
             onEdit = { index -> editorIndex = index },
-            onClose = { (context as? Activity)?.finish() }
+            onClose = { (context as? Activity)?.finish() },
+            linked = linked,
+            linkCode = linkCode,
+            linking = linking,
+            onLinkCodeChange = { linkCode = it },
+            onLink = { link() }
         )
     } else {
         val current = custom.getOrNull(editing)
@@ -141,7 +192,12 @@ private fun TemplatesListContent(
     isDark: Boolean,
     onAdd: () -> Unit,
     onEdit: (Int) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    linked: Boolean,
+    linkCode: String,
+    linking: Boolean,
+    onLinkCodeChange: (String) -> Unit,
+    onLink: () -> Unit
 ) {
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
@@ -169,6 +225,15 @@ private fun TemplatesListContent(
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            BotLinkCard(
+                linked = linked,
+                code = linkCode,
+                linking = linking,
+                onCodeChange = onLinkCodeChange,
+                onLink = onLink,
+                isDark = isDark
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Text(UiStrings.templatesHint, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -260,6 +325,75 @@ private fun TemplatesListContent(
             }
         }
     }
+}
+
+/**
+ * Карточка связи клавиатуры с ботом: статус, поле кода и кнопка.
+ *
+ * Код выдаёт бот в личном чате (меню «🔗 Связать клавиатуру»), он одноразовый
+ * и живёт 15 минут. После привязки шаблоны этого устройства уходят владельцу,
+ * и автоответчик может использовать их в ответах ИИ.
+ */
+@Composable
+private fun BotLinkCard(
+    linked: Boolean,
+    code: String,
+    linking: Boolean,
+    onCodeChange: (String) -> Unit,
+    onLink: () -> Unit,
+    isDark: Boolean
+) {
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(UiStrings.botLinkTitle, fontSize = 14.sp, color = textColor, modifier = Modifier.weight(1f))
+                Text(
+                    text = if (linked) UiStrings.botLinkLinked else UiStrings.botLinkNotLinked,
+                    fontSize = 12.sp,
+                    color = if (linked) SuccessGreen else RecordingRed
+                )
+            }
+            Text(UiStrings.botLinkHint, fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = onCodeChange,
+                    label = { Text(UiStrings.botLinkCodeLabel) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onLink() })
+                )
+                Button(onClick = onLink, enabled = code.isNotBlank() && !linking) {
+                    Text(UiStrings.botLinkButton, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Тексты ошибок привязки по коду ответа сервера. */
+private fun describeLinkError(error: Throwable): String = when {
+    error is ApiException && error.code == 404 -> UiStrings.botLinkNotFound
+    error is ApiException && error.code == 409 -> UiStrings.botLinkUsed
+    error is ApiException && error.code == 410 -> UiStrings.botLinkExpired
+    error is ApiException -> UiStrings.connCode(error.code)
+    else -> UiStrings.connNoNetwork
 }
 
 /** Черновик шаблона: читается только своим полем, чтобы набор не перерисовывал список. */

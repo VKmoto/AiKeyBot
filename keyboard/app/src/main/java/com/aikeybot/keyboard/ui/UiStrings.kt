@@ -132,6 +132,19 @@ object UiStrings {
         "Type a command in any chat and tap «Template» in the keyboard strip — the command is replaced by the result."
     )
     val templatesEmpty get() = tr("Своих шаблонов пока нет", "No custom templates yet")
+    val botLinkTitle get() = tr("Связь с ботом", "Bot connection")
+    val botLinkLinked get() = tr("Связано", "Linked")
+    val botLinkNotLinked get() = tr("Не связано", "Not linked")
+    val botLinkHint get() = tr(
+        "Код выдаёт бот: /start → 🔗 Связать клавиатуру. После привязки шаблоны этого устройства сможет использовать автоответчик.",
+        "The bot gives the code: /start → 🔗 Link keyboard. After that the auto-responder can use this device's templates."
+    )
+    val botLinkCodeLabel get() = tr("Код из бота", "Code from the bot")
+    val botLinkButton get() = tr("Связать", "Link")
+    val botLinkOk get() = tr("Клавиатура связана с ботом", "Keyboard linked to the bot")
+    val botLinkNotFound get() = tr("Код не найден — проверьте, что скопировали его из бота", "Code not found — check that you copied it from the bot")
+    val botLinkUsed get() = tr("Этот код уже использован — получите новый в боте", "This code was already used — get a new one in the bot")
+    val botLinkExpired get() = tr("Код истёк (15 минут) — получите новый в боте", "The code expired (15 minutes) — get a new one in the bot")
     val templateAdd get() = tr("Добавить шаблон", "Add template")
     val templateEditTitle get() = tr("Шаблон", "Template")
     val templateNewTitle get() = tr("Новый шаблон", "New template")

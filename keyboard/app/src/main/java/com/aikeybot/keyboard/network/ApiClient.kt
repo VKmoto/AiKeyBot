@@ -49,6 +49,13 @@ data class SyncTemplatesResponse(
     val owner_linked: Boolean = false
 )
 
+/** Код привязки из бота: связывает это устройство с пользователем бота. */
+data class LinkRequest(val code: String)
+data class LinkResponse(
+    val linked: Boolean = false,
+    val username: String? = null
+)
+
 data class SpeechToTextResponse(val text: String)
 
 data class StatusResponse(
@@ -162,6 +169,11 @@ object ApiClient {
                 gson.fromJson(it, SyncTemplatesResponse::class.java)
             }
         }
+
+    /** Привязывает клавиатуру к пользователю бота по одноразовому коду. */
+    suspend fun linkDevice(code: String): Result<LinkResponse> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/link", LinkRequest(code)) { gson.fromJson(it, LinkResponse::class.java) }
+    }
 
     /** Лёгкая проверка связи и валидности ключа (для индикатора в настройках). */
     suspend fun checkStatus(): Result<StatusResponse> = withContext(Dispatchers.IO) {

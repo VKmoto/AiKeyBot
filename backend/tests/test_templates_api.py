@@ -10,8 +10,10 @@ from app.core.ai import ai_router
 from app.core.config import settings
 from app.core.db import async_session
 from app.main import app
-from app.models.database import KeyboardTemplate, User
+from app.models.database import DeviceLink, KeyboardTemplate, PairingCode, User, utcnow
 from app.services import crypto
+from datetime import timedelta
+
 from tests.helpers import reset_db
 
 
@@ -359,3 +361,130 @@ async def test_bot_template_context_contains_crypto_and_custom(monkeypatch):
     assert "Bitcoin" in context
     assert "/hello" in context
     assert "Здравствуйте" in context
+
+
+# ---------------------------------------------------------
+# Привязка клавиатуры к пользователю бота
+# ---------------------------------------------------------
+
+async def _make_user(telegram_id: int = 999, username: str = "owner") -> User:
+    async with async_session() as session:
+        user = User(telegram_id=telegram_id, username=username, tier="pro")
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+
+async def _make_code(
+    user_id: int,
+    code: str = "ABCD1234",
+    ttl_minutes: int = 15,
+    used: bool = False,
+) -> None:
+    async with async_session() as session:
+        session.add(
+            PairingCode(
+                code=code,
+                user_id=user_id,
+                expires_at=utcnow() + timedelta(minutes=ttl_minutes),
+                used_at=utcnow() if used else None,
+            )
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_link_by_code_connects_device_to_user(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+    user = await _make_user()
+    await _make_code(user.id)
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/link",
+            headers={"X-Device-Id": "device-1"},
+            json={"code": "abcd1234"},
+        )
+        status = await client.get(
+            "/api/v1/keyboard/link", headers={"X-Device-Id": "device-1"}
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"linked": True, "username": "owner"}
+    assert status.json()["linked"] is True
+
+    async with async_session() as session:
+        link = (await session.execute(select(DeviceLink))).scalars().one()
+    assert link.device_id == "device-1"
+    assert link.user_id == user.id
+
+
+@pytest.mark.asyncio
+async def test_synced_templates_follow_the_linked_owner(monkeypatch):
+    """Без MASTER_TELEGRAM_ID владелец определяется по коду привязки."""
+    _testing(monkeypatch)
+    monkeypatch.setattr(settings, "MASTER_TELEGRAM_ID", 0)
+    await reset_db()
+    user = await _make_user()
+    await _make_code(user.id)
+
+    async with _client() as client:
+        await client.post(
+            "/api/v1/keyboard/link",
+            headers={"X-Device-Id": "device-1"},
+            json={"code": "ABCD1234"},
+        )
+        sync = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers={"X-Device-Id": "device-1"},
+            json={"templates": [{"command": "/hello", "text": "Привет!", "is_prompt": False}]},
+        )
+
+    assert sync.status_code == 200
+    assert sync.json()["owner_linked"] is True
+    async with async_session() as session:
+        row = (await session.execute(select(KeyboardTemplate))).scalars().one()
+    assert row.user_id == user.id
+
+
+@pytest.mark.asyncio
+async def test_link_errors(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+    user = await _make_user()
+    await _make_code(user.id, code="USEDCODE", used=True)
+    await _make_code(user.id, code="EXPIRED1", ttl_minutes=-1)
+
+    async with _client() as client:
+        unknown = await client.post(
+            "/api/v1/keyboard/link",
+            headers={"X-Device-Id": "device-1"},
+            json={"code": "NOSUCH12"},
+        )
+        used = await client.post(
+            "/api/v1/keyboard/link",
+            headers={"X-Device-Id": "device-1"},
+            json={"code": "usedcode"},
+        )
+        expired = await client.post(
+            "/api/v1/keyboard/link",
+            headers={"X-Device-Id": "device-1"},
+            json={"code": "EXPIRED1"},
+        )
+
+    assert unknown.status_code == 404
+    assert used.status_code == 409
+    assert expired.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_link_requires_device_id(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+
+    async with _client() as client:
+        response = await client.post("/api/v1/keyboard/link", json={"code": "ABCD1234"})
+
+    assert response.status_code == 400
