@@ -34,7 +34,7 @@ fun SmartActionRibbon(
     onFixSpelling: () -> Unit,
     onTranslateClick: () -> Unit,
     onToneClick: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onTemplateClick: () -> Unit,
     onWebSearch: () -> Unit,
     onPlacesClick: () -> Unit,
     onSmartReply: () -> Unit,
@@ -52,6 +52,15 @@ fun SmartActionRibbon(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Шаблоны — первыми: это не источник текста, а действие над командой.
+        ActionChip(
+            icon = "📄",
+            label = UiStrings.template,
+            accentColor = AiAccent,
+            onClick = onTemplateClick,
+            isDark = isDark
+        )
+
         if (isLoadingAi) {
             Box(
                 modifier = Modifier
@@ -116,13 +125,6 @@ fun SmartActionRibbon(
             isDark = isDark
         )
 
-        ActionChip(
-            icon = "⚙️",
-            label = UiStrings.settings,
-            accentColor = Color(0xFF9CA3AF),
-            onClick = onOpenSettings,
-            isDark = isDark
-        )
     }
 }
 
@@ -168,8 +170,7 @@ fun IncomingSourcesStrip(
     isRecordingVoice: Boolean,
     onSelect: (SourceSelection) -> Unit,
     onVoiceClick: () -> Unit,
-    isDark: Boolean = isSystemInDarkTheme(),
-    onTemplateClick: () -> Unit = {}
+    isDark: Boolean = isSystemInDarkTheme()
 ) {
     Row(
         modifier = Modifier
@@ -221,17 +222,7 @@ fun IncomingSourcesStrip(
             )
         }
 
-        // 4. Шаблоны: заменить набранную команду (/crypto, свои шаблоны).
-        SourceChip(
-            icon = "📄",
-            text = UiStrings.template,
-            selected = false,
-            enabled = true,
-            isDark = isDark,
-            onClick = onTemplateClick
-        )
-
-        // 5. Голос — самый правый: аудио как источник текста.
+        // 4. Голос — самый правый: аудио как источник текста.
         SourceChip(
             icon = if (isRecordingVoice) "⏹" else "🎙",
             text = if (isRecordingVoice) UiStrings.recordingShort else UiStrings.voice,
@@ -251,11 +242,11 @@ fun IncomingSourcesStrip(
 fun SuggestionStrip(
     suggestions: List<String>,
     onSuggestion: (String) -> Unit,
-    isDark: Boolean = isSystemInDarkTheme()
+    isDark: Boolean = isSystemInDarkTheme(),
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .height(40.dp)
             .background(if (isDark) DarkBackground else LightBackground)
             .horizontalScroll(rememberScrollState())

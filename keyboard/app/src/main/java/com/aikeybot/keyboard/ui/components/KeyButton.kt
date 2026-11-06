@@ -5,6 +5,7 @@ import com.aikeybot.keyboard.ui.UiStrings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -128,15 +133,53 @@ fun KeyButton(
             KeyAction.DELETE -> "⌫"
             KeyAction.SHIFT -> "⇧"
             KeyAction.ENTER -> "↵"
-            KeyAction.SPACE -> "😊"
+            KeyAction.SETTINGS -> "⚙"
+            KeyAction.SPACE -> " "
             else -> displayLetter.ifEmpty { key.primaryText }
         }
 
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = if (key.action == KeyAction.SPACE) 20.sp else letterFontSize,
-            fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+        if (key.action == KeyAction.SPACE) {
+            // Подсказка долгого нажатия: смайлик в стиле нашего глобуса —
+            // голубой и полупрозрачный, чтобы не спорить с текстом клавиш.
+            SpaceHint(color = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f))
+        } else {
+            Text(
+                text = label,
+                color = textColor,
+                fontSize = letterFontSize,
+                fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+            )
+        }
+    }
+}
+
+/** Голубой полупрозрачный смайлик на пробеле: круг-глобус, глаза и улыбка. */
+@Composable
+private fun SpaceHint(color: Color) {
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val radius = size.minDimension * 0.4f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val stroke = 1.4.dp.toPx()
+
+        drawCircle(color = color, radius = radius, center = center, style = Stroke(width = stroke))
+        drawCircle(
+            color = color,
+            radius = 1.5.dp.toPx(),
+            center = Offset(center.x - radius * 0.36f, center.y - radius * 0.22f)
+        )
+        drawCircle(
+            color = color,
+            radius = 1.5.dp.toPx(),
+            center = Offset(center.x + radius * 0.36f, center.y - radius * 0.22f)
+        )
+        drawArc(
+            color = color,
+            startAngle = 30f,
+            sweepAngle = 120f,
+            useCenter = false,
+            topLeft = Offset(center.x - radius * 0.55f, center.y - radius * 0.2f),
+            size = Size(radius * 1.1f, radius * 0.9f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
         )
     }
 }

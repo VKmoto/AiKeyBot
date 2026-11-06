@@ -26,6 +26,7 @@ import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
 import com.aikeybot.keyboard.swipe.swipeInput
 import com.aikeybot.keyboard.ui.components.*
+import com.aikeybot.keyboard.ui.theme.AiAccent
 import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
 
@@ -110,18 +111,34 @@ fun KeyboardMainView(
                         }
                     }
                 } else if (selectedSource == null) {
-                    SuggestionStrip(
-                        suggestions = suggestions,
-                        onSuggestion = onSuggestionClick,
-                        isDark = isDark
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SuggestionStrip(
+                            suggestions = suggestions,
+                            onSuggestion = onSuggestionClick,
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // Шаблоны остаются доступны даже без выбранного источника:
+                        // команда ищется в поле ввода, а если её там нет — в источнике.
+                        ActionChip(
+                            icon = "📄",
+                            label = UiStrings.template,
+                            accentColor = AiAccent,
+                            onClick = onTemplateClick,
+                            isDark = isDark
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
                 } else {
                     SmartActionRibbon(
                         isLoadingAi = isLoadingAi,
                         onFixSpelling = onFixSpelling,
                         onTranslateClick = onOpenTranslateSheet,
                         onToneClick = onOpenToneSheet,
-                        onOpenSettings = onOpenSettings,
+                        onTemplateClick = onTemplateClick,
                         onWebSearch = onWebSearch,
                         onPlacesClick = onPlacesClick,
                         onSmartReply = onSmartReply,
@@ -139,8 +156,7 @@ fun KeyboardMainView(
                 isRecordingVoice = isRecordingVoice,
                 onSelect = onSelectSource,
                 onVoiceClick = onVoiceToggle,
-                isDark = isDark,
-                onTemplateClick = onTemplateClick
+                isDark = isDark
             )
 
             Spacer(modifier = Modifier.height(2.dp))

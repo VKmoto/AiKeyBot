@@ -139,6 +139,21 @@ object Templates {
      */
     data class CommandMatch(val command: String, val typedLength: Int)
 
+    /**
+     * Команда шаблона, найденная в произвольном тексте (например, в выбранном источнике).
+     *
+     * Возвращает последнюю известную команду: в сообщении их может быть несколько,
+     * и последняя — та, которую пользователь цитирует.
+     */
+    fun commandIn(custom: List<MessageTemplate>, text: String): String? {
+        if (text.isBlank()) return null
+        val known = all(custom).map { it.command }.toSet()
+        return Regex("/[A-Za-z0-9_]+")
+            .findAll(text)
+            .mapNotNull { normalizeCommand(it.value) }
+            .lastOrNull { it in known }
+    }
+
     fun extractCommand(textBeforeCursor: String): CommandMatch? {
         if (textBeforeCursor.isBlank()) return null
         val match = Regex("(\\S+)\\s*$").find(textBeforeCursor) ?: return null

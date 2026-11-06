@@ -20,6 +20,7 @@ import com.aikeybot.keyboard.network.ApiException
 import com.aikeybot.keyboard.ui.UiStrings
 import com.aikeybot.keyboard.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Карточка связи с сервером.
@@ -54,27 +55,53 @@ fun ApiConnectionCard(
         ApiClient.deviceToken = settingsManager.deviceToken
     }
 
+    fun applyStatus(status: com.aikeybot.keyboard.network.StatusResponse) {
+        statusOk = true
+        statusText = UiStrings.serverPlan(status.tier.uppercase())
+        onServerTierChanged(status.tier)
+        onOwnerChanged(status.owner)
+        settingsManager.isOwnerDevice = status.owner
+        if (!status.pro_until.isNullOrBlank()) settingsManager.proUntil = status.pro_until
+    }
+
+    suspend fun registerFreshKey() {
+        settingsManager.apiKey = ""
+        ApiClient.registerDevice().onSuccess { registered ->
+            if (registered.isNotBlank()) settingsManager.apiKey = registered
+        }
+    }
+
     suspend fun runStatusCheck() {
-        // Первый запуск: получаем персональный ключ устройства, общего в сборке нет.
-        if (settingsManager.apiKey.isBlank()) {
-            ApiClient.registerDevice().onSuccess { registered ->
-                if (registered.isNotBlank()) settingsManager.apiKey = registered
-            }
+        // Первый запуск или ключ отвергнут сервером — получаем персональный ключ.
+        if (settingsManager.apiKey.isBlank() || ApiClient.apiKeyInvalid) {
+            ApiClient.apiKeyInvalid = false
+            registerFreshKey()
         }
         configureApi()
-        ApiClient.checkStatus()
-            .onSuccess { status ->
-                statusOk = true
-                statusText = UiStrings.serverPlan(status.tier.uppercase())
-                onServerTierChanged(status.tier)
-                onOwnerChanged(status.owner)
-                settingsManager.isOwnerDevice = status.owner
-                if (!status.pro_until.isNullOrBlank()) settingsManager.proUntil = status.pro_until
-            }
-            .onFailure { error ->
-                statusOk = false
-                statusText = describeConnectionError(error)
-            }
+
+        val first = ApiClient.checkStatus()
+        val status = first.getOrNull()
+        if (status != null) {
+            applyStatus(status)
+            return
+        }
+
+        val error = first.exceptionOrNull()
+        if (error is ApiException && error.code == 401) {
+            // Ключ не принят (например, после смены схемы авторизации): берём новый.
+            registerFreshKey()
+            configureApi()
+            ApiClient.checkStatus()
+                .onSuccess { applyStatus(it) }
+                .onFailure { failure ->
+                    statusOk = false
+                    statusText = describeConnectionError(failure)
+                }
+            return
+        }
+
+        statusOk = false
+        statusText = describeConnectionError(error ?: IllegalStateException())
     }
 
     LaunchedEffect(Unit) { runStatusCheck() }
@@ -120,23 +147,34 @@ fun ApiConnectionCard(
                 }
                 TextButton(
                     onClick = {
-                        if (!isCheckingAi) {
-                            isCheckingAi = true
-                            aiMessage = null
-                            configureApi()
-                            scope.launch {
-                                ApiClient.checkAi()
-                                    .onSuccess { aiMessage = UiStrings.aiOk }
-                                    .onFailure { error -> aiMessage = UiStrings.aiError(error.message) }
-                                isCheckingAi = false
+                        if (isCheckingAi) return@TextButton
+                        isCheckingAi = true
+                        aiMessage = UiStrings.checkingAi
+                        // Сразу показываем, что запрос пошёл: иначе при таймауте
+                        // выглядит как «нажал и ничего не произошло».
+                        Toast.makeText(context, UiStrings.checkingAi, Toast.LENGTH_SHORT).show()
+                        configureApi()
+                        scope.launch {
+                            val result = try {
+                                withTimeoutOrNull(25_000L) { ApiClient.checkAi() }
+                            } catch (error: Exception) {
+                                Result.failure(error)
                             }
+                            val message = when {
+                                result == null -> UiStrings.aiTimeout
+                                result.isSuccess -> UiStrings.aiOk
+                                else -> UiStrings.aiError(result.exceptionOrNull()?.message)
+                            }
+                            aiMessage = message
+                            isCheckingAi = false
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                     },
                     enabled = !isCheckingAi,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) {
                     Text(
-                        text = if (isCheckingAi) UiStrings.checking else UiStrings.checkAi,
+                        text = if (isCheckingAi) UiStrings.checkingAi else UiStrings.checkAi,
                         fontSize = 12.sp
                     )
                 }

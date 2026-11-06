@@ -30,6 +30,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aikeybot.keyboard.audio.VoiceRecorder
 import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.data.IncomingContextRepository
+import com.aikeybot.keyboard.data.MessageTemplate
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.data.Templates
 import com.aikeybot.keyboard.model.*
@@ -360,6 +361,13 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun handleKeyPress(key: KeyModel) {
         if (symbolVariantsState.value.isNotEmpty()) symbolVariantsState.value = emptyList()
+
+        // Настройки — всегда в нижней строке и работают без InputConnection.
+        if (key.action == KeyAction.SETTINGS) {
+            openSettingsScreen()
+            return
+        }
+
         val ic: InputConnection = currentInputConnection ?: return
 
         when (key.action) {
@@ -810,25 +818,44 @@ class AiKeyBoardService : InputMethodService(),
             ?.getTextBeforeCursor(INPUT_SOURCE_LIMIT, 0)
             ?.toString()
             .orEmpty()
-        val match = Templates.extractCommand(before)
-        if (match == null) {
+
+        // 1. Набранная команда перед курсором: заменяем её результатом.
+        val typed = Templates.extractCommand(before)
+        if (typed != null) {
+            val template = Templates.find(settingsManager.templates(), typed.command)
+            if (template == null) {
+                Toast.makeText(this, UiStrings.templateNotFound(typed.command), Toast.LENGTH_SHORT).show()
+                return
+            }
+            applyTemplate(template, typed.typedLength)
+            return
+        }
+
+        // 2. В поле команды нет — ищем её в выбранном источнике (буфер/сообщение/поле).
+        val sourceText = selectedSource.value?.text
+        if (sourceText.isNullOrBlank()) {
             Toast.makeText(this, UiStrings.templateTypeCommand, Toast.LENGTH_SHORT).show()
             return
         }
-
-        val template = Templates.find(settingsManager.templates(), match.command)
+        val command = Templates.commandIn(settingsManager.templates(), sourceText)
+        val template = command?.let { Templates.find(settingsManager.templates(), it) }
         if (template == null) {
-            Toast.makeText(this, UiStrings.templateNotFound(match.command), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.templateSourceNoCommand, Toast.LENGTH_SHORT).show()
             return
         }
+        // Источник не меняем: результат вставляется в позицию курсора.
+        applyTemplate(template, typedLength = 0)
+    }
 
+    /** Выполняет шаблон и вставляет результат вместо [typedLength] символов перед курсором. */
+    private fun applyTemplate(template: MessageTemplate, typedLength: Int) {
         if (template.isBuiltin || template.isPrompt) {
             isLoadingAi.value = true
             serviceScope.launch {
                 val result = ApiClient.runTemplate(template.command, template.text, template.isPrompt)
                 isLoadingAi.value = false
                 result.onSuccess { text ->
-                    replaceTypedCommand(match.typedLength, text)
+                    replaceTypedCommand(typedLength, text)
                     Toast.makeText(
                         this@AiKeyBoardService,
                         UiStrings.templateApplied(template.command),
@@ -845,7 +872,7 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
 
-        replaceTypedCommand(match.typedLength, template.text)
+        replaceTypedCommand(typedLength, template.text)
     }
 
     /** Заменяет набранную команду (и пробелы после неё) результатом шаблона. */
@@ -989,8 +1016,15 @@ class AiKeyBoardService : InputMethodService(),
      * приложение получает свой постоянный ключ и хранит его в настройках.
      */
     private fun ensureApiKey() {
-        if (settingsManager.apiKey.isNotBlank()) return
+        // Сервер мог отвергнуть старый ключ (например, после смены схемы авторизации):
+        // тогда регистрируемся заново, иначе клавиатура молча получала бы 401.
+        val rejected = ApiClient.apiKeyInvalid
+        if (settingsManager.apiKey.isNotBlank() && !rejected) return
         if (apiKeyRegistrationInFlight) return
+        if (rejected) {
+            ApiClient.apiKeyInvalid = false
+            settingsManager.apiKey = ""
+        }
         apiKeyRegistrationInFlight = true
         ApiClient.baseUrl = settingsManager.serverUrl
         ApiClient.deviceId = settingsManager.deviceId

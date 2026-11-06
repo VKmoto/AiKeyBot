@@ -14,7 +14,8 @@ enum class KeyAction {
     SWITCH_TO_MORE_SYMBOLS,
     SWITCH_TO_LETTERS,
     VOICE_INPUT,
-    AI_MENU
+    AI_MENU,
+    SETTINGS
 }
 
 /**

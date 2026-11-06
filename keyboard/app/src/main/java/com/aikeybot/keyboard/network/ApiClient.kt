@@ -132,6 +132,8 @@ object ApiClient {
     var deviceId: String = ""
     //: Токен устройства: доказывает право на PRO (см. подписку в настройках).
     var deviceToken: String = ""
+    //: Сервер отверг ключ (401) — при следующем показе ввода возьмём новый.
+    @Volatile var apiKeyInvalid: Boolean = false
     private val JSON = "application/json; charset=utf-8".toMediaType()
     private val AUDIO_WAV = "audio/wav".toMediaType()
     private val gson = Gson()
@@ -139,6 +141,7 @@ object ApiClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
     /**
@@ -306,6 +309,7 @@ object ApiClient {
                 val parsed = gson.fromJson(body, SpeechToTextResponse::class.java)
                 Result.success(parsed.text)
             } else {
+                if (response.code == 401) apiKeyInvalid = true
                 Result.failure(ApiException(response.code, "HTTP ${response.code}: ${response.message}"))
             }
         } catch (e: Exception) {
@@ -335,6 +339,7 @@ object ApiClient {
                 val responseStr = response.body?.string() ?: ""
                 Result.success(parser(responseStr))
             } else {
+                if (response.code == 401) apiKeyInvalid = true
                 Result.failure(ApiException(response.code, response.body?.string() ?: ""))
             }
         } catch (e: Exception) {
@@ -361,6 +366,7 @@ object ApiClient {
                 val body = response.body?.string() ?: ""
                 Result.success(parser(body))
             } else {
+                if (response.code == 401) apiKeyInvalid = true
                 Result.failure(ApiException(response.code, response.body?.string() ?: ""))
             }
         } catch (e: Exception) {
