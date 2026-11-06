@@ -8,6 +8,7 @@
 *.key
 *.keystore
 *.jks
+*.b64
 
 # Python / Backend
 *.db
