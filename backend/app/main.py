@@ -8,6 +8,7 @@ from aiogram.types import Update
 from app.core.config import settings
 from app.core.db import init_db
 from app.bot.bot import bot, dp
+from app.api.keyboard import public_router as keyboard_public_router
 from app.api.keyboard import router as keyboard_router
 from app.api.payments import router as payments_router
 
@@ -66,12 +67,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.6.0",
+    version="0.6.1",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
 
 # Подключение роутеров клавиатуры и платежей
+app.include_router(keyboard_public_router, prefix="/api/v1")
 app.include_router(keyboard_router, prefix="/api/v1")
 app.include_router(payments_router, prefix="/api/v1")
 

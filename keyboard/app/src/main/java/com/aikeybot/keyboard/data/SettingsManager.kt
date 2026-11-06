@@ -42,7 +42,9 @@ class SettingsManager(context: Context) {
         // Прод-настройки по умолчанию. Можно изменить в настройках клавиатуры.
         // Ключ клиента (X-API-Key) должен совпадать с SECRET_KEY на сервере.
         private const val DEFAULT_SERVER_URL = "https://aikeybot.ru/api/v1"
-        private const val DEFAULT_API_KEY = "fed39faeb5fc3d6faf435a5bd717526606ec0c6dc0763da2"
+        // Общего ключа в сборке нет: при первом запуске выдаётся персональный
+        // ключ устройства (см. ApiClient.registerDevice и /keyboard/register).
+        private const val DEFAULT_API_KEY = ""
     }
 
     /**

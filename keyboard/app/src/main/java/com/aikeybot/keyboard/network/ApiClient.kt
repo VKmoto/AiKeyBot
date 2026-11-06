@@ -110,6 +110,9 @@ data class SubscribeStatusResponse(
     val pro_until: String = "",
     val recovery_code: String = ""
 )
+data class RegisterResponse(val api_key: String = "")
+data class DevTierRequest(val tier: String)
+data class DevTierResponse(val tier: String = "")
 data class RecoverRequest(val code: String)
 data class RecoverResponse(
     val token: String = "",
@@ -221,6 +224,23 @@ object ApiClient {
     suspend fun setTier(tier: String): Result<String> = withContext(Dispatchers.IO) {
         postJson("/keyboard/tier", TierRequest(tier)) {
             gson.fromJson(it, TierResponse::class.java).tier
+        }
+    }
+
+    /**
+     * Персональный постоянный ключ устройства (выдаётся при первом запуске).
+     * Приходит один раз — хранится в настройках, в базе остаётся только хэш.
+     */
+    suspend fun registerDevice(): Result<String> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/register", Unit) {
+            gson.fromJson(it, RegisterResponse::class.java).api_key
+        }
+    }
+
+    /** Dev-Mode владельца: принудительный тариф для этого устройства (нужен мастер-ключ). */
+    suspend fun setDevTier(tier: String): Result<String> = withContext(Dispatchers.IO) {
+        postJson("/keyboard/dev-tier", DevTierRequest(tier)) {
+            gson.fromJson(it, DevTierResponse::class.java).tier
         }
     }
 

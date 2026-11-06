@@ -207,8 +207,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                                     ApiClient.baseUrl = settingsManager.serverUrl
                                     ApiClient.apiKey = settingsManager.apiKey
                                     ApiClient.deviceId = settingsManager.deviceId
+                                    ApiClient.deviceToken = settingsManager.deviceToken
                                     scope.launch {
-                                        ApiClient.setTier(newTier)
+                                        ApiClient.setDevTier(newTier)
                                             .onSuccess { applied ->
                                                 userTier = applied
                                                 settingsManager.userTier = applied
@@ -255,6 +256,16 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                         fontSize = 11.sp,
                         color = textColor.copy(alpha = 0.7f)
                     )
+
+                    // В Dev-Mode показываем id устройства: по нему включается тариф
+                    // снаружи (POST /keyboard/dev-tier) и видно, какое устройство выбрано.
+                    if (isDevUnlocked) {
+                        Text(
+                            text = "device_id: ${settingsManager.deviceId}",
+                            fontSize = 9.sp,
+                            color = textColor.copy(alpha = 0.45f)
+                        )
+                    }
                 }
             }
 

@@ -112,6 +112,37 @@ class DeviceToken(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class DeviceApiKey(Base):
+    """Персональный ключ устройства вместо общего SECRET_KEY из сборки.
+
+    Выдаётся при первом запуске (`POST /keyboard/register`) и живёт постоянно:
+    в базе только хэш, на телефоне — сам ключ. При смене ключа старый отзывается.
+    """
+
+    __tablename__ = "device_api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), index=True)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DeviceOverride(Base):
+    """Dev-Mode владельца: принудительный тариф для одного устройства.
+
+    Нужен, чтобы тестировать Start и Pro на своём телефоне, не трогая
+    оплаченную подписку и не завися от MASTER_DEV_KEY в проверке PRO.
+    """
+
+    __tablename__ = "device_overrides"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    tier: Mapped[str] = mapped_column(String(16), default="pro")  # start | pro
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class DeviceOrder(Base):
     """Заказ подписки PRO на устройство: 100 ₽/мес или 1000 ₽/год."""
 

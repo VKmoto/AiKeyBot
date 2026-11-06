@@ -8,7 +8,7 @@ from datetime import timedelta
 import aiofiles
 import httpx
 import openai
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 
@@ -17,8 +17,10 @@ from app.core.config import settings
 from app.core.db import async_session
 from app.models.database import (
     Device,
+    DeviceApiKey,
     DeviceLink,
     DeviceOrder,
+    DeviceOverride,
     DeviceToken,
     KeyboardTemplate,
     PairingCode,
@@ -52,25 +54,69 @@ def _rate_limit_allow(key: str) -> bool:
     return True
 
 
+#: Отдельный лимит на выдачу персональных ключей (по IP), чтобы не «наплодить» их.
+_register_hits: dict[str, collections.deque] = {}
+_REGISTER_LIMIT_PER_HOUR = 20
+
+
+def _register_allowed(ip: str) -> bool:
+    now = time.monotonic()
+    with _rate_lock:
+        dq = _register_hits.setdefault(ip, collections.deque())
+        while dq and dq[0] <= now - 3600:
+            dq.popleft()
+        if len(dq) >= _REGISTER_LIMIT_PER_HOUR:
+            return False
+        dq.append(now)
+    return True
+
+
 # ----------------------------------------------------------------------
 # Авторизация и тарифы
 # ----------------------------------------------------------------------
+async def _is_registered_device_key(api_key: str) -> bool:
+    """Ключ выдан этому устройству при первом запуске (в базе только хэш)."""
+    async with async_session() as session:
+        res = await session.execute(
+            select(DeviceApiKey.id).where(
+                DeviceApiKey.key_hash == subscription.hash_secret(api_key),
+                DeviceApiKey.revoked_at.is_(None),
+            )
+        )
+        return res.scalar_one_or_none() is not None
+
+
 async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-API-Key")):
     """
     Авторизация запросов клавиатуры + защита от расходования AI-токенов.
 
-    В production (по умолчанию) требуется заголовок X-API-Key (SECRET_KEY или
-    MASTER_DEV_KEY) и действует rate limiting. В development/testing обе проверки
-    отключены для удобства локальной разработки и тестов.
+    В production нужен X-API-Key, и он бывает трёх видов:
+      * персональный ключ устройства (выдаётся при первом запуске, постоянный);
+      * MASTER_DEV_KEY — ключ владельца/администратора;
+      * SECRET_KEY — только в переходный период (ALLOW_LEGACY_API_KEY), чтобы
+        старые сборки не отвалились до обновления.
+    В development/testing проверки отключены для локальной отладки.
     """
     if settings.APP_ENV in ("development", "testing"):
         return True
 
-    valid_keys = {settings.SECRET_KEY, settings.MASTER_DEV_KEY}
-    if not x_api_key or x_api_key not in valid_keys:
+    key = (x_api_key or "").strip()
+    if not key:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверный или отсутствующий ключ авторизации API клавиатуры (X-API-Key).",
+        )
+
+    is_master = bool(settings.MASTER_DEV_KEY) and key == settings.MASTER_DEV_KEY
+    is_legacy = (
+        settings.ALLOW_LEGACY_API_KEY
+        and bool(settings.SECRET_KEY)
+        and key == settings.SECRET_KEY
+    )
+    if not is_master and not is_legacy and not await _is_registered_device_key(key):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный ключ авторизации API клавиатуры (X-API-Key).",
         )
 
     if settings.RATE_LIMIT_ENABLED and not _rate_limit_allow(f"kb:{x_api_key}"):
@@ -196,6 +242,17 @@ async def active_device_proof(
     return False, None
 
 
+async def device_override_tier(device_id: str | None) -> str | None:
+    """Принудительный тариф Dev-Mode для устройства: 'start' | 'pro' | None."""
+    if not device_id:
+        return None
+    async with async_session() as session:
+        res = await session.execute(
+            select(DeviceOverride.tier).where(DeviceOverride.device_id == device_id)
+        )
+        return res.scalar_one_or_none()
+
+
 async def _grant_pro(session, device_id: str, days: int):
     """Продлевает PRO устройству и возвращает новую дату окончания."""
     now = utcnow()
@@ -240,6 +297,18 @@ async def require_pro(
     """
     if settings.APP_ENV in ("development", "testing"):
         return "pro"
+
+    # Dev-Mode владельца: принудительный тариф устройства сильнее всего остального,
+    # чтобы можно было тестировать START на своём телефоне, имея MASTER_DEV_KEY.
+    override = await device_override_tier(x_device_id)
+    if override is not None:
+        if override == "pro":
+            return "pro"
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="В Dev-Mode включён тариф START.",
+        )
+
     if x_api_key and x_api_key == settings.MASTER_DEV_KEY:
         return "pro"
 
@@ -662,12 +731,30 @@ class AiCheckResponse(BaseModel):
 @router.get("/status", response_model=StatusResponse)
 async def keyboard_status(
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    x_api_key: str = Header(default="", alias="X-API-Key"),
     authorization: str | None = Header(default=None, alias="Authorization"),
 ):
     """
     Лёгкая проверка связи и подписки — для индикатора в настройках клавиатуры.
-    Тариф берётся для этого устройства (токен или промокод), а не у владельца бота.
+    Порядок: Dev-Mode владельца → мастер-ключ → подписка устройства.
     """
+    override = await device_override_tier(x_device_id)
+    if override is not None:
+        return StatusResponse(
+            ok=True,
+            tier=override,
+            ai_configured=bool(settings.AI_API_KEY),
+            pro_until=None,
+        )
+
+    if settings.MASTER_DEV_KEY and x_api_key == settings.MASTER_DEV_KEY:
+        return StatusResponse(
+            ok=True,
+            tier="pro",
+            ai_configured=bool(settings.AI_API_KEY),
+            pro_until=None,
+        )
+
     is_pro, pro_until = await active_device_proof(x_device_id, bearer_token(authorization))
     return StatusResponse(
         ok=True,
@@ -680,6 +767,7 @@ async def keyboard_status(
 @router.post("/ai-check", response_model=AiCheckResponse)
 async def ai_check(
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    x_api_key: str = Header(default="", alias="X-API-Key"),
     authorization: str | None = Header(default=None, alias="Authorization"),
 ):
     """
@@ -691,6 +779,12 @@ async def ai_check(
         system_prompt="Ответь одним словом: ok",
         model=settings.AI_FAST_MODEL,
     )
+    override = await device_override_tier(x_device_id)
+    if override is not None:
+        return AiCheckResponse(ok=True, tier=override)
+    if settings.MASTER_DEV_KEY and x_api_key == settings.MASTER_DEV_KEY:
+        return AiCheckResponse(ok=True, tier="pro")
+
     is_pro, _until = await active_device_proof(x_device_id, bearer_token(authorization))
     return AiCheckResponse(ok=True, tier="pro" if is_pro else "start")
 
@@ -844,6 +938,103 @@ async def redeem_promo(payload: PromoRedeemRequest):
         token=token,
         recovery_code=recovery_code,
     )
+
+
+class DevTierRequest(BaseModel):
+    tier: str = Field(..., pattern="^(start|pro)$")
+
+
+class DevTierResponse(BaseModel):
+    tier: str
+
+
+@router.post("/dev-tier", response_model=DevTierResponse)
+async def set_dev_tier(
+    payload: DevTierRequest,
+    x_api_key: str = Header(default="", alias="X-API-Key"),
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Dev-Mode владельца: принудительный тариф для ЭТОГО устройства.
+
+    Доступно только по MASTER_DEV_KEY. Нужно, чтобы тестировать START и PRO
+    на своём телефоне, не сбрасывая оплаченную подписку и не меняя тариф бота.
+    """
+    if x_api_key != settings.MASTER_DEV_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Переключение тарифа устройства доступно только по MASTER_DEV_KEY.",
+        )
+
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id.",
+        )
+
+    async with async_session() as session:
+        res = await session.execute(
+            select(DeviceOverride).where(DeviceOverride.device_id == device_id)
+        )
+        override = res.scalar_one_or_none()
+        if override is None:
+            session.add(DeviceOverride(device_id=device_id, tier=payload.tier))
+        else:
+            override.tier = payload.tier
+            override.updated_at = utcnow()
+        await session.commit()
+
+    return DevTierResponse(tier=payload.tier)
+
+
+class RegisterResponse(BaseModel):
+    #: Персональный ключ устройства. Хранится только на телефоне (в базе — хэш).
+    api_key: str
+
+
+public_router = APIRouter(prefix="/keyboard", tags=["Keyboard API"])
+
+
+@public_router.post("/register", response_model=RegisterResponse)
+async def register_device(
+    request: Request,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+):
+    """
+    Выдаёт персональный постоянный ключ устройства (первый запуск приложения).
+
+    Общий SECRET_KEY больше не зашивается в сборку: ключ выдаётся здесь, хранится
+    на телефоне и в базе только в виде хэша. Повторный вызов (например, после
+    очистки данных) отзывает прежние ключи устройства и выдаёт новый.
+    """
+    if settings.APP_ENV not in ("development", "testing"):
+        ip = request.client.host if request.client else "unknown"
+        if not _register_allowed(ip):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Слишком много запросов на получение ключа. Попробуйте позже.",
+            )
+
+    device_id = (x_device_id or "").strip()
+    if not device_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Не передан X-Device-Id.",
+        )
+
+    api_key = subscription.new_secret()
+    now = utcnow()
+    async with async_session() as session:
+        await session.execute(
+            update(DeviceApiKey)
+            .where(DeviceApiKey.device_id == device_id, DeviceApiKey.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        session.add(DeviceApiKey(device_id=device_id, key_hash=subscription.hash_secret(api_key)))
+        await session.commit()
+
+    return RegisterResponse(api_key=api_key)
 
 
 class SubscribeRequest(BaseModel):

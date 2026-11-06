@@ -75,8 +75,17 @@ fun ApiConnectionCard(
 
     suspend fun runStatusCheck() {
         ApiClient.baseUrl = serverUrl
-        ApiClient.apiKey = apiKey
         ApiClient.deviceId = settingsManager.deviceId
+        // Своего ключа ещё нет (первый запуск или очистка данных) — получаем.
+        if (settingsManager.apiKey.isBlank()) {
+            ApiClient.registerDevice().onSuccess { registered ->
+                if (registered.isNotBlank()) {
+                    settingsManager.apiKey = registered
+                }
+            }
+        }
+        ApiClient.apiKey = settingsManager.apiKey.ifBlank { apiKey }
+        ApiClient.deviceToken = settingsManager.deviceToken
         ApiClient.checkStatus()
             .onSuccess { status ->
                 statusOk = true

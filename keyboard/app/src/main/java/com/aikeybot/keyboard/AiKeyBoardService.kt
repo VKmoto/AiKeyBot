@@ -206,6 +206,7 @@ class AiKeyBoardService : InputMethodService(),
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
+        ensureApiKey()
         syncApiClient()
         isOwnAppInput = info?.packageName == packageName
         if (isOwnAppInput) {
@@ -975,6 +976,33 @@ class AiKeyBoardService : InputMethodService(),
             ApiClient.syncTemplates(payload).onFailure {
                 settingsManager.lastTemplateSyncAt = 0L
             }
+        }
+    }
+
+    /** Регистрация в полёте — чтобы не плодить параллельные запросы ключа. */
+    private var apiKeyRegistrationInFlight = false
+
+    /**
+     * Персональный ключ устройства вместо общего ключа из сборки.
+     *
+     * Общего ключа в APK больше нет: при первом запуске (или после очистки данных)
+     * приложение получает свой постоянный ключ и хранит его в настройках.
+     */
+    private fun ensureApiKey() {
+        if (settingsManager.apiKey.isNotBlank()) return
+        if (apiKeyRegistrationInFlight) return
+        apiKeyRegistrationInFlight = true
+        ApiClient.baseUrl = settingsManager.serverUrl
+        ApiClient.deviceId = settingsManager.deviceId
+        serviceScope.launch {
+            ApiClient.registerDevice()
+                .onSuccess { key ->
+                    if (key.isNotBlank()) {
+                        settingsManager.apiKey = key
+                        syncApiClient()
+                    }
+                }
+            apiKeyRegistrationInFlight = false
         }
     }
 
