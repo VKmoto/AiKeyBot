@@ -35,12 +35,12 @@ object UiStrings {
     val goPro get() = tr("Перейти на PRO (100 ₽)", "Upgrade to PRO (100 ₽)")
     val activeUnlimited get() = tr("Активен безлимит", "Unlimited active")
     val proBenefits get() = tr(
-        "Вам доступны: Безлимитный Whisper STT, поиск в интернете, AI-секретарь в Telegram и все стили.",
-        "Included: unlimited Whisper STT, web search, the Telegram AI secretary and all styles."
+        "Вам доступно всё: Whisper STT без ограничений, Smart Reply, стили, шаблоны-промпты, поиск и AI-секретарь в Telegram.",
+        "Everything is included: unlimited Whisper STT, Smart Reply, styles, prompt templates, web search and the Telegram AI secretary."
     )
     val startBenefits get() = tr(
-        "Вам доступны: Безлимитная проверка орфографии и пунктуации, базовый перевод и FAQ-бот.",
-        "Included: unlimited spelling and punctuation check, basic translation and the FAQ bot."
+        "Вам доступны: проверка орфографии и пунктуации, перевод, быстрые ответы и шаблоны команд.",
+        "Included: spelling and punctuation check, translation, quick replies and command templates."
     )
     val tierChangeTitle get() = tr("Смена тарифа", "Plan change")
 

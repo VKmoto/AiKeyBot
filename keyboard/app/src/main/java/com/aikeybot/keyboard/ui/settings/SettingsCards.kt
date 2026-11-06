@@ -106,51 +106,119 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
     }
 }
 
+/**
+ * Единый блок «тариф и подписка»: текущий план, срок действия, переключатель
+ * владельца (PRO/START), кнопка оформления и вход в экран подписки.
+ *
+ * Раньше это были две карточки, которые дублировали друг друга, а кнопка
+ * «Перейти на PRO» вела в бота — теперь она открывает экран подписки.
+ */
 @Composable
-fun SubscriptionCard(settingsManager: SettingsManager, isDark: Boolean) {
+fun TariffCard(
+    settingsManager: SettingsManager,
+    isDark: Boolean,
+    tier: String,
+    isOwner: Boolean,
+    isBusy: Boolean,
+    onToggleTier: (String) -> Unit,
+    onOpenSubscription: () -> Unit
+) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
-    val context = LocalContext.current
+    val pro = tier == "pro"
     val proUntil = settingsManager.proUntil
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = cardBg),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(UiStrings.tariffCurrent, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
                     Text(
-                        text = UiStrings.subscriptionTitle,
-                        fontSize = 14.sp,
-                        color = textColor
+                        text = if (pro) UiStrings.tariffPro else UiStrings.tariffStart,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (pro) AiAccent else SuccessGreen
                     )
-                    Text(
-                        text = if (proUntil.isNotBlank()) {
-                            UiStrings.subscriptionUntil(proUntil.take(10))
-                        } else {
-                            UiStrings.subscriptionInactive
-                        },
-                        fontSize = 12.sp,
-                        color = if (proUntil.isNotBlank()) SuccessGreen else textColor.copy(alpha = 0.6f)
-                    )
+                    if (pro && proUntil.isNotBlank()) {
+                        Text(
+                            text = UiStrings.subscriptionUntil(proUntil.take(10)),
+                            fontSize = 11.sp,
+                            color = textColor.copy(alpha = 0.6f)
+                        )
+                    }
                 }
-                TextButton(onClick = {
-                    context.startActivity(Intent(context, SubscriptionActivity::class.java))
-                }) {
-                    Text(UiStrings.subscriptionOpen, fontSize = 12.sp)
+
+                when {
+                    // Устройство владельца: постоянный переключатель PRO/START.
+                    isOwner -> Button(
+                        onClick = { onToggleTier(if (pro) "start" else "pro") },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (pro) SuccessGreen else AiAccent
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (pro) UiStrings.enableStart else UiStrings.enablePro, fontSize = 12.sp)
+                    }
+
+                    // Остальные устройства: подписка на устройство.
+                    !pro -> Button(
+                        onClick = onOpenSubscription,
+                        colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(UiStrings.goPro, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    else -> Text(
+                        text = UiStrings.activeUnlimited,
+                        fontSize = 12.sp,
+                        color = SuccessGreen,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
+
+            HorizontalDivider(color = textColor.copy(alpha = 0.1f))
+
             Text(
-                UiStrings.subscriptionHint,
+                text = if (pro) UiStrings.proBenefits else UiStrings.startBenefits,
+                fontSize = 11.sp,
+                color = textColor.copy(alpha = 0.7f)
+            )
+
+            Text(
+                text = UiStrings.subscriptionHint,
                 fontSize = 11.sp,
                 color = textColor.copy(alpha = 0.6f)
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isOwner) {
+                    Text(
+                        text = "${UiStrings.deviceIdLabel}: ${settingsManager.deviceId}",
+                        fontSize = 9.sp,
+                        color = textColor.copy(alpha = 0.45f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                TextButton(onClick = onOpenSubscription) {
+                    Text(UiStrings.subscriptionTitle, fontSize = 12.sp)
+                }
+            }
         }
     }
 }

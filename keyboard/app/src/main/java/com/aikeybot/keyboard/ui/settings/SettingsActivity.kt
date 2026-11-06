@@ -141,6 +141,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
     // Устройство владельца (первое подключившееся) видит переключатель PRO/START.
     var isOwner by remember { mutableStateOf(settingsManager.isOwnerDevice) }
+    var tierBusy by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -164,101 +165,45 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // БЛОК 1: ТАРИФ И ПОДПИСКА (START / PRO)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(UiStrings.tariffCurrent, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
-                            Text(
-                                text = if (displayTier == "pro") UiStrings.tariffPro else UiStrings.tariffStart,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (displayTier == "pro") AiAccent else SuccessGreen
-                            )
-                        }
-
-                        // Если разблокирован Dev-Mode — доступно прямое переключение тарифа тумблером!
-                        if (isOwner) {
-                            val currentTier = displayTier
-                            Button(
-                                onClick = {
-                                    val newTier = if (currentTier == "pro") "start" else "pro"
-                                    ApiClient.baseUrl = settingsManager.serverUrl
-                                    ApiClient.apiKey = settingsManager.apiKey
-                                    ApiClient.deviceId = settingsManager.deviceId
-                                    ApiClient.deviceToken = settingsManager.deviceToken
-                                    scope.launch {
-                                        ApiClient.setDevTier(newTier)
-                                            .onSuccess { applied ->
-                                                userTier = applied
-                                                settingsManager.userTier = applied
-                                                serverTier = applied
-                                                Toast.makeText(
-                                                    context,
-                                                    UiStrings.tierChanged(applied.uppercase()),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                            .onFailure { error -> tierMessage = describeTierError(error) }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (currentTier == "pro") SuccessGreen else AiAccent),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(if (currentTier == "pro") UiStrings.enableStart else UiStrings.enablePro, fontSize = 12.sp)
-                            }
-                        } else {
-                            if (displayTier != "pro") {
-                                Button(
-                                    onClick = {
-                                        val botUrl = "https://t.me/AiKeySecretaryBot?start=upgrade_pro"
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(botUrl)))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AiAccent),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text(UiStrings.goPro, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            // Единый блок «тариф и подписка»: статус, переключатель владельца,
+            // кнопка оформления и вход в экран подписки.
+            TariffCard(
+                settingsManager = settingsManager,
+                isDark = isDark,
+                tier = displayTier,
+                isOwner = isOwner,
+                isBusy = tierBusy,
+                onToggleTier = { newTier ->
+                    if (!tierBusy) {
+                        tierBusy = true
+                        ApiClient.baseUrl = settingsManager.serverUrl
+                        ApiClient.apiKey = settingsManager.apiKey
+                        ApiClient.deviceId = settingsManager.deviceId
+                        ApiClient.deviceToken = settingsManager.deviceToken
+                        scope.launch {
+                            ApiClient.setDevTier(newTier)
+                                .onSuccess { applied ->
+                                    tierBusy = false
+                                    userTier = applied
+                                    settingsManager.userTier = applied
+                                    serverTier = applied
+                                    Toast.makeText(
+                                        context,
+                                        UiStrings.tierChanged(applied.uppercase()),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
-                            } else {
-                                Text(UiStrings.activeUnlimited, fontSize = 12.sp, color = SuccessGreen, fontWeight = FontWeight.SemiBold)
-                            }
+                                .onFailure { error ->
+                                    tierBusy = false
+                                    tierMessage = describeTierError(error)
+                                }
                         }
                     }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = textColor.copy(alpha = 0.1f))
-
-                    Text(
-                        text = if (displayTier == "pro")
-                            UiStrings.proBenefits
-                        else
-                            UiStrings.startBenefits,
-                        fontSize = 11.sp,
-                        color = textColor.copy(alpha = 0.7f)
-                    )
-
-                    // В Dev-Mode показываем id устройства: по нему включается тариф
-                    // снаружи (POST /keyboard/dev-tier) и видно, какое устройство выбрано.
-                    if (isOwner) {
-                        Text(
-                            text = "device_id: ${settingsManager.deviceId}",
-                            fontSize = 9.sp,
-                            color = textColor.copy(alpha = 0.45f)
-                        )
-                    }
+                },
+                onOpenSubscription = {
+                    context.startActivity(Intent(context, SubscriptionActivity::class.java))
                 }
-            }
-
-            // Подписка PRO на устройство (без Telegram и аккаунта)
-            SubscriptionCard(settingsManager = settingsManager, isDark = isDark)
+            )
 
             // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
             SettingsCategoryTitle(UiStrings.systemCategory)
