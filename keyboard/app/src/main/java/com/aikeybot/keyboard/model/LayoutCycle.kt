@@ -1,0 +1,29 @@
+package com.aikeybot.keyboard.model
+
+/**
+ * Переключение языков глобусом: листаются только включённые в настройках языки.
+ *
+ * Логика вынесена из сервиса, чтобы её можно было проверить без Android.
+ */
+object LayoutCycle {
+
+    /**
+     * Включённые языковые раскладки в фиксированном порядке [KeyboardLayoutType].
+     * Если набор пуст — русский и английский.
+     */
+    fun languages(enabledIds: Set<String>): List<KeyboardLayoutType> {
+        val enabled = ArrayList<KeyboardLayoutType>()
+        for (type in KeyboardLayoutType.values()) {
+            val id = type.languageId ?: continue
+            if (id in enabledIds) enabled.add(type)
+        }
+        return enabled.ifEmpty { listOf(KeyboardLayoutType.RU, KeyboardLayoutType.EN) }
+    }
+
+    /** Следующий язык после [current]; страницы символов возвращают к первому языку. */
+    fun next(current: KeyboardLayoutType, enabledIds: Set<String>): KeyboardLayoutType {
+        val list = languages(enabledIds)
+        val index = list.indexOf(current)
+        return if (index == -1) list.first() else list[(index + 1) % list.size]
+    }
+}

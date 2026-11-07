@@ -24,17 +24,25 @@ data class KeyModel(
     val primaryText: String = "",
     val secondaryText: String? = null,
     val action: KeyAction = KeyAction.NONE,
-    val weight: Float = 1.0f // Относительная ширина клавиши (пробел = 4.0, shift = 1.5 и т.д.)
+    val weight: Float = 1.0f, // Относительная ширина клавиши (пробел = 4.0, shift = 1.5 и т.д.)
+    /** Варианты долгого нажатия (акценты и лигатуры). Пусто — используется [secondaryText]. */
+    val longPress: List<String> = emptyList()
 )
 
 /**
  * Поддерживаемые языковые раскладки
  */
-enum class KeyboardLayoutType {
-    RU,
-    EN,
-    SYMBOLS,
-    SYMBOLS_2
+enum class KeyboardLayoutType(val languageId: String? = null) {
+    RU("ru"),
+    EN("en"),
+    DE("de"),
+    FR("fr"),
+    ES("es"),
+    SYMBOLS(null),
+    SYMBOLS_2(null);
+
+    /** Это буквенная раскладка (а не страница символов). */
+    val isLanguage: Boolean get() = languageId != null
 }
 
 /**

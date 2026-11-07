@@ -34,6 +34,8 @@ class SettingsManager(context: Context) {
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
+        private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
+        private val DEFAULT_LANGUAGES = setOf("ru", "en")
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_PRO_UNTIL = "pro_until"
@@ -304,4 +306,18 @@ class SettingsManager(context: Context) {
     var isAutocorrectEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOCORRECT, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTOCORRECT, value).apply()
+
+    /**
+     * Включённые языки ввода (ids из [com.aikeybot.keyboard.model.LanguageLayouts]).
+     *
+     * Глобус листает только их. Пустой набор недопустим — вернётся русский+английский.
+     */
+    var enabledLanguages: Set<String>
+        get() = prefs.getStringSet(KEY_ENABLED_LANGUAGES, null)?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_LANGUAGES
+        set(value) {
+            val safe = value.takeIf { it.isNotEmpty() } ?: DEFAULT_LANGUAGES
+            prefs.edit().putStringSet(KEY_ENABLED_LANGUAGES, safe).apply()
+        }
 }

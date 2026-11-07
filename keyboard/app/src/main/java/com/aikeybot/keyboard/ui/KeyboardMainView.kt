@@ -73,14 +73,7 @@ fun KeyboardMainView(
     symbolVariants: List<String> = emptyList(),
     onSymbolVariant: (String) -> Unit = {}
 ) {
-    val rows = remember(layoutType) {
-        when (layoutType) {
-            KeyboardLayoutType.RU -> KeyboardLayoutProvider.ruLayout
-            KeyboardLayoutType.EN -> KeyboardLayoutProvider.enLayout
-            KeyboardLayoutType.SYMBOLS -> KeyboardLayoutProvider.symbolsLayout
-            KeyboardLayoutType.SYMBOLS_2 -> KeyboardLayoutProvider.symbols2Layout
-        }
-    }
+    val rows = remember(layoutType) { KeyboardLayoutProvider.layoutFor(layoutType) }
 
     Box(
         modifier = modifier

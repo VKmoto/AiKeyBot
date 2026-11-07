@@ -411,13 +411,11 @@ class AiKeyBoardService : InputMethodService(),
                 ownAppAutoCap = true
             }
             KeyAction.SWITCH_LANGUAGE -> {
-                // Наш глобус 🌐: переключаем раскладку внутри клавиатуры.
-                currentLayout.value = when (currentLayout.value) {
-                    KeyboardLayoutType.RU -> KeyboardLayoutType.EN
-                    KeyboardLayoutType.EN -> KeyboardLayoutType.RU
-                    KeyboardLayoutType.SYMBOLS -> KeyboardLayoutType.RU
-                    KeyboardLayoutType.SYMBOLS_2 -> KeyboardLayoutType.RU
-                }
+                // Наш глобус 🌐 листает только языки, включённые в настройках.
+                currentLayout.value = LayoutCycle.next(
+                    currentLayout.value,
+                    settingsManager.enabledLanguages
+                )
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
                 currentLayout.value = KeyboardLayoutType.SYMBOLS
@@ -426,7 +424,7 @@ class AiKeyBoardService : InputMethodService(),
                 currentLayout.value = KeyboardLayoutType.SYMBOLS_2
             }
             KeyAction.SWITCH_TO_LETTERS -> {
-                currentLayout.value = KeyboardLayoutType.RU
+                currentLayout.value = LayoutCycle.languages(settingsManager.enabledLanguages).first()
             }
             KeyAction.NONE -> {
                 var charToCommit = key.primaryText
@@ -545,9 +543,12 @@ class AiKeyBoardService : InputMethodService(),
             if (shiftState.value == ShiftState.ONCE) shiftState.value = ShiftState.OFF
             return
         }
-        // Долгое нажатие на спецсимвол — редкие варианты.
-        val variants = KeyboardTextRules.symbolVariants[key.primaryText]
-        if (!variants.isNullOrEmpty()) {
+        // Долгое нажатие на спецсимвол — редкие варианты. У языковых клавиш
+        // варианты (акценты) приходят из данных раскладки.
+        val variants = key.longPress.ifEmpty {
+            KeyboardTextRules.symbolVariants[key.primaryText].orEmpty()
+        }
+        if (variants.isNotEmpty()) {
             symbolVariantsState.value = variants
         }
     }

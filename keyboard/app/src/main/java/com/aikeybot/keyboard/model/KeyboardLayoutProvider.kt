@@ -1,61 +1,66 @@
 package com.aikeybot.keyboard.model
 
 /**
- * Поставщик статических раскладок ЙЦУКЕН, QWERTY и спецсимволов
+ * Поставщик раскладок из данных [LanguageLayouts]: буквы собираются в ряды,
+ * Shift/Backspace и нижняя строка общие для всех языков.
  */
 object KeyboardLayoutProvider {
 
-    // Русская раскладка (ЙЦУКЕН)
-    val ruLayout = listOf(
-        // Ряд 1
-        listOf("й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ъ").map { KeyModel(primaryText = it) },
-        // Ряд 2
-        listOf("ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э").map { KeyModel(primaryText = it) },
-        // Ряд 3: Shift + буквы + Backspace
-        listOf(
-            KeyModel(action = KeyAction.SHIFT, weight = 1.4f)
-        ) + listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю").map { letter ->
-            KeyModel(
-                primaryText = letter,
-                // Долгое нажатие на «ь» печатает «ъ» — он почти не нужен отдельной клавишей.
-                secondaryText = if (letter == "ь") "ъ" else null
-            )
-        } + listOf(
-            KeyModel(action = KeyAction.DELETE, weight = 1.4f)
-        ),
-        // Ряд 4: ?123, Язык, Запятая, Пробел, Запятая, Ввод
-        listOf(
-            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
-            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
-            KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
-            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            // Долгое нажатие на Enter печатает «/» — быстрый вход в команды шаблонов.
-            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.3f)
-        )
-    )
+    // Языковые раскладки: ряды строятся из данных, а не из кода.
+    val ruLayout = lettersLayout(LanguageLayouts.russian)
+    val enLayout = lettersLayout(LanguageLayouts.english)
+    val deLayout = lettersLayout(LanguageLayouts.german)
+    val frLayout = lettersLayout(LanguageLayouts.french)
+    val esLayout = lettersLayout(LanguageLayouts.spanish)
 
-    // Английская раскладка (QWERTY)
-    val enLayout = listOf(
-        // Ряд 1
-        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map { KeyModel(primaryText = it) },
-        // Ряд 2
-        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { KeyModel(primaryText = it) },
-        // Ряд 3: Shift + буквы + Backspace
-        listOf(
-            KeyModel(action = KeyAction.SHIFT, weight = 1.4f)
-        ) + listOf("z", "x", "c", "v", "b", "n", "m").map { KeyModel(primaryText = it) } + listOf(
-            KeyModel(action = KeyAction.DELETE, weight = 1.4f)
-        ),
-        // Ряд 4: ?123, Язык, Запятая, Пробел, Запятая, Ввод
-        listOf(
-            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
-            KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
-            KeyModel(primaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
-            KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.3f)
+    /** Раскладка по типу: для [KeyboardLayoutType.SYMBOLS*] — страницы символов. */
+    fun layoutFor(type: KeyboardLayoutType): List<List<KeyModel>> = when (type) {
+        KeyboardLayoutType.RU -> ruLayout
+        KeyboardLayoutType.EN -> enLayout
+        KeyboardLayoutType.DE -> deLayout
+        KeyboardLayoutType.FR -> frLayout
+        KeyboardLayoutType.ES -> esLayout
+        KeyboardLayoutType.SYMBOLS -> symbolsLayout
+        KeyboardLayoutType.SYMBOLS_2 -> symbols2Layout
+    }
+
+    /**
+     * Собирает полную раскладку языка: три ряда букв (в третьем Shift и Backspace)
+     * плюс общая нижняя строка.
+     */
+    private fun lettersLayout(language: LanguageLayout): List<List<KeyModel>> {
+        val letterRows = language.rows.mapIndexed { index, row ->
+            val keys = row.map { letter -> letterKey(letter, language) }
+            if (index < language.rows.lastIndex) {
+                keys
+            } else {
+                listOf(KeyModel(action = KeyAction.SHIFT, weight = 1.4f)) +
+                    keys +
+                    listOf(KeyModel(action = KeyAction.DELETE, weight = 1.4f))
+            }
+        }
+        return letterRows + listOf(lettersBottomRow())
+    }
+
+    private fun letterKey(letter: String, language: LanguageLayout): KeyModel {
+        val variants = language.longPress[letter.first().lowercaseChar()].orEmpty()
+        return KeyModel(
+            primaryText = letter,
+            // Подсказку в углу показываем, только когда вариант один: иначе нужен
+            // выбор из нескольких (его показывает лента вариантов).
+            secondaryText = if (variants.size == 1) variants.first() else null,
+            longPress = variants
         )
+    }
+
+    private fun lettersBottomRow() = listOf(
+        KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
+        KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
+        KeyModel(primaryText = ",", weight = 1.0f),
+        KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
+        KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
+        // Долгое нажатие на Enter печатает «/» — быстрый вход в команды шаблонов.
+        KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.3f)
     )
 
     // Раскладка цифр и спецсимволов

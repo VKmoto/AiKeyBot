@@ -64,6 +64,11 @@ object UiStrings {
     val swipeTyping get() = tr("Свайп-набор (скольжение по клавишам)", "Swipe typing")
     val messageCapture get() = tr("Перехват сообщений из мессенджеров", "Message capture from messengers")
     val autocorrect get() = tr("Автозамена опечаток", "Typo correction")
+    val languagesTitle get() = tr("Языки ввода", "Input languages")
+    val languagesHint get() = tr(
+        "Глобус 🌐 переключает только включённые языки. Хотя бы один должен остаться.",
+        "The 🌐 globe cycles only enabled languages. At least one must stay enabled."
+    )
     val autocorrectHint get() = tr(
         "Показывать исправление слова в ленте подсказок; замена — по нажатию.",
         "Offer a fix for a mistyped word in the suggestion strip; tap to replace."

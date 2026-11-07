@@ -46,4 +46,49 @@ class KeyboardLayoutProviderTest {
     fun symbols_layout_has_switch_back_to_letters() {
         assertTrue(KeyboardLayoutProvider.symbolsLayout[3].any { it.action == KeyAction.SWITCH_TO_LETTERS })
     }
+
+    @Test
+    fun german_layout_is_qwertz_with_umlauts() {
+        val first = KeyboardLayoutProvider.deLayout[0].map { it.primaryText }
+        assertTrue(first.contains("z"))
+        assertTrue(KeyboardLayoutProvider.deLayout[2].any { it.primaryText == "ß" })
+    }
+
+    @Test
+    fun french_layout_is_azerty() {
+        val first = KeyboardLayoutProvider.frLayout[0].map { it.primaryText }
+        assertEquals("a", first.first())
+        assertTrue(first.contains("z"))
+    }
+
+    @Test
+    fun spanish_layout_has_enye() {
+        assertTrue(KeyboardLayoutProvider.esLayout[1].any { it.primaryText == "ñ" })
+    }
+
+    @Test
+    fun layout_for_covers_every_type() {
+        KeyboardLayoutType.values().forEach { type ->
+            val layout = KeyboardLayoutProvider.layoutFor(type)
+            assertTrue("пустая раскладка $type", layout.isNotEmpty())
+            assertTrue(layout.flatten().any { it.action == KeyAction.SPACE })
+        }
+    }
+
+    @Test
+    fun accents_are_offered_on_long_press() {
+        val frenchE = KeyboardLayoutProvider.frLayout.flatten().first { it.primaryText == "e" }
+        assertTrue(frenchE.longPress.contains("é"))
+        // Несколько вариантов — подсказка в углу не нужна, нужен список.
+        assertEquals(null, frenchE.secondaryText)
+
+        val umlaut = KeyboardLayoutProvider.deLayout.flatten().first { it.primaryText == "ü" }
+        assertEquals("ü", umlaut.primaryText)
+    }
+
+    @Test
+    fun accents_have_badges_when_they_are_single() {
+        val spanishN = KeyboardLayoutProvider.esLayout.flatten().first { it.primaryText == "n" }
+        assertEquals("ñ", spanishN.secondaryText)
+    }
 }

@@ -233,6 +233,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             SettingsCategoryTitle(UiStrings.togglesCategory)
             TogglesCard(uiState, settingsManager, isDark)
 
+            // БЛОК 1.1: ЯЗЫКИ ВВОДА
+            LanguagesCard(uiState, settingsManager, isDark)
+
             // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ (гармошка — свёрнута по умолчанию)
             Row(
                 modifier = Modifier

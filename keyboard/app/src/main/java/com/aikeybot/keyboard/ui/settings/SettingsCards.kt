@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.model.LanguageLayouts
 import com.aikeybot.keyboard.ui.UiStrings
 import com.aikeybot.keyboard.ui.theme.*
 
@@ -30,6 +31,7 @@ class SettingsUiState(settingsManager: SettingsManager) {
     var swipeTyping by mutableStateOf(settingsManager.isSwipeTypingEnabled)
     var messageCapture by mutableStateOf(settingsManager.isMessageCaptureEnabled)
     var autocorrect by mutableStateOf(settingsManager.isAutocorrectEnabled)
+    var enabledLanguages by mutableStateOf(settingsManager.enabledLanguages)
 }
 
 @Composable
@@ -74,6 +76,54 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
                 settingsManager.isMessageCaptureEnabled = enabled
                 // Выключили — сразу забываем всё, что успели прочитать.
                 if (!enabled) IncomingContextRepository.clear()
+            }
+        }
+    }
+}
+
+/** Карточка выбора языков ввода: глобус листает только включённые. */
+@Composable
+fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                UiStrings.languagesTitle,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                color = textColor
+            )
+            Text(
+                UiStrings.languagesHint,
+                fontSize = 11.sp,
+                color = textColor.copy(alpha = 0.6f)
+            )
+            LanguageLayouts.all.forEach { language ->
+                val checked = language.id in state.enabledLanguages
+                ToggleRow(
+                    label = language.title,
+                    checked = checked,
+                    textColor = textColor
+                ) { enabled ->
+                    // Последний включённый язык выключить нельзя — иначе нечего листать.
+                    if (!enabled && state.enabledLanguages.size <= 1) return@ToggleRow
+                    val updated = if (enabled) {
+                        state.enabledLanguages + language.id
+                    } else {
+                        state.enabledLanguages - language.id
+                    }
+                    state.enabledLanguages = updated
+                    settingsManager.enabledLanguages = updated
+                }
             }
         }
     }
