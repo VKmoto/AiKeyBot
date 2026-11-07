@@ -197,4 +197,30 @@ class TemplatesTest {
         assertEquals("/country", match?.command)
         assertEquals("Япония", match?.argument)
     }
+
+    @Test
+    fun cyrillic_command_with_argument_is_parsed() {
+        val typed = "/погода Москва"
+        val match = Templates.extractCommand(typed)!!
+        assertEquals("/погода", match.command)
+        assertEquals("Москва", match.argument)
+        assertEquals(typed.length, match.typedLength)
+    }
+
+    @Test
+    fun cyrillic_command_is_found_in_source() {
+        // Своя русская команда должна находиться в тексте источника.
+        val custom = listOf(MessageTemplate("/цена", "Прайс"))
+        val match = Templates.commandIn(custom, "клиент написал /цена Москва")
+        assertEquals("/цена", match?.command)
+        assertEquals("Москва", match?.argument)
+    }
+
+    @Test
+    fun cyrillic_template_round_trip() {
+        val list = Templates.upsert(emptyList(), -1, "/Привет", "Здравствуйте!", false)
+        assertEquals(listOf("/привет"), list.map { it.command })
+        assertEquals("/привет", Templates.find(list, "/ПРИВЕТ")?.command)
+        assertEquals("/привет", Templates.extractCommand("/привет")?.command)
+    }
 }

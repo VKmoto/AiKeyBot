@@ -168,7 +168,7 @@ object Templates {
     fun commandIn(custom: List<MessageTemplate>, text: String): CommandMatch? {
         if (text.isBlank()) return null
         val known = all(custom).map { it.command }.toSet()
-        val match = Regex("/[A-Za-z0-9_]+")
+        val match = Regex("/[\\p{L}\\p{N}_]+") // буквы любых алфавитов: /цена, /weather
             .findAll(text)
             .lastOrNull { normalizeCommand(it.value) in known } ?: return null
         val command = normalizeCommand(match.value) ?: return null
@@ -189,7 +189,7 @@ object Templates {
         }
 
         // 2. Команда с аргументом: /ip 8.8.8.8, /country Япония.
-        val regex = Regex("/([A-Za-z0-9_]{1,31})(?=\\s)")
+        val regex = Regex("/([\\p{L}\\p{N}_]{1,31})(?=\\s)") // кириллица тоже: /погода Москва
         for (match in regex.findAll(textBeforeCursor).toList().asReversed()) {
             val command = normalizeCommand(match.value) ?: continue
             val argument = textBeforeCursor.substring(match.range.last + 1).trim()

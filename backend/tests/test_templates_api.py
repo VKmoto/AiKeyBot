@@ -487,3 +487,53 @@ async def test_link_requires_device_id(monkeypatch):
         response = await client.post("/api/v1/keyboard/link", json={"code": "ABCD1234"})
 
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------
+# Русские команды
+# ---------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_sync_saves_cyrillic_command(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers={"X-Device-Id": "device-1"},
+            json={"templates": [
+                {"command": "/Цена", "text": "Прайс отправлю в личку", "is_prompt": False},
+            ]},
+        )
+
+    assert response.status_code == 200
+    async with async_session() as session:
+        row = (await session.execute(select(KeyboardTemplate))).scalars().one()
+    assert row.command == "/цена"
+    assert row.text == "Прайс отправлю в личку"
+
+
+@pytest.mark.asyncio
+async def test_prompt_template_with_cyrillic_command(monkeypatch):
+    _testing(monkeypatch)
+    await reset_db()
+
+    captured = {}
+
+    async def fake_complete(*args, **kwargs):
+        captured["prompt"] = kwargs.get("prompt", "")
+        return "ответ"
+
+    monkeypatch.setattr(ai_router, "complete", fake_complete)
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/template",
+            json={"command": "/Погода", "prompt": "Опиши погоду", "is_prompt": True},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["command"] == "/погода"
+    assert response.json()["source"] == "ai"
+    assert captured["prompt"] == "Опиши погоду"
