@@ -387,12 +387,17 @@ def format_tech(items: list[dict[str, Any]]) -> str:
         raise BuiltinUnavailable("Hacker News вернул пустой список")
     lines = ["💻 Топ Hacker News"]
     for index, item in enumerate(items[:TECH_LIMIT], start=1):
-        title = _clip(item.get("title"), 72)
+        title = _clip(item.get("title"), 90)
         score = item.get("score") or 0
         comments = item.get("descendants") or 0
         link = item.get("url") or f"https://news.ycombinator.com/item?id={item.get('id')}"
+        # Ссылка — отдельной строкой: по ней переходят, её должно быть видно.
+        # Пустая строка между новостями, чтобы список не сливался в полотно.
+        if index > 1:
+            lines.append("")
         lines.append(f"{index}. {title}")
-        lines.append(f"   {score} баллов · {comments} комм. · {link}")
+        lines.append(f"   {score} баллов · {comments} комментариев")
+        lines.append(f"   {link}")
     return _limit_text("\n".join(lines))
 
 

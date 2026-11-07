@@ -133,8 +133,10 @@ def test_format_tech_numbers_and_links():
         [{"id": 1, "title": "Story", "score": 523, "descendants": 210, "url": "https://example.com"}]
     )
     assert "1. Story" in text
-    assert "523 баллов · 210 комм." in text
-    assert "https://example.com" in text
+    assert "523 баллов · 210 комментариев" in text
+    # Ссылка идёт отдельной строкой, а не в одной строке с баллами.
+    assert "\n   https://example.com" in text
+    assert "210 комментариев · https://" not in text
 
 
 def test_format_recipe_lists_ingredients():
