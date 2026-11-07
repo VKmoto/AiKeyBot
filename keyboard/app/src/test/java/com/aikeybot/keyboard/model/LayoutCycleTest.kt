@@ -19,8 +19,14 @@ class LayoutCycleTest {
 
     @Test
     fun symbols_page_returns_to_first_enabled_language() {
+        // Порядок — канонический (RU, EN, DE, FR, ES), не порядок ввода в наборе:
+        // из {de, en} первым идёт английский.
         assertEquals(
-            KeyboardLayoutType.DE,
+            listOf(KeyboardLayoutType.EN, KeyboardLayoutType.DE),
+            LayoutCycle.languages(setOf("de", "en"))
+        )
+        assertEquals(
+            KeyboardLayoutType.EN,
             LayoutCycle.next(KeyboardLayoutType.SYMBOLS, setOf("de", "en"))
         )
     }
