@@ -26,4 +26,24 @@
         android:label="Español"
         android:imeSubtypeLocale="es"
         android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Italiano"
+        android:imeSubtypeLocale="it"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Português"
+        android:imeSubtypeLocale="pt"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Polski"
+        android:imeSubtypeLocale="pl"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Türkçe"
+        android:imeSubtypeLocale="tr"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Українська"
+        android:imeSubtypeLocale="uk"
+        android:imeSubtypeMode="keyboard" />
 </input-method>

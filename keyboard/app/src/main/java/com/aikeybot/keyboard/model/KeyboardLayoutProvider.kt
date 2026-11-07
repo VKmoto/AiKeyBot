@@ -12,6 +12,11 @@ object KeyboardLayoutProvider {
     val deLayout = lettersLayout(LanguageLayouts.german)
     val frLayout = lettersLayout(LanguageLayouts.french)
     val esLayout = lettersLayout(LanguageLayouts.spanish)
+    val itLayout = lettersLayout(LanguageLayouts.italian)
+    val ptLayout = lettersLayout(LanguageLayouts.portuguese)
+    val plLayout = lettersLayout(LanguageLayouts.polish)
+    val trLayout = lettersLayout(LanguageLayouts.turkish)
+    val ukLayout = lettersLayout(LanguageLayouts.ukrainian)
 
     /** Раскладка по типу: для [KeyboardLayoutType.SYMBOLS*] — страницы символов. */
     fun layoutFor(type: KeyboardLayoutType): List<List<KeyModel>> = when (type) {
@@ -20,6 +25,11 @@ object KeyboardLayoutProvider {
         KeyboardLayoutType.DE -> deLayout
         KeyboardLayoutType.FR -> frLayout
         KeyboardLayoutType.ES -> esLayout
+        KeyboardLayoutType.IT -> itLayout
+        KeyboardLayoutType.PT -> ptLayout
+        KeyboardLayoutType.PL -> plLayout
+        KeyboardLayoutType.TR -> trLayout
+        KeyboardLayoutType.UK -> ukLayout
         KeyboardLayoutType.SYMBOLS -> symbolsLayout
         KeyboardLayoutType.SYMBOLS_2 -> symbols2Layout
     }

@@ -70,6 +70,11 @@ object UiStrings {
     val dictionaryLoading get() = tr("Загрузка…", "Downloading…")
     val dictionaryDownload get() = tr("Загрузить", "Download")
     val dictionaryRemove get() = tr("Удалить", "Remove")
+    val dictionaryUpdate get() = tr("Обновить", "Update")
+    val dictionaryUpToDate get() = tr(
+        "Словарь уже актуален",
+        "The dictionary is already up to date"
+    )
     val dictionaryDownloaded get() = tr(
         "Словарь загружен — подсказки и свайп работают",
         "Dictionary installed - suggestions and swipe are ready"

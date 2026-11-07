@@ -38,6 +38,11 @@ enum class KeyboardLayoutType(val languageId: String? = null) {
     DE("de"),
     FR("fr"),
     ES("es"),
+    IT("it"),
+    PT("pt"),
+    PL("pl"),
+    TR("tr"),
+    UK("uk"),
     SYMBOLS(null),
     SYMBOLS_2(null);
 

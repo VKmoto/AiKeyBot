@@ -25,7 +25,7 @@ async def test_german_dictionary_is_served():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("language", ["fr", "es"])
+@pytest.mark.parametrize("language", ["fr", "es", "it", "pt", "pl", "tr", "uk"])
 async def test_other_packs_are_served(language):
     async with _client() as client:
         response = await client.get(f"/api/v1/keyboard/dictionary/{language}")
@@ -35,7 +35,7 @@ async def test_other_packs_are_served(language):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("language", ["zz", "pt", "ru-1", "toolong"])
+@pytest.mark.parametrize("language", ["zz", "nl", "ru-1", "toolong"])
 async def test_unknown_language_returns_404(language):
     async with _client() as client:
         response = await client.get(f"/api/v1/keyboard/dictionary/{language}")
@@ -50,3 +50,23 @@ async def test_dictionary_does_not_require_device_key():
         response = await client.get("/api/v1/keyboard/dictionary/de")
 
     assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_etag_and_not_modified():
+    async with _client() as client:
+        first = await client.get("/api/v1/keyboard/dictionary/de")
+
+    etag = first.headers.get("etag")
+    assert etag, "у словаря должен быть ETag"
+    assert len(first.text) > 0
+
+    async with _client() as client:
+        second = await client.get(
+            "/api/v1/keyboard/dictionary/de",
+            headers={"If-None-Match": etag},
+        )
+
+    assert second.status_code == 304
+    assert second.text == ""
+    assert second.headers.get("etag") == etag

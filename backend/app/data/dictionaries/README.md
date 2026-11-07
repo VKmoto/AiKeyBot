@@ -33,6 +33,8 @@ das 3527862
 
 ## Как добавить язык
 
+Доступные языки: `de`, `fr`, `es`, `it`, `pt`, `pl`, `tr`, `uk`.
+
 1. Скачать `content/2018/<lang>/<lang>_50k.txt` из репозитория FrequencyWords.
 2. Прогнать через фильтр (см. выше) и положить `<lang>.txt` сюда.
 3. Добавить код в `DICTIONARY_LANGUAGES` в `backend/app/api/keyboard.py`.

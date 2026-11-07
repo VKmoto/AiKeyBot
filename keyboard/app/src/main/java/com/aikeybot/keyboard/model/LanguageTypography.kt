@@ -42,4 +42,15 @@ object LanguageTypography {
         "ß" -> "ẞ"
         else -> value.uppercase()
     }
+
+    /**
+     * Заглавная с учётом языка: в турецком i -> İ, а ı -> I (обычный uppercase
+     * даёт I и I, что неверно).
+     */
+    fun uppercaseFor(value: String, languageId: String?): String =
+        if (languageId == "tr") {
+            value.replace('i', 'İ').replace('ı', 'I').uppercase()
+        } else {
+            uppercase(value)
+        }
 }

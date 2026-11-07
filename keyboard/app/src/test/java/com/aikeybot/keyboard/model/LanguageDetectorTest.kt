@@ -40,6 +40,14 @@ class LanguageDetectorTest {
     }
 
     @Test
+    fun ukrainian_text_is_detected_by_specific_letters() {
+        assertEquals(KeyboardLayoutType.UK, LanguageDetector.byScript("привіт світ"))
+        assertEquals(KeyboardLayoutType.UK, LanguageDetector.byScript("їжак ґанок"))
+        // Обычная кириллица без і/ї/є/ґ остаётся русской.
+        assertEquals(KeyboardLayoutType.RU, LanguageDetector.byScript("привет мир"))
+    }
+
+    @Test
     fun hint_locale_used_for_empty_field() {
         val detected = LanguageDetector.detect(
             textBeforeCursor = "",

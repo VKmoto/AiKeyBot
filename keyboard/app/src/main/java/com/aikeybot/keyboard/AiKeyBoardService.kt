@@ -380,7 +380,7 @@ class AiKeyBoardService : InputMethodService(),
                     symbolVariants = symbolVariantsState.value,
                     onSymbolVariant = { variant ->
                         val text = if (shiftState.value != ShiftState.OFF) {
-                            LanguageTypography.uppercase(variant)
+                            LanguageTypography.uppercaseFor(variant, currentLayout.value.languageId)
                         } else {
                             variant
                         }
@@ -474,10 +474,12 @@ class AiKeyBoardService : InputMethodService(),
                     !forceLowercaseOnce &&
                     autoCapNow(ic)
 
+                val languageId = currentLayout.value.languageId
                 charToCommit = when {
                     forceLowercaseOnce && isLetter -> charToCommit.lowercase()
-                    shiftState.value != ShiftState.OFF && isLetter -> charToCommit.uppercase()
-                    autoCapitalize -> charToCommit.uppercase()
+                    shiftState.value != ShiftState.OFF && isLetter ->
+                        LanguageTypography.uppercaseFor(charToCommit, languageId)
+                    autoCapitalize -> LanguageTypography.uppercaseFor(charToCommit, languageId)
                     else -> charToCommit
                 }
                 forceLowercaseOnce = false
@@ -562,7 +564,7 @@ class AiKeyBoardService : InputMethodService(),
         if (!secondary.isNullOrEmpty()) {
             // С включённым Shift второе значение тоже заглавное: «ъ» -> «Ъ», «ñ» -> «Ñ».
             val text = if (shiftState.value != ShiftState.OFF) {
-                LanguageTypography.uppercase(secondary)
+                LanguageTypography.uppercaseFor(secondary, currentLayout.value.languageId)
             } else {
                 secondary
             }

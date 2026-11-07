@@ -22,6 +22,7 @@ object LanguagePackStore {
     const val MIN_VALID_WORDS = 500
 
     private const val EXTENSION = ".txt"
+    private const val ETAG_SUFFIX = ".etag"
 
     fun directory(root: File): File = File(root, "language_packs")
 
@@ -41,8 +42,11 @@ object LanguagePackStore {
             ?.toSet()
             .orEmpty()
 
-    /** Сохраняет пакет атомарно: сначала во временный файл, потом переименование. */
-    fun save(root: File, language: String, text: String): Boolean {
+    /**
+     * Сохраняет пакет атомарно: сначала во временный файл, потом переименование.
+     * [etag] — версия с сервера, её пришлём при следующей проверке обновлений.
+     */
+    fun save(root: File, language: String, text: String, etag: String? = null): Boolean {
         if (text.length < MIN_VALID_CHARS) return false
         val directory = directory(root)
         if (!directory.isDirectory && !directory.mkdirs()) return false
@@ -52,14 +56,26 @@ object LanguagePackStore {
         return try {
             temp.writeText(text)
             if (target.exists() && !target.delete()) return false
-            temp.renameTo(target)
+            val renamed = temp.renameTo(target)
+            if (renamed && !etag.isNullOrBlank()) etagFile(root, language).writeText(etag)
+            renamed
         } catch (e: Exception) {
             temp.delete()
             false
         }
     }
 
-    fun delete(root: File, language: String): Boolean = file(root, language).delete()
+    fun delete(root: File, language: String): Boolean {
+        etagFile(root, language).delete()
+        return file(root, language).delete()
+    }
+
+    /** Файл с ETag последней загруженной версии пакета. */
+    fun etagFile(root: File, language: String): File =
+        File(directory(root), "$language$EXTENSION$ETAG_SUFFIX")
+
+    fun readEtag(root: File, language: String): String? =
+        etagFile(root, language).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Разбор пакета в записи словаря. */
     fun parse(text: String): List<WordEntry> = SwipeDictionary.parse(text.lineSequence())

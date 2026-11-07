@@ -1,4 +1,5 @@
 import collections
+import hashlib
 import os
 import tempfile
 import threading
@@ -8,7 +9,7 @@ from datetime import datetime, timedelta
 import aiofiles
 import httpx
 import openai
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, Response, UploadFile, status
 from pathlib import Path
 
 from fastapi.responses import PlainTextResponse
@@ -1057,11 +1058,11 @@ public_router = APIRouter(prefix="/keyboard", tags=["Keyboard API"])
 
 #: Языковые пакеты словарей: строки «слово частота», UTF-8.
 DICTIONARY_DIR = Path(__file__).resolve().parent.parent / "data" / "dictionaries"
-DICTIONARY_LANGUAGES = frozenset({"ru", "en", "de", "fr", "es"})
+DICTIONARY_LANGUAGES = frozenset({"ru", "en", "de", "fr", "es", "it", "pt", "pl", "tr", "uk"})
 
 
 @public_router.get("/dictionary/{language}")
-async def keyboard_dictionary(language: str):
+async def keyboard_dictionary(language: str, request: Request):
     """Скачивание словаря для свайпа, подсказок и автозамены.
 
     Пакет — текстовый файл с частотным словарём (по строке на слово). Отдаётся без
@@ -1080,13 +1081,19 @@ async def keyboard_dictionary(language: str):
             detail=f"Словарь для языка «{lang}» пока не готов.",
         )
     text = path.read_text(encoding="utf-8")
+    # ETag считаем от содержимого: пакет обновился — клиент это увидит.
+    etag = '"' + hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + '"'
+    cache_headers = {
+        "Cache-Control": "public, max-age=86400",
+        "X-Dictionary-Words": str(text.count("\n")),
+        "ETag": etag,
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=cache_headers)
     return PlainTextResponse(
         text,
         media_type="text/plain; charset=utf-8",
-        headers={
-            "Cache-Control": "public, max-age=86400",
-            "X-Dictionary-Words": str(text.count("\n")),
-        },
+        headers=cache_headers,
     )
 
 

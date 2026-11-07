@@ -94,8 +94,91 @@ object LanguageLayouts {
         )
     )
 
-    /** Все раскладки в порядке показа в настройках. */
-    val all: List<LanguageLayout> = listOf(russian, english, german, french, spanish)
+    /** Итальянская QWERTY: акценты на гласных. */
+    val italian = LanguageLayout(
+        id = "it",
+        title = "Italiano",
+        rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+            listOf("z", "x", "c", "v", "b", "n", "m")
+        ),
+        longPress = mapOf(
+            'a' to listOf("à"),
+            'e' to listOf("è", "é"),
+            'i' to listOf("ì"),
+            'o' to listOf("ò"),
+            'u' to listOf("ù")
+        )
+    )
+
+    /** Португальская QWERTY: ã õ ç на долгом нажатии. */
+    val portuguese = LanguageLayout(
+        id = "pt",
+        title = "Português",
+        rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+            listOf("z", "x", "c", "v", "b", "n", "m")
+        ),
+        longPress = mapOf(
+            'a' to listOf("ã", "á", "â"),
+            'c' to listOf("ç"),
+            'e' to listOf("é", "ê"),
+            'i' to listOf("í"),
+            'o' to listOf("õ", "ó", "ô"),
+            'u' to listOf("ú")
+        )
+    )
+
+    /** Польская QWERTY: все девять диакритик — на долгом нажатии базовых букв. */
+    val polish = LanguageLayout(
+        id = "pl",
+        title = "Polski",
+        rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+            listOf("z", "x", "c", "v", "b", "n", "m")
+        ),
+        longPress = mapOf(
+            'a' to listOf("ą"),
+            'c' to listOf("ć"),
+            'e' to listOf("ę"),
+            'l' to listOf("ł"),
+            'n' to listOf("ń"),
+            'o' to listOf("ó"),
+            's' to listOf("ś"),
+            'z' to listOf("ż", "ź")
+        )
+    )
+
+    /** Турецкая QWERTY: ı ş ğ ü ö ç отдельными клавишами. */
+    val turkish = LanguageLayout(
+        id = "tr",
+        title = "Türkçe",
+        rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "ı", "o", "p", "ğ", "ü"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", "i"),
+            listOf("z", "x", "c", "v", "b", "n", "m", "ö", "ç")
+        )
+    )
+
+    /** Украинская ЙЦУКЕН: і ї є ґ отдельными клавишами. */
+    val ukrainian = LanguageLayout(
+        id = "uk",
+        title = "Українська",
+        rows = listOf(
+            listOf("й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ї"),
+            listOf("ф", "і", "в", "а", "п", "р", "о", "л", "д", "ж", "є"),
+            listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю", "ґ")
+        )
+    )
+
+    /** Все раскладки в порядке показа в настройках и листания глобусом. */
+    val all: List<LanguageLayout> = listOf(
+        russian, english, german, french, spanish,
+        italian, portuguese, polish, turkish, ukrainian
+    )
 
     fun byId(id: String): LanguageLayout? = all.firstOrNull { it.id == id }
 }

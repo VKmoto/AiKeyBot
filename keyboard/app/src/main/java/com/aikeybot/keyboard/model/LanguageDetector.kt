@@ -27,13 +27,20 @@ object LanguageDetector {
         if (text.isNullOrEmpty()) return null
         var cyrillic = 0
         var latin = 0
+        var ukrainian = 0
         for (symbol in text) {
             when {
                 symbol in 'а'..'я' || symbol == 'ё' || symbol in 'А'..'Я' || symbol == 'Ё' -> cyrillic++
                 symbol in 'a'..'z' || symbol in 'A'..'Z' -> latin++
             }
+            if (symbol in "іїєґІЇЄҐ") {
+                cyrillic++
+                ukrainian++
+            }
         }
         return when {
+            // Украинские і/ї/є/ґ не встречаются в русском — это надёжный признак.
+            ukrainian >= 2 && ukrainian * 5 >= cyrillic -> KeyboardLayoutType.UK
             cyrillic > latin && cyrillic > 0 -> KeyboardLayoutType.RU
             latin > cyrillic && latin > 0 -> KeyboardLayoutType.EN
             else -> null

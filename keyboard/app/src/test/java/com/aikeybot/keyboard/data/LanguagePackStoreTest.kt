@@ -3,6 +3,7 @@ package com.aikeybot.keyboard.data
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +62,24 @@ class LanguagePackStoreTest {
 
         val lines = LanguagePackStore.file(root, "es").readLines()
         assertEquals(2_000, lines.size)
+    }
+
+    @Test
+    fun stores_etag_with_the_pack_and_drops_it_on_delete() {
+        assertTrue(LanguagePackStore.save(root, "de", longPack(), etag = "\"abc123\""))
+        assertEquals("\"abc123\"", LanguagePackStore.readEtag(root, "de"))
+
+        assertTrue(LanguagePackStore.delete(root, "de"))
+        assertNull(LanguagePackStore.readEtag(root, "de"))
+    }
+
+    @Test
+    fun reinstall_updates_etag() {
+        assertTrue(LanguagePackStore.save(root, "fr", longPack(1_000), etag = "v1"))
+        assertTrue(LanguagePackStore.save(root, "fr", longPack(2_000), etag = "v2"))
+
+        assertEquals("v2", LanguagePackStore.readEtag(root, "fr"))
+        assertEquals(2_000, LanguagePackStore.file(root, "fr").readLines().size)
     }
 
     @Test

@@ -60,6 +60,13 @@ data class LinkResponse(
 
 data class SpeechToTextResponse(val text: String)
 
+/** Результат скачивания языкового пакета: 304 без тела или новая версия. */
+data class PackDownload(
+    val notModified: Boolean,
+    val text: String,
+    val etag: String?
+)
+
 data class StatusResponse(
     val ok: Boolean,
     val tier: String = "start",
@@ -335,12 +342,44 @@ object ApiClient {
     /**
      * Скачивание языкового пакета словаря (публичные данные, без PRO).
      *
-     * Возвращает текст «слово частота» — его сохраняет LanguagePackStore.
+     * [etag] — версия уже установленного пакета: сервер ответит 304, если она
+     * актуальна. Возвращает текст «слово частота» и новый ETag.
      */
-    suspend fun downloadLanguagePack(language: String): Result<String> =
-        withContext(Dispatchers.IO) {
-            getJson("/keyboard/dictionary/$language") { it }
+    suspend fun downloadLanguagePack(
+        language: String,
+        etag: String? = null
+    ): Result<PackDownload> = withContext(Dispatchers.IO) {
+        try {
+            val builder = Request.Builder()
+                .url("$baseUrl/keyboard/dictionary/$language")
+                .get()
+            if (!etag.isNullOrBlank()) builder.addHeader("If-None-Match", etag)
+            if (apiKey.isNotBlank()) builder.addHeader("X-API-Key", apiKey)
+            if (deviceId.isNotBlank()) builder.addHeader("X-Device-Id", deviceId)
+            if (deviceToken.isNotBlank()) builder.addHeader("Authorization", "Bearer $deviceToken")
+
+            client.newCall(builder.build()).execute().use { response ->
+                when {
+                    response.code == 304 ->
+                        Result.success(PackDownload(notModified = true, text = "", etag = etag))
+                    response.isSuccessful ->
+                        Result.success(
+                            PackDownload(
+                                notModified = false,
+                                text = response.body?.string().orEmpty(),
+                                etag = response.header("ETag")
+                            )
+                        )
+                    else -> {
+                        if (response.code == 401) apiKeyInvalid = true
+                        Result.failure(ApiException(response.code, response.body?.string().orEmpty()))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
+    }
 
     private inline fun <T, R> postJson(endpoint: String, requestObj: T, parser: (String) -> R): Result<R> {
         return try {

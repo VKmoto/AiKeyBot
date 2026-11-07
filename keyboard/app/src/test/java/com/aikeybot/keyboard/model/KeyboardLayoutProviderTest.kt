@@ -87,6 +87,36 @@ class KeyboardLayoutProviderTest {
     }
 
     @Test
+    fun ukrainian_layout_has_specific_letters() {
+        val letters = KeyboardLayoutProvider.ukLayout.flatten().map { it.primaryText }
+        assertTrue(letters.contains("ї"))
+        assertTrue(letters.contains("і"))
+        assertTrue(letters.contains("є"))
+        assertTrue(letters.contains("ґ"))
+    }
+
+    @Test
+    fun turkish_layout_has_dotless_i_and_cedilla() {
+        val letters = KeyboardLayoutProvider.trLayout.flatten().map { it.primaryText }
+        assertTrue(letters.contains("ı"))
+        assertTrue(letters.contains("ş"))
+        assertTrue(letters.contains("ğ"))
+        assertTrue(letters.contains("ç"))
+    }
+
+    @Test
+    fun polish_portuguese_and_italian_offer_diacritics() {
+        val polish = KeyboardLayoutProvider.plLayout.flatten().first { it.primaryText == "a" }
+        assertEquals("ą", polish.secondaryText)
+
+        val portuguese = KeyboardLayoutProvider.ptLayout.flatten().first { it.primaryText == "c" }
+        assertEquals("ç", portuguese.secondaryText)
+
+        val italian = KeyboardLayoutProvider.itLayout.flatten().first { it.primaryText == "e" }
+        assertTrue(italian.longPress.contains("è"))
+    }
+
+    @Test
     fun accents_have_badges_when_they_are_single() {
         val spanishN = KeyboardLayoutProvider.esLayout.flatten().first { it.primaryText == "n" }
         assertEquals("ñ", spanishN.secondaryText)

@@ -36,6 +36,15 @@ class LanguageTypographyTest {
     }
 
     @Test
+    fun turkish_casing_uses_dotless_i() {
+        assertEquals("İ", LanguageTypography.uppercaseFor("i", "tr"))
+        assertEquals("I", LanguageTypography.uppercaseFor("ı", "tr"))
+        // Остальные языки используют обычный регистр.
+        assertEquals("I", LanguageTypography.uppercaseFor("i", "ru"))
+        assertEquals("İSTANBUL", LanguageTypography.uppercaseFor("istanbul", "tr"))
+    }
+
+    @Test
     fun uppercase_handles_umlauts_and_sharp_s() {
         assertEquals("ẞ", LanguageTypography.uppercase("ß"))
         assertEquals("Ñ", LanguageTypography.uppercase("ñ"))

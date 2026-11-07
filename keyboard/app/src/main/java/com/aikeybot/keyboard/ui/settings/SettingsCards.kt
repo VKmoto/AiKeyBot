@@ -104,17 +104,35 @@ fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDa
     fun download(language: String) {
         busyLanguage = language
         scope.launch {
-            val result = ApiClient.downloadLanguagePack(language)
+            val knownEtag = LanguagePackStore.readEtag(context.filesDir, language)
+            val result = ApiClient.downloadLanguagePack(language, knownEtag)
             busyLanguage = null
             result.fold(
-                onSuccess = { text ->
-                    val saved = LanguagePackStore.save(context.filesDir, language, text)
-                    if (saved) {
-                        LanguagePacks.forget(language)
-                        installed = LanguagePackStore.installed(context.filesDir)
-                        Toast.makeText(context, UiStrings.dictionaryDownloaded, Toast.LENGTH_SHORT).show()
+                onSuccess = { pack ->
+                    if (pack.notModified) {
+                        Toast.makeText(context, UiStrings.dictionaryUpToDate, Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(context, UiStrings.dictionaryFailed, Toast.LENGTH_LONG).show()
+                        val saved = LanguagePackStore.save(
+                            context.filesDir,
+                            language,
+                            pack.text,
+                            pack.etag
+                        )
+                        if (saved) {
+                            LanguagePacks.forget(language)
+                            installed = LanguagePackStore.installed(context.filesDir)
+                            Toast.makeText(
+                                context,
+                                UiStrings.dictionaryDownloaded,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                UiStrings.dictionaryFailed,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 },
                 onFailure = {
@@ -174,6 +192,7 @@ fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDa
                         busy = busyLanguage == language.id,
                         textColor = textColor,
                         onDownload = { download(language.id) },
+                        onUpdate = { download(language.id) },
                         onRemove = { remove(language.id) }
                     )
                 }
@@ -188,6 +207,7 @@ private fun DictionaryRow(
     busy: Boolean,
     textColor: Color,
     onDownload: () -> Unit,
+    onUpdate: () -> Unit,
     onRemove: () -> Unit
 ) {
     Row(
@@ -205,14 +225,17 @@ private fun DictionaryRow(
             color = textColor.copy(alpha = 0.6f),
             modifier = Modifier.weight(1f)
         )
-        TextButton(
-            onClick = { if (installed) onRemove() else onDownload() },
-            enabled = !busy
-        ) {
-            Text(
-                text = if (installed) UiStrings.dictionaryRemove else UiStrings.dictionaryDownload,
-                fontSize = 12.sp
-            )
+        if (installed) {
+            TextButton(onClick = onUpdate, enabled = !busy) {
+                Text(UiStrings.dictionaryUpdate, fontSize = 12.sp)
+            }
+            TextButton(onClick = onRemove, enabled = !busy) {
+                Text(UiStrings.dictionaryRemove, fontSize = 12.sp)
+            }
+        } else {
+            TextButton(onClick = onDownload, enabled = !busy) {
+                Text(UiStrings.dictionaryDownload, fontSize = 12.sp)
+            }
         }
     }
 }
