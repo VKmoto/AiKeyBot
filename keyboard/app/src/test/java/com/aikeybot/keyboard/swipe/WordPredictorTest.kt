@@ -1,6 +1,7 @@
 package com.aikeybot.keyboard.swipe
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +14,7 @@ class WordPredictorTest {
             WordEntry("приветствие", 500),
             WordEntry("приветик", 100),
             WordEntry("пока", 800),
+            WordEntry("телефон", 900),
             WordEntry("я", 900)
         )
     )
@@ -53,5 +55,47 @@ class WordPredictorTest {
     @Test
     fun one_letter_words_are_not_suggested() {
         assertTrue(predictor.suggest("я", limit = 10).isEmpty())
+    }
+
+    @Test
+    fun correction_fixes_inserted_letter() {
+        assertEquals("привет", predictor.correctionFor("приет"))
+    }
+
+    @Test
+    fun correction_fixes_swapped_letters() {
+        assertEquals("привет", predictor.correctionFor("пирвет"))
+    }
+
+    @Test
+    fun correction_fixes_missing_letter() {
+        assertEquals("телефон", predictor.correctionFor("телефн"))
+    }
+
+    @Test
+    fun correction_keeps_the_typed_case() {
+        assertEquals("Телефон", predictor.correctionFor("Телефн"))
+    }
+
+    @Test
+    fun correction_ignores_known_words() {
+        assertNull(predictor.correctionFor("привет"))
+        assertNull(predictor.correctionFor("пока"))
+    }
+
+    @Test
+    fun correction_ignores_short_and_non_letter_words() {
+        assertNull(predictor.correctionFor("пр"))
+        assertNull(predictor.correctionFor("/crypto"))
+        assertNull(predictor.correctionFor("8.8.8.8"))
+        assertNull(predictor.correctionFor(""))
+    }
+
+    @Test
+    fun correction_skips_rare_candidates() {
+        // «привед» отличается от «привет» на одну букву, но и «привет» рядом,
+        // а редкие слова-кандидаты отбрасываются порогом частоты.
+        val rare = WordPredictor(listOf(WordEntry("привед", 1), WordEntry("привет", 1000)))
+        assertEquals("привет", rare.correctionFor("привел"))
     }
 }

@@ -29,6 +29,7 @@ class SettingsUiState(settingsManager: SettingsManager) {
     var autoEmoji by mutableStateOf(settingsManager.isAutoEmojiEnabled)
     var swipeTyping by mutableStateOf(settingsManager.isSwipeTypingEnabled)
     var messageCapture by mutableStateOf(settingsManager.isMessageCaptureEnabled)
+    var autocorrect by mutableStateOf(settingsManager.isAutocorrectEnabled)
 }
 
 @Composable
@@ -53,6 +54,15 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
             ToggleRow(UiStrings.swipeTyping, state.swipeTyping, textColor) {
                 state.swipeTyping = it
                 settingsManager.isSwipeTypingEnabled = it
+            }
+            ToggleRow(
+                label = UiStrings.autocorrect,
+                subtitle = UiStrings.autocorrectHint,
+                checked = state.autocorrect,
+                textColor = textColor
+            ) { enabled ->
+                state.autocorrect = enabled
+                settingsManager.isAutocorrectEnabled = enabled
             }
             ToggleRow(
                 label = UiStrings.messageCapture,

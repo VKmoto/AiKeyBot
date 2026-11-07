@@ -126,6 +126,9 @@ class AiKeyBoardService : InputMethodService(),
     private var wordPredictor: WordPredictor? = null
     private val suggestions = mutableStateOf<List<String>>(emptyList())
     private var lastSuggestionPrefix: String? = null
+    // Мягкая автозамена: слово с опечаткой и его исправление для ленты подсказок.
+    private data class TypoFix(val original: String, val corrected: String, val boundary: Char)
+    private var pendingTypo: TypoFix? = null
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
     // Авто-заглавная для собственных форм считается по последнему введённому символу,
@@ -996,10 +999,40 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun updateSuggestionsFor(prefix: String) {
         val predictor = wordPredictor ?: return
+        // Граница слова (пробел, точка, запятая): подсказок по префиксу нет,
+        // зато можно мягко предложить исправление опечатки.
+        if (prefix.isEmpty()) {
+            lastSuggestionPrefix = prefix
+            val typo = correctionCandidate(predictor)
+            pendingTypo = typo
+            suggestions.value = listOfNotNull(typo?.corrected)
+            return
+        }
         // Не пересчитываем подсказки, если слово не изменилось (курсор внутри слова).
         if (prefix == lastSuggestionPrefix) return
         lastSuggestionPrefix = prefix
-        suggestions.value = if (prefix.isEmpty()) emptyList() else predictor.suggest(prefix, 4)
+        pendingTypo = null
+        suggestions.value = predictor.suggest(prefix, 4)
+    }
+
+    /**
+     * Ищет опечатку в последнем законченном слове.
+     *
+     * Слово считается законченным, если за ним идёт пробел или знак препинания.
+     * Возвращаем кандидата только когда настройка включена и слово не из словаря.
+     */
+    private fun correctionCandidate(predictor: WordPredictor): TypoFix? {
+        if (!settingsManager.isAutocorrectEnabled) return null
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return null
+        if (before.length < 2) return null
+        val boundary = before.last()
+        val isBoundary = boundary.isWhitespace() || boundary in ".!?,;:"
+        if (!isBoundary) return null
+
+        val word = before.dropLast(1).takeLastWhile { it.isLetter() }
+        if (word.length < 3) return null
+        val corrected = predictor.correctionFor(word) ?: return null
+        return TypoFix(original = word, corrected = corrected, boundary = boundary)
     }
 
     /** Автозаглавная: пустое поле или после . ! ? */
@@ -1071,6 +1104,16 @@ class AiKeyBoardService : InputMethodService(),
     /** Подставляет слово-подсказку вместо набранного префикса. */
     private fun applySuggestion(word: String) {
         val ic = currentInputConnection ?: return
+        // Нажали предложенное исправление опечатки — меняем слово целиком.
+        val typo = pendingTypo
+        if (typo != null && typo.corrected == word) {
+            ic.deleteSurroundingText(typo.original.length + 1, 0)
+            ic.commitText("${typo.corrected}${typo.boundary}", 1)
+            pendingTypo = null
+            suggestions.value = emptyList()
+            updateInputSnippet()
+            return
+        }
         val prefix = currentWordPrefix()
         if (prefix.isNotEmpty()) {
             ic.deleteSurroundingText(prefix.length, 0)

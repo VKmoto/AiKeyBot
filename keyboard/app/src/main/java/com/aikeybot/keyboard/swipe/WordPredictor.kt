@@ -1,5 +1,7 @@
 package com.aikeybot.keyboard.swipe
 
+import kotlin.math.abs
+
 /**
  * Приводит слово-подсказку к регистру набранного префикса.
  *
@@ -23,7 +25,7 @@ internal fun capitalizeFirst(word: String): String =
     word.replaceFirstChar { it.uppercaseChar() }
 
 /**
- * Подсказки слов по префиксу (как в Gboard).
+ * Подсказки слов по префиксу (как в Gboard) и мягкий поиск опечаток.
  *
  * Словарь один раз группируется по первой букве и сортируется по частоте,
  * поэтому на каждое нажатие фильтруется только небольшой бакет, а не все ~70k слов.
@@ -35,6 +37,61 @@ class WordPredictor(entries: List<WordEntry>) {
         .filter { it.text.length >= 2 && it.text.all { ch -> ch.isLetter() } }
         .groupBy { it.text.first().lowercaseChar() }
         .mapValues { (_, words) -> words.sortedByDescending { it.frequency } }
+
+    /** Все известные слова в нижнем регистре, отсортированы для бинарного поиска. */
+    private val knownWords: Array<String> = entries
+        .asSequence()
+        .filter { it.text.all { ch -> ch.isLetter() } }
+        .map { it.text.lowercase() }
+        .distinct()
+        .sorted()
+        .toList()
+        .toTypedArray()
+
+    /** Есть ли такое слово в словаре (регистр не важен). */
+    fun isKnown(word: String): Boolean {
+        if (word.isEmpty()) return false
+        return knownWords.binarySearch(word.lowercase()) >= 0
+    }
+
+    /**
+     * Ищет исправление для слова с опечаткой.
+     *
+     * Мягкий режим: клавиатура ничего не заменяет сама, а только предлагает
+     * кандидата в ленте подсказок — замена происходит по нажатию.
+     *
+     * * известные слова не трогаем;
+     * * слова короче 3 букв не трогаем (слишком много ложных срабатываний);
+     * * расстояние — 1, для слов от 8 букв допускаем 2;
+     * * редкие слова-кандидаты отбрасываем: иначе «исправление» будет мусорным;
+     * * регистр набранного слова сохраняем.
+     */
+    fun correctionFor(word: String, minFrequency: Int = 40): String? {
+        if (word.length < 3 || word.any { !it.isLetter() }) return null
+        if (isKnown(word)) return null
+
+        val lower = word.lowercase()
+        val maxDistance = if (lower.length >= 8) 2 else 1
+        val bucket = byFirstChar[lower.first()] ?: return null
+
+        var best: WordEntry? = null
+        var bestDistance = maxDistance + 1
+        for (entry in bucket) {
+            if (entry.frequency < minFrequency) continue
+            if (abs(entry.text.length - lower.length) > maxDistance) continue
+            val distance = editDistanceAtMost(lower, entry.text.lowercase(), maxDistance)
+            if (distance > maxDistance) continue
+            if (distance < bestDistance ||
+                (distance == bestDistance && entry.frequency > (best?.frequency ?: -1))
+            ) {
+                best = entry
+                bestDistance = distance
+            }
+        }
+
+        val candidate = best ?: return null
+        return if (word.first().isUpperCase()) capitalizeFirst(candidate.text) else candidate.text
+    }
 
     fun suggest(prefix: String, limit: Int = 4): List<String> {
         val normalized = prefix.trim().lowercase()
@@ -56,4 +113,42 @@ class WordPredictor(entries: List<WordEntry>) {
         }
         return result
     }
+}
+
+/**
+ * Расстояние редактирования (Левенштейн + перестановки соседних букв).
+ *
+ * Возвращает `limit + 1`, если слова заведомо дальше: перебор кандидатов тогда
+ * не считает полную матрицу для каждого слова и не тормозит ввод.
+ */
+private fun editDistanceAtMost(a: String, b: String, limit: Int): Int {
+    if (a == b) return 0
+    if (abs(a.length - b.length) > limit) return limit + 1
+
+    var previous: IntArray? = null
+    var current = IntArray(b.length + 1) { it }
+
+    for (i in 1..a.length) {
+        val row = IntArray(b.length + 1)
+        row[0] = i
+        var rowMinimum = i
+        for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            var value = minOf(row[j - 1] + 1, current[j] + 1, current[j - 1] + cost)
+            // Перестановка соседних букв: «привте» <-> «привет».
+            if (i > 1 && j > 1 &&
+                a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]
+            ) {
+                val transposition = (previous?.get(j - 2) ?: Int.MAX_VALUE) + 1
+                if (transposition < value) value = transposition
+            }
+            row[j] = value
+            if (value < rowMinimum) rowMinimum = value
+        }
+        if (rowMinimum > limit) return limit + 1
+        previous = current
+        current = row
+    }
+    val distance = current[b.length]
+    return if (distance > limit) limit + 1 else distance
 }

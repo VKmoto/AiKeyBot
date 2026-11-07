@@ -33,6 +33,7 @@ class SettingsManager(context: Context) {
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
+        private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_PRO_UNTIL = "pro_until"
@@ -295,4 +296,12 @@ class SettingsManager(context: Context) {
     var isMessageCaptureEnabled: Boolean
         get() = prefs.getBoolean(KEY_MESSAGE_CAPTURE, true)
         set(value) = prefs.edit().putBoolean(KEY_MESSAGE_CAPTURE, value).apply()
+
+    /**
+     * Мягкая автозамена опечаток: исправление показывается в ленте подсказок,
+     * замена — только по нажатию. Включена по умолчанию.
+     */
+    var isAutocorrectEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTOCORRECT, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOCORRECT, value).apply()
 }
