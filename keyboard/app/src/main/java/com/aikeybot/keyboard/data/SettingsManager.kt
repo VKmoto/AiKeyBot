@@ -32,6 +32,7 @@ class SettingsManager(context: Context) {
         private const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
+        private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
         private const val KEY_PRO_UNTIL = "pro_until"
@@ -283,4 +284,15 @@ class SettingsManager(context: Context) {
     var isSwipeTypingEnabled: Boolean
         get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
         set(value) = prefs.edit().putBoolean(KEY_SWIPE_TYPING, value).apply()
+
+    /**
+     * Перехват сообщений из мессенджеров (служба доступности).
+     *
+     * По умолчанию включён: без него клавиатура не может предлагать ответы на
+     * входящие. Выключение — осознанный выбор пользователя: служба перестаёт
+     * читать переписку, а уже захваченные сообщения стираются.
+     */
+    var isMessageCaptureEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MESSAGE_CAPTURE, true)
+        set(value) = prefs.edit().putBoolean(KEY_MESSAGE_CAPTURE, value).apply()
 }

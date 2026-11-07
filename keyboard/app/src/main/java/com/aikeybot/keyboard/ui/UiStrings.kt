@@ -62,6 +62,11 @@ object UiStrings {
     val searchEngineLabel get() =
         tr("Поисковик для кнопки «Найти в интернете»:", "Search engine for “Search the web”:")
     val swipeTyping get() = tr("Свайп-набор (скольжение по клавишам)", "Swipe typing")
+    val messageCapture get() = tr("Перехват сообщений из мессенджеров", "Message capture from messengers")
+    val messageCaptureHint get() = tr(
+        "Читать входящие в Telegram, VK и других мессенджерах, чтобы предлагать ответы. Выключите — клавиатура не будет читать переписку.",
+        "Read incoming messages in Telegram, VK and other messengers to suggest replies. Turn off and the keyboard will not read your chats."
+    )
 
     // ---------- Верхняя лента ----------
     val fix get() = tr("Исправить текст", "Fix text")

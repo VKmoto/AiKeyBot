@@ -209,6 +209,8 @@ class AiKeyBoardService : InputMethodService(),
         // Обновляем настройки перед показом клавиатуры
         ensureApiKey()
         syncApiClient()
+        // Перехват выключен — старые сообщения не должны всплывать в ленте.
+        if (!settingsManager.isMessageCaptureEnabled) IncomingContextRepository.clear()
         isOwnAppInput = info?.packageName == packageName
         if (isOwnAppInput) {
             // Ввод в наших же формах (стили, URL, API-ключ, промокод).

@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aikeybot.keyboard.data.CapturedMessage
 import com.aikeybot.keyboard.data.IncomingContextRepository
+import com.aikeybot.keyboard.data.SettingsManager
 
 /**
  * Служба доступности: читает ТОЛЬКО сообщения из мессенджеров.
@@ -38,6 +39,8 @@ class MessengerAccessibilityService : AccessibilityService() {
     private var screenWidthPx = 0
 
     private val powerManager: PowerManager? by lazy { getSystemService(PowerManager::class.java) }
+    // Настройки читаем лениво: переключатель перехвата смотрим на каждом событии.
+    private val settings: SettingsManager by lazy { SettingsManager(this) }
 
     private val periodicScan = object : Runnable {
         override fun run() {
@@ -61,6 +64,8 @@ class MessengerAccessibilityService : AccessibilityService() {
         }
         // Ширину экрана читаем один раз на главном потоке: в фоновом она не нужна.
         screenWidthPx = resources.displayMetrics.widthPixels
+        // Если перехват выключен, не держим в памяти ранее прочитанное.
+        if (!settings.isMessageCaptureEnabled) IncomingContextRepository.clear()
         scanHandler?.removeCallbacks(periodicScan)
         scanHandler?.post(periodicScan)
     }
@@ -70,6 +75,8 @@ class MessengerAccessibilityService : AccessibilityService() {
         // Реагируем только на события мессенджеров. Иначе каждое нажатие
         // в наших же настройках (content-changed) запускало полный обход окон
         // и настройки «дико тормозили» при вводе с любой клавиатуры.
+        // Пользователь выключил перехват — не читаем переписку вообще.
+        if (!settings.isMessageCaptureEnabled) return
         val eventPackage = event.packageName?.toString() ?: return
         if (eventPackage == packageName) return
         if (!MessengerApps.isMessenger(eventPackage)) return
@@ -92,6 +99,8 @@ class MessengerAccessibilityService : AccessibilityService() {
     }
 
     private fun scanActiveWindow() {
+        // Проверяем флаг и здесь: задача скана могла быть поставлена до выключения.
+        if (!settings.isMessageCaptureEnabled) return
         val roots = messengerRoots()
         if (roots.isEmpty()) return
 

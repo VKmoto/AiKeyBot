@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.ui.UiStrings
 import com.aikeybot.keyboard.ui.theme.*
@@ -27,6 +28,7 @@ class SettingsUiState(settingsManager: SettingsManager) {
     var hapticEnabled by mutableStateOf(settingsManager.isHapticEnabled)
     var autoEmoji by mutableStateOf(settingsManager.isAutoEmojiEnabled)
     var swipeTyping by mutableStateOf(settingsManager.isSwipeTypingEnabled)
+    var messageCapture by mutableStateOf(settingsManager.isMessageCaptureEnabled)
 }
 
 @Composable
@@ -52,23 +54,45 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
                 state.swipeTyping = it
                 settingsManager.isSwipeTypingEnabled = it
             }
+            ToggleRow(
+                label = UiStrings.messageCapture,
+                subtitle = UiStrings.messageCaptureHint,
+                checked = state.messageCapture,
+                textColor = textColor
+            ) { enabled ->
+                state.messageCapture = enabled
+                settingsManager.isMessageCaptureEnabled = enabled
+                // Выключили — сразу забываем всё, что успели прочитать.
+                if (!enabled) IncomingContextRepository.clear()
+            }
         }
     }
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, textColor: Color, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    textColor: Color,
+    subtitle: String? = null,
+    onChange: (Boolean) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            label,
-            fontSize = 14.sp,
-            color = textColor,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, color = textColor)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    fontSize = 11.sp,
+                    color = textColor.copy(alpha = 0.6f)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
