@@ -29,6 +29,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aikeybot.keyboard.audio.VoiceRecorder
 import com.aikeybot.keyboard.data.CustomStyle
+import com.aikeybot.keyboard.accessibility.CapturePause
 import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.MessageTemplate
 import com.aikeybot.keyboard.data.SettingsManager
@@ -366,6 +367,8 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun handleKeyPress(key: KeyModel) {
         if (symbolVariantsState.value.isNotEmpty()) symbolVariantsState.value = emptyList()
+        // Набор текста: служба доступности не должна обходить окна мессенджеров.
+        CapturePause.notifyTyping()
 
         val ic: InputConnection = currentInputConnection ?: return
 

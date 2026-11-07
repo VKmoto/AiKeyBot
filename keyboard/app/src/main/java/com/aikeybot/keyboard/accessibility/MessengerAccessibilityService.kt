@@ -45,7 +45,8 @@ class MessengerAccessibilityService : AccessibilityService() {
     private val periodicScan = object : Runnable {
         override fun run() {
             // На выключенном экране сканировать нечего — не жжём батарею и не грузим процесс.
-            if (powerManager?.isInteractive != false) {
+            // Во время набора скан пропускается: его сделает догоняющая задача.
+            if (powerManager?.isInteractive != false && !CapturePause.isQuietNow()) {
                 scanActiveWindow()
             }
             scanHandler?.postDelayed(this, SCAN_INTERVAL_MS)
@@ -53,7 +54,24 @@ class MessengerAccessibilityService : AccessibilityService() {
     }
 
     // Прокрутка шлёт много событий — сканируем с небольшой задержкой, один раз.
-    private val scrollScan = Runnable { scanActiveWindow() }
+    // Если пользователь печатает, скан переносится на конец «тихого окна».
+    private val scrollScan = Runnable { runOrDeferScan() }
+
+    /**
+     * Запускает скан, но только когда пользователь перестал печатать.
+     *
+     * Пока идут нажатия, скан откладывается на [CapturePause.QUIET_WINDOW_MS] заново —
+     * так на набор не приходится ни одного обхода окон. После паузы срабатывает один
+     * «догоняющий» скан, и новые сообщения попадают в ленту.
+     */
+    private fun runOrDeferScan() {
+        val wait = CapturePause.remainingQuietMs()
+        if (wait > 0L) {
+            scanHandler?.postDelayed(scrollScan, wait + DEFER_STEP_MS)
+            return
+        }
+        scanActiveWindow()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -101,6 +119,8 @@ class MessengerAccessibilityService : AccessibilityService() {
     private fun scanActiveWindow() {
         // Проверяем флаг и здесь: задача скана могла быть поставлена до выключения.
         if (!settings.isMessageCaptureEnabled) return
+        // Пользователь печатает — не мешаем вводу, скан сделает догоняющая задача.
+        if (CapturePause.isQuietNow()) return
         val roots = messengerRoots()
         if (roots.isEmpty()) return
 
@@ -267,6 +287,9 @@ class MessengerAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+
+        /** Небольшой запас поверх «тихого окна», чтобы не сканировать на границе. */
+        private const val DEFER_STEP_MS = 60L
         private const val SCAN_INTERVAL_MS = 2000L
         private const val SCROLL_SCAN_DELAY_MS = 350L
         private const val MAX_DEPTH = 40
