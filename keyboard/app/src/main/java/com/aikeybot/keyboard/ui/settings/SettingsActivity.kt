@@ -1,5 +1,6 @@
 package com.aikeybot.keyboard.ui.settings
 
+import com.aikeybot.keyboard.model.LanguageLayouts
 import com.aikeybot.keyboard.ui.UiStrings
 
 import android.Manifest
@@ -117,7 +118,6 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     val scrollState = rememberScrollState()
 
     var userTier by remember { mutableStateOf(settingsManager.userTier) }
-    var apiExpanded by remember { mutableStateOf(false) }
 
     var tierMessage by remember { mutableStateOf<String?>(null) }
     var serverTier by remember { mutableStateOf<String?>(null) }
@@ -165,8 +165,14 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Единый блок «тариф и подписка»: статус, переключатель владельца,
-            // кнопка оформления и вход в экран подписки.
+            // Тариф и подписка: крупный блок, по умолчанию свёрнут.
+            CollapsibleSection(
+                id = "tariff",
+                title = UiStrings.subscriptionTitle,
+                summary = if (displayTier == "pro") UiStrings.subscriptionActive else UiStrings.subscriptionInactive,
+                settingsManager = settingsManager,
+                isDark = isDark
+            ) {
             TariffCard(
                 settingsManager = settingsManager,
                 isDark = isDark,
@@ -204,6 +210,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                     context.startActivity(Intent(context, SubscriptionActivity::class.java))
                 }
             )
+            }
 
             // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
             SettingsCategoryTitle(UiStrings.systemCategory)
@@ -233,31 +240,25 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             SettingsCategoryTitle(UiStrings.togglesCategory)
             TogglesCard(uiState, settingsManager, isDark)
 
-            // БЛОК 1.1: ЯЗЫКИ ВВОДА
-            LanguagesCard(uiState, settingsManager, isDark)
-
-            // БЛОК 2.1: ПОДКЛЮЧЕНИЕ К API-СЕРВЕРУ (гармошка — свёрнута по умолчанию)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { apiExpanded = !apiExpanded }
-                    .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Языки ввода: крупный блок, по умолчанию свёрнут.
+            CollapsibleSection(
+                id = "languages",
+                title = UiStrings.languagesTitle,
+                summary = "${uiState.enabledLanguages.size} / ${LanguageLayouts.all.size}",
+                settingsManager = settingsManager,
+                isDark = isDark
             ) {
-                Text(
-                    text = UiStrings.apiCategory,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AiAccent
-                )
-                Icon(
-                    imageVector = if (apiExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = AiAccent
-                )
+                LanguagesCard(uiState, settingsManager, isDark)
             }
-            AnimatedVisibility(visible = apiExpanded) {
+
+            // Подключение к серверу: свёрнуто по умолчанию.
+            CollapsibleSection(
+                id = "api",
+                title = UiStrings.apiCategory,
+                summary = serverTier?.uppercase(),
+                settingsManager = settingsManager,
+                isDark = isDark
+            ) {
                 ApiConnectionCard(
                     settingsManager = settingsManager,
                     isDark = isDark,
@@ -266,13 +267,29 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 )
             }
 
-            // БЛОК 3: ТАКТИЛЬНЫЙ ОТКЛИК И ВИБРАЦИЯ
-            SettingsCategoryTitle(UiStrings.hapticsCategory)
-            HapticsCard(state = uiState, settingsManager = settingsManager, isDark = isDark)
+            // Тактильный отклик: блок появляется только при включённой вибрации.
+            if (uiState.hapticEnabled) {
+                CollapsibleSection(
+                    id = "haptics",
+                    title = UiStrings.hapticsCategory,
+                    summary = UiStrings.hapticsStrength,
+                    settingsManager = settingsManager,
+                    isDark = isDark,
+                    defaultExpanded = true
+                ) {
+                    HapticsCard(state = uiState, settingsManager = settingsManager, isDark = isDark)
+                }
+            }
 
-            // БЛОК 4: AI И TONE OF VOICE
-            SettingsCategoryTitle(UiStrings.aiCategory)
-            AiToneCard(settingsManager = settingsManager, isDark = isDark)
+            // AI и стили: крупный блок, по умолчанию свёрнут.
+            CollapsibleSection(
+                id = "ai",
+                title = UiStrings.aiCategory,
+                settingsManager = settingsManager,
+                isDark = isDark
+            ) {
+                AiToneCard(settingsManager = settingsManager, isDark = isDark)
+            }
 
             // БЛОК 4.1: ШАБЛОНЫ КОМАНД (/crypto и свои)
             TemplatesCard(isDark = isDark)

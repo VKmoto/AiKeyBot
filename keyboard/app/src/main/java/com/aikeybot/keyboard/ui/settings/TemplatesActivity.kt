@@ -160,6 +160,7 @@ private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
             linked = linked,
             linkCode = linkCode,
             linking = linking,
+            settingsManager = settingsManager,
             onLinkCodeChange = { linkCode = it },
             onLink = { link() }
         )
@@ -207,6 +208,7 @@ private fun TemplatesListContent(
     linked: Boolean,
     linkCode: String,
     linking: Boolean,
+    settingsManager: SettingsManager,
     onLinkCodeChange: (String) -> Unit,
     onLink: () -> Unit
 ) {
@@ -236,14 +238,22 @@ private fun TemplatesListContent(
                 .padding(padding)
                 .padding(16.dp)
         ) {
-            BotLinkCard(
-                linked = linked,
-                code = linkCode,
-                linking = linking,
-                onCodeChange = onLinkCodeChange,
-                onLink = onLink,
+            CollapsibleSection(
+                id = "templates_bot",
+                title = UiStrings.botLinkTitle,
+                summary = if (linked) UiStrings.botLinkLinked else UiStrings.botLinkNotLinked,
+                settingsManager = settingsManager,
                 isDark = isDark
-            )
+            ) {
+                BotLinkCard(
+                    linked = linked,
+                    code = linkCode,
+                    linking = linking,
+                    onCodeChange = onLinkCodeChange,
+                    onLink = onLink,
+                    isDark = isDark
+                )
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Text(UiStrings.templatesHint, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
             Spacer(modifier = Modifier.height(10.dp))

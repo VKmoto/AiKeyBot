@@ -1,7 +1,12 @@
 package com.aikeybot.keyboard.ui.settings
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,7 +27,6 @@ import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.LanguagePacks
 import com.aikeybot.keyboard.data.LanguagePackStore
 import com.aikeybot.keyboard.network.ApiClient
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import android.widget.Toast
@@ -85,6 +89,62 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
                 if (!enabled) IncomingContextRepository.clear()
             }
         }
+    }
+}
+
+/**
+ * Гармошка для крупных блоков настроек.
+ *
+ * Свёрнутый блок показывает только заголовок и краткую сводку, поэтому экран
+ * настроек не превращается в простыню. Состояние запоминается в настройках.
+ */
+@Composable
+fun CollapsibleSection(
+    id: String,
+    title: String,
+    summary: String? = null,
+    settingsManager: SettingsManager,
+    isDark: Boolean,
+    defaultExpanded: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+    var expanded by remember { mutableStateOf(settingsManager.isSectionExpanded(id, defaultExpanded)) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    expanded = !expanded
+                    settingsManager.setSectionExpanded(id, expanded)
+                }
+                .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AiAccent
+                )
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        summary,
+                        fontSize = 11.sp,
+                        color = textColor.copy(alpha = 0.6f)
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = AiAccent
+            )
+        }
+        AnimatedVisibility(visible = expanded) { content() }
     }
 }
 
@@ -158,12 +218,6 @@ fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDa
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                UiStrings.languagesTitle,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                color = textColor
-            )
             Text(
                 UiStrings.languagesHint,
                 fontSize = 11.sp,
@@ -280,25 +334,21 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!state.hapticEnabled) {
-                Text(UiStrings.hapticsOff, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
-            } else {
-                Text(UiStrings.hapticsStrength, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
-                Slider(
-                    value = strength,
-                    onValueChange = {
-                        strength = it
-                        // Пишем только когда ступень действительно изменилась:
-                        // слайдер шлёт события на каждый пиксель перетаскивания.
-                        val rounded = it.toInt()
-                        if (rounded != settingsManager.hapticStrength) {
-                            settingsManager.hapticStrength = rounded
-                        }
-                    },
-                    valueRange = 1f..3f,
-                    steps = 1
-                )
-            }
+            Text(UiStrings.hapticsStrength, fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+            Slider(
+                value = strength,
+                onValueChange = {
+                    strength = it
+                    // Пишем только когда ступень действительно изменилась:
+                    // слайдер шлёт события на каждый пиксель перетаскивания.
+                    val rounded = it.toInt()
+                    if (rounded != settingsManager.hapticStrength) {
+                        settingsManager.hapticStrength = rounded
+                    }
+                },
+                valueRange = 1f..3f,
+                steps = 1
+            )
         }
     }
 }

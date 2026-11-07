@@ -328,6 +328,17 @@ class SettingsManager(context: Context) {
         prefs.edit().putString(KEY_APP_LANGUAGES, updated).apply()
     }
 
+    /**
+     * Состояние гармошек настроек: свёрнутые блоки не занимают экран.
+     * Хранится по id блока, поэтому переживает перезапуск приложения.
+     */
+    fun isSectionExpanded(id: String, default: Boolean): Boolean =
+        prefs.getBoolean("section_$id", default)
+
+    fun setSectionExpanded(id: String, expanded: Boolean) {
+        prefs.edit().putBoolean("section_$id", expanded).apply()
+    }
+
     /** Последний выбранный язык: чтобы клавиатура не сбрасывалась на русский. */
     var lastLanguage: String
         get() = prefs.getString(KEY_LAST_LANGUAGE, "ru") ?: "ru"
