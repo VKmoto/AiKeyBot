@@ -32,6 +32,11 @@ internal fun capitalizeFirst(word: String): String =
  */
 class WordPredictor(entries: List<WordEntry>) {
 
+    private companion object {
+        /** Для двойного исправления (расстояние 2) нужен частый кандидат. */
+        const val DISTANCE_TWO_MIN_FREQUENCY = 10
+    }
+
     private val byFirstChar: Map<Char, List<WordEntry>> = entries
         .asSequence()
         .filter { it.text.length >= 2 && it.text.all { ch -> ch.isLetter() } }
@@ -62,16 +67,18 @@ class WordPredictor(entries: List<WordEntry>) {
      *
      * * известные слова не трогаем;
      * * слова короче 3 букв не трогаем (слишком много ложных срабатываний);
-     * * расстояние — 1, для слов от 8 букв допускаем 2;
-     * * редкие слова-кандидаты отбрасываем: иначе «исправление» будет мусорным;
+     * * расстояние — 1, для слов от 6 букв допускаем 2 (две перестановки подряд);
+     * * редкие слова-кандидаты отбрасываем, но порог низкий: во встроенном словаре
+     *   частоты сжаты в шкалу 1..1000, и почти все слова имеют частоту меньше 40;
+     * * при расстоянии 2 требуем частоту выше — двойное исправление рискованное;
      * * регистр набранного слова сохраняем.
      */
-    fun correctionFor(word: String, minFrequency: Int = 40): String? {
+    fun correctionFor(word: String, minFrequency: Int = 2): String? {
         if (word.length < 3 || word.any { !it.isLetter() }) return null
         if (isKnown(word)) return null
 
         val lower = word.lowercase()
-        val maxDistance = if (lower.length >= 8) 2 else 1
+        val maxDistance = if (lower.length >= 6) 2 else 1
         val bucket = byFirstChar[lower.first()] ?: return null
 
         var best: WordEntry? = null
@@ -81,6 +88,8 @@ class WordPredictor(entries: List<WordEntry>) {
             if (abs(entry.text.length - lower.length) > maxDistance) continue
             val distance = editDistanceAtMost(lower, entry.text.lowercase(), maxDistance)
             if (distance > maxDistance) continue
+            // Два исправления подряд — принимаем только уверенного кандидата.
+            if (distance == 2 && entry.frequency < DISTANCE_TWO_MIN_FREQUENCY) continue
             if (distance < bestDistance ||
                 (distance == bestDistance && entry.frequency > (best?.frequency ?: -1))
             ) {

@@ -101,6 +101,35 @@ class WordPredictorTest {
     }
 
     @Test
+    fun correction_works_with_bundled_dictionary_frequencies() {
+        // Во встроенном словаре частоты сжаты в шкалу 1..1000: «телефон» = 5.
+        // Раньше порог 40 отбрасывал такие слова, и автозамена молчала.
+        val bundled = WordPredictor(
+            listOf(
+                WordEntry("привет", 41),
+                WordEntry("телефон", 5),
+                WordEntry("хороший", 8)
+            )
+        )
+        assertEquals("привет", bundled.correctionFor("приет"))
+        assertEquals("телефон", bundled.correctionFor("телефн"))
+        assertEquals("хороший", bundled.correctionFor("хорший"))
+    }
+
+    @Test
+    fun correction_catches_two_swaps_in_a_word_of_six_letters() {
+        val bundled = WordPredictor(listOf(WordEntry("привет", 41)))
+        assertEquals("привет", bundled.correctionFor("преивт"))
+    }
+
+    @Test
+    fun correction_ignores_hapax_noise() {
+        val rare = WordPredictor(listOf(WordEntry("вай", 1), WordEntry("замер", 1)))
+        assertNull(rare.correctionFor("вайб"))
+        assertNull(rare.correctionFor("зумер"))
+    }
+
+    @Test
     fun correction_skips_rare_candidates() {
         // «привед» отличается от «привет» на одну букву, но и «привет» рядом,
         // а редкие слова-кандидаты отбрасываются порогом частоты.
