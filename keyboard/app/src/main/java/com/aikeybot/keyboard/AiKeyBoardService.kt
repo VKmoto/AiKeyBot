@@ -34,6 +34,7 @@ import com.aikeybot.keyboard.data.MessageTemplate
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.data.Templates
 import com.aikeybot.keyboard.model.*
+import com.aikeybot.keyboard.swipe.capitalizeFirst
 import com.aikeybot.keyboard.network.ApiClient
 import com.aikeybot.keyboard.network.ApiException
 import com.aikeybot.keyboard.network.KeyboardTemplateItem
@@ -1164,7 +1165,10 @@ class AiKeyBoardService : InputMethodService(),
 
     private fun insertTopSwipeCandidate(candidates: List<String>) {
         val word = candidates.firstOrNull() ?: return
-        currentInputConnection?.commitText("$word ", 1)
+        val ic = currentInputConnection ?: return
+        // В начале предложения свайп-слово тоже пишем с заглавной.
+        val text = if (isAutoCapContext(ic)) capitalizeFirst(word) else word
+        ic.commitText("$text ", 1)
     }
 
     override fun onDestroy() {

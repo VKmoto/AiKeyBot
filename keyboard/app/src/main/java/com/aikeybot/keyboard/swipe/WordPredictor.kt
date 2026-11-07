@@ -1,6 +1,28 @@
 package com.aikeybot.keyboard.swipe
 
 /**
+ * Приводит слово-подсказку к регистру набранного префикса.
+ *
+ * * `«п»` + `«привет»` → `«привет»`
+ * * `«П»` + `«привет»` → `«Привет»`
+ * * `«ПР»` + `«привет»` → `«ПРИВЕТ»` (Caps Lock у пользователя)
+ *
+ * Слово с собственной заглавной буквой («Москва») не портится: замена первой
+ * буквы на заглавную для него ничего не меняет.
+ */
+internal fun matchCase(word: String, prefix: String): String {
+    val letters = prefix.filter { it.isLetter() }
+    if (letters.isEmpty()) return word
+    if (letters.length >= 2 && letters.all { it.isUpperCase() }) return word.uppercase()
+    if (letters.first().isUpperCase()) return capitalizeFirst(word)
+    return word
+}
+
+/** Заглавная первая буква, остальное не трогаем. */
+internal fun capitalizeFirst(word: String): String =
+    word.replaceFirstChar { it.uppercaseChar() }
+
+/**
  * Подсказки слов по префиксу (как в Gboard).
  *
  * Словарь один раз группируется по первой букве и сортируется по частоте,
@@ -23,8 +45,11 @@ class WordPredictor(entries: List<WordEntry>) {
         for (entry in bucket) {
             // ignoreCase без создания lowercase-копии на каждое слово и нажатие.
             if (entry.text.startsWith(normalized, ignoreCase = true)) {
-                if (result.none { it.equals(entry.text, ignoreCase = true) }) {
-                    result.add(entry.text)
+                // Регистр набранного префикса переносим на подсказку: иначе в начале
+                // предложения после автозаглавной вместо «Привет» выпадает «привет».
+                val cased = matchCase(entry.text, prefix)
+                if (result.none { it.equals(cased, ignoreCase = true) }) {
+                    result.add(cased)
                     if (result.size >= limit) break
                 }
             }
