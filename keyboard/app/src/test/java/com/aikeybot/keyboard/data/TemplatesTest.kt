@@ -223,4 +223,13 @@ class TemplatesTest {
         assertEquals("/привет", Templates.find(list, "/ПРИВЕТ")?.command)
         assertEquals("/привет", Templates.extractCommand("/привет")?.command)
     }
+
+    @Test
+    fun is_text_too_long_detects_truncation() {
+        assertTrue(!Templates.isTextTooLong("короткий текст"))
+        assertTrue(!Templates.isTextTooLong("x".repeat(Templates.MAX_TEXT_LENGTH)))
+        assertTrue(Templates.isTextTooLong("x".repeat(Templates.MAX_TEXT_LENGTH + 1)))
+        // Пробелы по краям не считаются: текст сначала trim.
+        assertTrue(!Templates.isTextTooLong("  " + "x".repeat(Templates.MAX_TEXT_LENGTH) + "  "))
+    }
 }

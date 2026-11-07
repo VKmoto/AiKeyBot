@@ -24,10 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.MessageTemplate
@@ -96,7 +98,16 @@ private fun TemplatesScreen(settingsManager: SettingsManager, isDark: Boolean) {
         if (updated != custom) {
             settingsManager.saveTemplates(updated)
             custom = updated
-            Toast.makeText(context, UiStrings.templateSaved, Toast.LENGTH_SHORT).show()
+            // Честно сообщаем, если текст пришлось обрезать: молча терять хвост плохо.
+            if (Templates.isTextTooLong(text)) {
+                Toast.makeText(
+                    context,
+                    UiStrings.templateTruncated(Templates.MAX_TEXT_LENGTH),
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(context, UiStrings.templateSaved, Toast.LENGTH_SHORT).show()
+            }
             pushTemplatesNow()
         }
         editorIndex = null
@@ -396,6 +407,25 @@ private fun describeLinkError(error: Throwable): String = when {
     else -> UiStrings.connNoNetwork
 }
 
+/**
+ * Счётчик символов под полем текста/промпта.
+ *
+ * Читает [TemplateDraft.text] внутри себя, поэтому набор перерисовывает только
+ * эту строку. Краснеет, когда текст длиннее лимита: при сохранении он обрежется.
+ */
+@Composable
+private fun TemplateCharCounter(draft: TemplateDraft, textColor: Color) {
+    val used = draft.text.trim().length
+    val overLimit = used > Templates.MAX_TEXT_LENGTH
+    Text(
+        text = UiStrings.templateCharsUsed(used, Templates.MAX_TEXT_LENGTH),
+        fontSize = 10.sp,
+        color = if (overLimit) RecordingRed else textColor.copy(alpha = 0.55f),
+        textAlign = TextAlign.End,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
 /** Черновик шаблона: читается только своим полем, чтобы набор не перерисовывал список. */
 @Stable
 private class TemplateDraft(initialCommand: String, initialText: String, initialIsPrompt: Boolean) {
@@ -517,6 +547,10 @@ private fun TemplateEditorContent(
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 240.dp)
             )
+
+            // Счётчик — отдельным композаблом: он читает draft.text, поэтому
+            // перерисовывается только он, а не весь экран на каждую букву.
+            TemplateCharCounter(draft = draft, textColor = textColor)
 
             Button(onClick = finish, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
                 Text(UiStrings.save)

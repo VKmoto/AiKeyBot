@@ -198,6 +198,12 @@ object UiStrings {
     val templateTextLabel get() = tr("Текст на замену", "Replacement text")
     val templatePromptLabel get() = tr("Промпт для AI", "AI prompt")
     val templateTextPlaceholder get() = tr("Что подставить вместо команды", "What to insert instead of the command")
+    fun templateCharsUsed(used: Int, limit: Int) =
+        tr("$used / $limit символов", "$used / $limit characters")
+    fun templateTruncated(limit: Int) = tr(
+        "Текст длиннее $limit символов — сохранён обрезанный вариант",
+        "The text is longer than $limit characters — the truncated version was saved"
+    )
     val templatePromptPlaceholder get() =
         tr("Инструкция для нейросети, например: Напиши напоминание о встрече завтра в 15:00",
             "Instruction for the AI, e.g. Write a reminder about tomorrow's 15:00 meeting")

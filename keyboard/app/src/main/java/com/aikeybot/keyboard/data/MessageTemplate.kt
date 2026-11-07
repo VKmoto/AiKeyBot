@@ -74,6 +74,9 @@ object Templates {
 
     fun normalizeText(raw: String): String = raw.trim().take(MAX_TEXT_LENGTH)
 
+    /** Текст не помещается в лимит и будет обрезан при сохранении. */
+    fun isTextTooLong(raw: String): Boolean = raw.trim().length > MAX_TEXT_LENGTH
+
     /** Встроенные шаблоны первыми, затем свои (без дублей и без пустых). */
     fun all(custom: List<MessageTemplate>): List<MessageTemplate> =
         builtin() + sanitize(custom)
