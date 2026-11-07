@@ -1,5 +1,6 @@
 package com.aikeybot.keyboard.data
 
+import com.aikeybot.keyboard.swipe.WordEntry
 import com.aikeybot.keyboard.swipe.WordPredictor
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
