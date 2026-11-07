@@ -84,6 +84,18 @@ object UiStrings {
         "Не удалось скачать словарь. Проверьте интернет и попробуйте ещё раз.",
         "Could not download the dictionary. Check your connection and try again."
     )
+    val resetSection get() = tr("Сбросить раздел", "Reset section")
+    val enableKeyboardWarning get() = tr(
+        "Клавиатура не включена: откройте системные настройки и разрешите AiKeyBot — без этого ввод не работает.",
+        "The keyboard is off: enable AiKeyBot in system settings, otherwise typing will not work."
+    )
+    val accessibilityWarning get() = tr(
+        "Спец. возможности выключены: подсказки из мессенджеров не работают.",
+        "Accessibility is off: messenger suggestions will not work."
+    )
+    val connectionNoneSummary get() = tr("не подключено", "not connected")
+    val connectionOkSummary get() = tr("подключено", "connected")
+    fun hapticsStrengthSummary(strength: Int) = tr("Сила $strength из 3", "Strength $strength of 3")
     val languagesHint get() = tr(
         "Глобус 🌐 переключает только включённые языки. Хотя бы один должен остаться.",
         "The 🌐 globe cycles only enabled languages. At least one must stay enabled."

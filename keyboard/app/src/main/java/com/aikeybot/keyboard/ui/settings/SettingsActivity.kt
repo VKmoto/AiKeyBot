@@ -5,6 +5,18 @@ import com.aikeybot.keyboard.ui.UiStrings
 
 import android.Manifest
 import android.content.Intent
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.aikeybot.keyboard.AiKeyBoardService
+import com.aikeybot.keyboard.accessibility.MessengerAccessibilityService
+import com.aikeybot.keyboard.data.IntegrationStatus
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -124,6 +136,21 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
     val scope = rememberCoroutineScope()
     val uiState = remember { SettingsUiState(settingsManager) }
 
+    // Системная интеграция: показываем шаги, только если что-то не включено.
+    var imeEnabled by remember { mutableStateOf(isKeyboardEnabled(context)) }
+    var a11yEnabled by remember { mutableStateOf(isAccessibilityEnabled(context)) }
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                imeEnabled = isKeyboardEnabled(context)
+                a11yEnabled = isAccessibilityEnabled(context)
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+
     val bg = if (isDark) DarkBackground else LightBackground
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
@@ -148,6 +175,22 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             TopAppBar(
                 title = {
                     Text(text = UiStrings.settingsTitle, fontWeight = FontWeight.Bold)
+                },
+                actions = {
+                    val isPro = displayTier == "pro"
+                    Surface(
+                        color = if (isPro) AiAccent.copy(alpha = 0.18f) else textColor.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = if (isPro) "PRO" else "START",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPro) AiAccent else textColor.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, titleContentColor = textColor)
             )
@@ -212,29 +255,38 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             )
             }
 
-            // БЛОК 2: АКТИВАЦИЯ КЛАВИАТУРЫ В СИСТЕМЕ
-            SettingsCategoryTitle(UiStrings.systemCategory)
-            SettingsActionItem(
-                icon = Icons.Default.Keyboard,
-                title = UiStrings.enableKeyboard,
-                subtitle = UiStrings.enableKeyboardSub,
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                },
-                cardBg = cardBg,
-                textColor = textColor
-            )
-
-            SettingsActionItem(
-                icon = Icons.Default.Accessibility,
-                title = UiStrings.accessibility,
-                subtitle = UiStrings.accessibilitySub,
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                },
-                cardBg = cardBg,
-                textColor = textColor
-            )
+            // БЛОК 2: СИСТЕМНАЯ ИНТЕГРАЦИЯ
+            // Показываем только то, что ещё не включено: включённое — не шумит.
+            // Если пользователь отозвал разрешение, шаг возвращается с предупреждением.
+            if (!imeEnabled || !a11yEnabled) {
+                SettingsCategoryTitle(UiStrings.systemCategory)
+            }
+            if (!imeEnabled) {
+                SettingsActionItem(
+                    icon = Icons.Default.Keyboard,
+                    title = UiStrings.enableKeyboard,
+                    subtitle = UiStrings.enableKeyboardWarning,
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                    },
+                    cardBg = cardBg,
+                    textColor = textColor,
+                    isWarning = true
+                )
+            }
+            if (!a11yEnabled) {
+                SettingsActionItem(
+                    icon = Icons.Default.Accessibility,
+                    title = UiStrings.accessibility,
+                    subtitle = UiStrings.accessibilityWarning,
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    cardBg = cardBg,
+                    textColor = textColor,
+                    isWarning = true
+                )
+            }
 
             // БЛОК 2.0: ПЕРЕКЛЮЧАТЕЛИ
             SettingsCategoryTitle(UiStrings.togglesCategory)
@@ -244,9 +296,13 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             CollapsibleSection(
                 id = "languages",
                 title = UiStrings.languagesTitle,
-                summary = "${uiState.enabledLanguages.size} / ${LanguageLayouts.all.size}",
+                summary = "${LanguageLayouts.byId(settingsManager.lastLanguage)?.title ?: UiStrings.languagesTitle} · ${uiState.enabledLanguages.size}/${LanguageLayouts.all.size}",
                 settingsManager = settingsManager,
-                isDark = isDark
+                isDark = isDark,
+                onReset = {
+                    settingsManager.resetLanguages()
+                    uiState.enabledLanguages = settingsManager.enabledLanguages
+                }
             ) {
                 LanguagesCard(uiState, settingsManager, isDark)
             }
@@ -255,7 +311,11 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             CollapsibleSection(
                 id = "api",
                 title = UiStrings.apiCategory,
-                summary = serverTier?.uppercase(),
+                summary = if (settingsManager.apiKey.isBlank()) {
+                    UiStrings.connectionNoneSummary
+                } else {
+                    "${UiStrings.connectionOkSummary} · ${displayTier.uppercase()}"
+                },
                 settingsManager = settingsManager,
                 isDark = isDark
             ) {
@@ -272,7 +332,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
                 CollapsibleSection(
                     id = "haptics",
                     title = UiStrings.hapticsCategory,
-                    summary = UiStrings.hapticsStrength,
+                    summary = UiStrings.hapticsStrengthSummary(settingsManager.hapticStrength),
                     settingsManager = settingsManager,
                     isDark = isDark,
                     defaultExpanded = true
@@ -285,10 +345,19 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             CollapsibleSection(
                 id = "ai",
                 title = UiStrings.aiCategory,
+                summary = uiState.tone,
                 settingsManager = settingsManager,
-                isDark = isDark
+                isDark = isDark,
+                onReset = {
+                    settingsManager.resetAiSettings()
+                    uiState.tone = settingsManager.defaultTone
+                    uiState.searchEngine = settingsManager.searchEngine
+                }
             ) {
-                AiToneCard(settingsManager = settingsManager, isDark = isDark)
+                // key: после сброса пересоздаём карточку, чтобы её поля взяли новые значения.
+                key(uiState.tone, uiState.searchEngine) {
+                    AiToneCard(settingsManager = settingsManager, isDark = isDark)
+                }
             }
 
             // БЛОК 4.1: ШАБЛОНЫ КОМАНД (/crypto и свои)
@@ -342,7 +411,8 @@ fun SettingsActionItem(
     subtitle: String,
     onClick: () -> Unit,
     cardBg: Color,
-    textColor: Color
+    textColor: Color,
+    isWarning: Boolean = false
 ) {
     Card(
         onClick = onClick,
@@ -358,7 +428,11 @@ fun SettingsActionItem(
             Icon(imageVector = icon, contentDescription = null, tint = AiAccent)
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor)
-                Text(text = subtitle, fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = if (isWarning) RecordingRed else textColor.copy(alpha = 0.6f)
+                )
             }
             Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = textColor.copy(alpha = 0.4f))
         }
@@ -415,4 +489,27 @@ private fun OnboardingStepDialog(
             }
         }
     )
+}
+
+/** Включена ли наша клавиатура в системе. */
+private fun isKeyboardEnabled(context: Context): Boolean {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        ?: return false
+    val className = AiKeyBoardService::class.java.name
+    return imm.enabledInputMethodList.any { info ->
+        IntegrationStatus.matches(info.id, context.packageName, className)
+    }
+}
+
+/** Включена ли служба доступности (перехват сообщений). */
+private fun isAccessibilityEnabled(context: Context): Boolean {
+    val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        ?: return false
+    val className = MessengerAccessibilityService::class.java.name
+    return manager.getEnabledAccessibilityServiceList(
+        AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+    ).any { info ->
+        val service = info.resolveInfo?.serviceInfo ?: return@any false
+        service.packageName == context.packageName && service.name == className
+    }
 }

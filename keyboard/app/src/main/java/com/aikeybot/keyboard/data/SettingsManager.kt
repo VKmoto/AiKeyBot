@@ -332,11 +332,46 @@ class SettingsManager(context: Context) {
      * Состояние гармошек настроек: свёрнутые блоки не занимают экран.
      * Хранится по id блока, поэтому переживает перезапуск приложения.
      */
-    fun isSectionExpanded(id: String, default: Boolean): Boolean =
-        prefs.getBoolean("section_$id", default)
+    fun isSectionExpanded(id: String, default: Boolean): Boolean = SectionState.resolve(
+        savedExpanded = prefs.getBoolean("section_$id", default),
+        savedAt = prefs.getLong("section_${id}_at", 0L),
+        now = System.currentTimeMillis(),
+        default = default
+    )
+
+    /** Сброс переключателей к значениям по умолчанию. */
+    fun resetToggles() {
+        prefs.edit()
+            .remove(KEY_HAPTIC_ENABLED)
+            .remove(KEY_AUTO_EMOJI)
+            .remove(KEY_SWIPE_TYPING)
+            .remove(KEY_MESSAGE_CAPTURE)
+            .remove(KEY_AUTOCORRECT)
+            .apply()
+    }
+
+    /** Сброс настроек AI: тон, поиск, свой промпт. */
+    fun resetAiSettings() {
+        prefs.edit()
+            .remove(KEY_DEFAULT_TONE)
+            .remove(KEY_SEARCH_ENGINE)
+            .remove(KEY_CUSTOM_PROMPT)
+            .apply()
+    }
+
+    /** Сброс языков: снова только русский и английский, активный — русский. */
+    fun resetLanguages() {
+        prefs.edit()
+            .remove(KEY_ENABLED_LANGUAGES)
+            .remove(KEY_LAST_LANGUAGE)
+            .apply()
+    }
 
     fun setSectionExpanded(id: String, expanded: Boolean) {
-        prefs.edit().putBoolean("section_$id", expanded).apply()
+        prefs.edit()
+            .putBoolean("section_$id", expanded)
+            .putLong("section_${id}_at", System.currentTimeMillis())
+            .apply()
     }
 
     /** Последний выбранный язык: чтобы клавиатура не сбрасывалась на русский. */

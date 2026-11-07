@@ -1,6 +1,9 @@
 package com.aikeybot.keyboard.ui.settings
 
 import android.content.Intent
+import android.content.Context
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,6 +46,8 @@ class SettingsUiState(settingsManager: SettingsManager) {
     var messageCapture by mutableStateOf(settingsManager.isMessageCaptureEnabled)
     var autocorrect by mutableStateOf(settingsManager.isAutocorrectEnabled)
     var enabledLanguages by mutableStateOf(settingsManager.enabledLanguages)
+    var tone by mutableStateOf(settingsManager.defaultTone)
+    var searchEngine by mutableStateOf(settingsManager.searchEngine)
 }
 
 @Composable
@@ -67,6 +72,19 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
             ToggleRow(UiStrings.swipeTyping, state.swipeTyping, textColor) {
                 state.swipeTyping = it
                 settingsManager.isSwipeTypingEnabled = it
+            }
+            TextButton(
+                onClick = {
+                    settingsManager.resetToggles()
+                    state.hapticEnabled = settingsManager.isHapticEnabled
+                    state.autoEmoji = settingsManager.isAutoEmojiEnabled
+                    state.swipeTyping = settingsManager.isSwipeTypingEnabled
+                    state.messageCapture = settingsManager.isMessageCaptureEnabled
+                    state.autocorrect = settingsManager.isAutocorrectEnabled
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(UiStrings.resetSection, fontSize = 11.sp)
             }
             ToggleRow(
                 label = UiStrings.autocorrect,
@@ -106,6 +124,7 @@ fun CollapsibleSection(
     settingsManager: SettingsManager,
     isDark: Boolean,
     defaultExpanded: Boolean = false,
+    onReset: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val textColor = if (isDark) DarkKeyText else LightKeyText
@@ -144,7 +163,19 @@ fun CollapsibleSection(
                 tint = AiAccent
             )
         }
-        AnimatedVisibility(visible = expanded) { content() }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+                if (onReset != null) {
+                    TextButton(
+                        onClick = onReset,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text(UiStrings.resetSection, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -326,6 +357,10 @@ private fun ToggleRow(
 fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
+    val context = LocalContext.current
+    val vibrator = remember {
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
     var strength by remember { mutableStateOf(settingsManager.hapticStrength.toFloat()) }
 
     Card(
@@ -344,6 +379,15 @@ fun HapticsCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
                     val rounded = it.toInt()
                     if (rounded != settingsManager.hapticStrength) {
                         settingsManager.hapticStrength = rounded
+                        // Короткое превью: силу подбираем на ощупь, не выходя из настроек.
+                        val amplitude = when (rounded) {
+                            1 -> 60
+                            2 -> 140
+                            else -> 255
+                        }
+                        vibrator?.vibrate(
+                            VibrationEffect.createOneShot(35, amplitude.coerceAtLeast(1))
+                        )
                     }
                 },
                 valueRange = 1f..3f,
