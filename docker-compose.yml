@@ -10,6 +10,11 @@ services:
     container_name: aikeybot-backend
     restart: unless-stopped
     env_file: .env
+    volumes:
+      # Инструкция для страницы /manual: файл лежит в корне репозитория.
+      - ./MANUAL.md:/app/MANUAL.md:ro
+      # Кэш APK переживает пересборку контейнера: не качаем заново каждый деплой.
+      - apk-cache:/app/app/data/apk
     # Healthcheck бьёт в /health (backend/app/main.py). По нему воркфлоу
     # .github/workflows/deploy.yml отличает удачную выкладку от «контейнер
     # запустился, но приложение не поднялось», а `docker compose ps` показывает
@@ -29,3 +34,6 @@ networks:
     external: true
   proxy:
     external: true
+
+volumes:
+  apk-cache:

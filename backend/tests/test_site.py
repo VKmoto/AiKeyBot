@@ -1,0 +1,243 @@
+"""Тесты страницы продукта, инструкции и раздачи APK."""
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.main import app
+from app.services import app_release, markdown_lite
+from app.services.app_release import ApkRelease
+
+
+def _client() -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+def _release() -> ApkRelease:
+    return ApkRelease(
+        version="9.9.9",
+        tag="v9.9.9",
+        size=12_345_678,
+        updated_at="2026-11-07T10:00:00Z",
+        download_url="https://example.com/AiKeyBot.apk",
+    )
+
+
+# ---------------------------------------------------------
+# Выбор ассета и метаданные релиза
+# ---------------------------------------------------------
+
+def test_pick_apk_asset_prefers_expected_name():
+    assets = [
+        {"name": "notes.txt", "browser_download_url": "https://example.com/notes.txt"},
+        {"name": "other.apk", "browser_download_url": "https://example.com/other.apk"},
+        {"name": "AiKeyBot-Keyboard.apk", "browser_download_url": "https://example.com/a.apk"},
+    ]
+
+    asset = app_release.pick_apk_asset(assets, "AiKeyBot-Keyboard.apk")
+
+    assert asset is not None
+    assert asset["name"] == "AiKeyBot-Keyboard.apk"
+
+
+def test_pick_apk_asset_falls_back_to_any_apk():
+    assets = [{"name": "build.apk", "browser_download_url": "https://example.com/b.apk"}]
+
+    assert app_release.pick_apk_asset(assets, "expected.apk")["name"] == "build.apk"
+
+
+def test_pick_apk_asset_returns_none_without_apk():
+    assert app_release.pick_apk_asset([{"name": "readme.md"}], "x.apk") is None
+    assert app_release.pick_apk_asset([], "x.apk") is None
+
+
+def test_release_from_github_maps_fields():
+    payload = {
+        "tag_name": "v0.18.0",
+        "published_at": "2026-11-07T10:00:00Z",
+        "assets": [
+            {
+                "name": "AiKeyBot-Keyboard.apk",
+                "size": 15_000_000,
+                "updated_at": "2026-11-07T10:05:00Z",
+                "browser_download_url": "https://example.com/AiKeyBot.apk",
+            }
+        ],
+    }
+
+    release = app_release.release_from_github(payload, "AiKeyBot-Keyboard.apk")
+
+    assert release is not None
+    assert release.version == "0.18.0"
+    assert release.tag == "v0.18.0"
+    assert release.size == 15_000_000
+    assert release.download_url.endswith("AiKeyBot.apk")
+
+
+def test_private_repo_uses_api_asset_url_with_token(monkeypatch):
+    monkeypatch.setattr(app_release.settings, "GITHUB_TOKEN", "test-token")
+    payload = {
+        "tag_name": "v0.19.0",
+        "assets": [
+            {
+                "id": 4242,
+                "name": "AiKeyBot-Keyboard.apk",
+                "size": 100,
+                "updated_at": "2026-11-07T10:00:00Z",
+                "browser_download_url": "https://github.com/private/asset",
+            }
+        ],
+    }
+
+    release = app_release.release_from_github(payload, "AiKeyBot-Keyboard.apk")
+
+    assert release is not None
+    assert release.asset_id == 4242
+    assert "/releases/assets/4242" in release.download_url
+
+
+def test_release_from_github_without_apk_is_none():
+    assert app_release.release_from_github({"assets": []}, "x.apk") is None
+
+
+def test_cache_freshness():
+    now = 1_700_000_000.0
+    assert app_release.is_fresh(now - 60, now)
+    assert not app_release.is_fresh(now - app_release.CACHE_TTL_SECONDS - 1, now)
+
+
+# ---------------------------------------------------------
+# Страницы
+# ---------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_landing_shows_download_when_release_known(monkeypatch):
+    async def fake_latest(force: bool = False):
+        return _release()
+
+    monkeypatch.setattr(app_release, "latest_release", fake_latest)
+
+    async with _client() as client:
+        response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "Скачать APK" in response.text
+    assert "9.9.9" in response.text
+    assert "/manual" in response.text
+    assert "/download/apk" in response.text
+
+
+@pytest.mark.asyncio
+async def test_landing_falls_back_to_github(monkeypatch):
+    async def fake_latest(force: bool = False):
+        return None
+
+    monkeypatch.setattr(app_release, "latest_release", fake_latest)
+
+    async with _client() as client:
+        response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "Сборка ещё не выложена" in response.text
+
+
+@pytest.mark.asyncio
+async def test_manual_page_is_rendered(monkeypatch):
+    async with _client() as client:
+        response = await client.get("/manual")
+
+    assert response.status_code == 200
+    assert "<h1" in response.text
+    assert "AiKeyBot" in response.text
+
+
+@pytest.mark.asyncio
+async def test_latest_json(monkeypatch):
+    async def fake_latest(force: bool = False):
+        return _release()
+
+    monkeypatch.setattr(app_release, "latest_release", fake_latest)
+    monkeypatch.setattr(app_release, "cached_release", lambda: None)
+    monkeypatch.setattr(app_release, "has_cached_apk", lambda: False)
+
+    async with _client() as client:
+        response = await client.get("/api/v1/app/latest")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is True
+    assert payload["version"] == "9.9.9"
+    assert payload["download_url"] == "/download/apk"
+
+
+@pytest.mark.asyncio
+async def test_download_serves_cached_apk(monkeypatch):
+    # Своя папка вместо tmp_path: в песочнице CI временный каталог pytest бывает недоступен.
+    workdir = Path(__file__).resolve().parent / "_apk_cache_test"
+    workdir.mkdir(parents=True, exist_ok=True)
+    apk = workdir / "aikeybot.apk"
+    apk.write_bytes(b"APK-BYTES")
+    release = _release()
+
+    async def fake_ensure(force: bool = False):
+        return apk, release
+
+    monkeypatch.setattr(app_release, "ensure_apk", fake_ensure)
+
+    try:
+        async with _client() as client:
+            response = await client.get("/download/apk")
+    finally:
+        apk.unlink(missing_ok=True)
+        workdir.rmdir()
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.android.package-archive")
+    assert "attachment" in response.headers["content-disposition"]
+    assert "9.9.9" in response.headers["content-disposition"]
+    assert response.content == b"APK-BYTES"
+
+
+@pytest.mark.asyncio
+async def test_download_reports_unavailable(monkeypatch):
+    async def fake_ensure(force: bool = False):
+        return None
+
+    monkeypatch.setattr(app_release, "ensure_apk", fake_ensure)
+
+    async with _client() as client:
+        response = await client.get("/download/apk")
+
+    assert response.status_code == 503
+    assert response.headers.get("retry-after") == "60"
+
+
+# ---------------------------------------------------------
+# Markdown
+# ---------------------------------------------------------
+
+def test_markdown_headings_bold_links_code():
+    html = markdown_lite.render(
+        "# Заголовок\n\nТекст **жирный** и `код`, ссылка [сайт](https://example.com)."
+    )
+
+    assert "<h1" in html
+    assert "<strong>жирный</strong>" in html
+    assert "<code>код</code>" in html
+    assert '<a href="https://example.com">сайт</a>' in html
+
+
+def test_markdown_lists_and_tables():
+    html = markdown_lite.render(
+        "- один\n- два\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"
+    )
+
+    assert "<ul>" in html and "<li>один</li>" in html
+    assert "<table>" in html and "<td>1</td>" in html
+
+
+def test_markdown_code_block_escapes_html():
+    html = markdown_lite.render("```\n<script>alert(1)</script>\n```")
+
+    assert "&lt;script&gt;" in html
+    assert "<script>" not in html

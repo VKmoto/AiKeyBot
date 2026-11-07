@@ -13,6 +13,8 @@
 .signing/
 
 # Python / Backend
+# Кэш скачанных APK (создаётся сервером, в репозиторий не нужен)
+backend/app/data/apk/
 *.db
 *.sqlite
 *.sqlite3

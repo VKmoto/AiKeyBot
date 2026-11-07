@@ -74,6 +74,18 @@ class Settings(BaseSettings):
     REDIS_PASSWORD: str = ""
     REDIS_DB: int = 0
 
+    # Сайт и раздача APK: последний релиз забираем с GitHub и кэшируем на сервере.
+    GITHUB_REPO: str = "VKmoto/AiKeyBot"
+    #: Токен не обязателен: публичный репозиторий читается без него, но с токеном
+    #: выше лимит GitHub API (60 запросов в час на IP).
+    GITHUB_TOKEN: str = ""
+    #: Имя APK-ассета в релизе.
+    APK_ASSET_NAME: str = "AiKeyBot-Keyboard.apk"
+    #: Каталог кэша APK; пусто — backend/app/data/apk.
+    APK_CACHE_DIR: str = ""
+    #: Путь к MANUAL.md; пусто — ищем /app/MANUAL.md и корень репозитория.
+    MANUAL_PATH: str = ""
+
     @property
     def database_url(self) -> str:
         """Итоговый URL БД: явная строка → дискретные POSTGRES_* → SQLite по умолчанию."""

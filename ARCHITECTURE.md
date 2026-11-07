@@ -49,9 +49,10 @@ AiKeyBot — это **две программы, которые работают
 AiKeyBot/
 ├── backend/                     ← «мозг»: сервер на Python
 │   ├── app/
-│   │   ├── api/                 ← HTTP-эндпоинты (точки входа для клавиатуры и платежей)
-│   │   │   ├── keyboard.py      ← эндпоинты клавиатуры (орфография, перевод, STT…)
-│   │   │   └── payments.py      ← эндпоинты Робокассы (оплата)
+│   │   ├── api/                 ← HTTP-эндпоинты (точки входа для клавиатуры, платежей и сайта)
+│   │   │   ├── keyboard.py      ← эндпоинты клавиатуры (орфография, перевод, STT…, словари)
+│   │   │   ├── payments.py      ← эндпоинты Робокассы (оплата)
+│   │   │   └── site.py          ← лендинг, /manual, /download/apk, /api/v1/app/latest
 │   │   ├── bot/
 │   │   │   └── bot.py           ← Telegram-бот (aiogram): бизнес-режим, команды, кнопки
 │   │   ├── core/
@@ -61,7 +62,14 @@ AiKeyBot/
 │   │   ├── models/
 │   │   │   └── database.py      ← описание таблиц базы данных (SQLAlchemy)
 │   │   ├── services/
-│   │   │   └── payments.py      ← логика Робокассы (подпись, ссылка, проверка)
+│   │   │   ├── payments.py      ← логика Робокассы (подпись, ссылка, проверка)
+│   │   │   ├── builtins.py      ← 13 встроенных команд на открытых API
+│   │   │   ├── app_release.py   ← последний APK из GitHub Releases + кэш на сервере
+│   │   │   ├── landing.py       ← HTML страницы продукта
+│   │   │   └── markdown_lite.py ← Markdown → HTML для /manual
+│   │   ├── data/
+│   │   │   ├── dictionaries/    ← словари DE/FR/ES/IT/PT/PL/TR/UK (CC BY-SA)
+│   │   │   └── apk/             ← кэш скачанного APK (том apk-cache, в git не входит)
 │   │   └── main.py              ← точка входа: запуск приложения + бота
 │   ├── tests/
 │   │   └── test_backend.py      ← автотесты сервера
@@ -166,6 +174,11 @@ POST /api/v1/keyboard/fix-spelling
 | `POST /api/v1/keyboard/recover` | перенести PRO на новое устройство по коду | свободно |
 | `GET /api/v1/keyboard/link` | связано ли это устройство с ботом | свободно |
 | `POST /api/v1/keyboard/stt` | речь → текст (Whisper) | Pro |
+| `GET /api/v1/keyboard/dictionary/{lang}` | частотный словарь для свайпа/подсказок (ETag, 304) | бесплатно |
+| `GET /` | страница продукта (лендинг) | без ключа |
+| `GET /manual` | инструкция из `MANUAL.md` в HTML | без ключа |
+| `GET /download/apk` | последняя сборка: GitHub Releases → кэш на сервере | без ключа |
+| `GET /api/v1/app/latest` | сведения о сборке (версия, размер, дата) | без ключа |
 
 Каждый эндпоинт «обёрнут» в защиту:
 1. **`verify_keyboard_access`** — проверяет `X-API-Key` и лимит запросов (rate limit).
@@ -270,6 +283,18 @@ POST /api/v1/keyboard/fix-spelling
 Каждому платежу присваивается **уникальный `InvId`** (число), чтобы счета не путались.
 
 ---
+
+### 5.6. Страница продукта и раздача APK (`api/site.py` + `services/app_release.py`)
+
+Лендинг собирается в Python (`services/landing.py`) без шаблонизатора и внешних ассетов:
+одна HTML-страница со своими CSS. Инструкция — `MANUAL.md`, отрендеренный
+`services/markdown_lite.py` (свой мини-рендерер, без зависимости).
+
+Кнопка «Скачать» ведёт на `/download/apk`. Сервер не публикует ничего на GitHub —
+он только читает `GET /repos/{repo}/releases/latest`, берёт APK-ассет и сохраняет его
+в `app/data/apk`. Проверка новой версии — раз в 15 минут; при недоступном GitHub
+отдаётся последний кэш. Для приватного репозитория нужен `GITHUB_TOKEN`:
+файл качается через API-ассет (`/releases/assets/{id}`) с заголовком `Accept: application/octet-stream`.
 
 ## 6. Клавиатура подробно (Android, Kotlin)
 
@@ -419,6 +444,20 @@ PRO не требует Telegram, почты и вообще аккаунта: �
 
 ---
 
+### 6.8. Раскладки, языки и свайп
+
+* `model/LanguageLayouts.kt` — данные языков (10 штук): ряды букв + карта долгих нажатий.
+  `KeyboardLayoutProvider` собирает из них клавиатуру, поэтому новый язык — это один
+  блок данных.
+* `model/LanguageDetector.kt` — мягкое определение языка: письменность текста
+  (кириллица/латиница, украинские і/ї/є/ґ) и `hintLocales`; только среди включённых языков.
+* `data/LanguagePacks.kt` + `LanguagePackStore.kt` — скачивание словарей
+  (`/keyboard/dictionary/{lang}`), атомарное сохранение, ETag и кэш предиктора.
+* `swipe/SwipeTrailState.kt` + `ui/components/SwipeTrailOverlay.kt` — след пальца:
+  точки ограничены 120, поверх клавиш рисуется прозрачная линия, исчезает с концом жеста.
+* `data/SettingsManager.kt` хранит языки, последний язык, память «пакет → язык» и состояние
+  гармошек (сбрасывается через час, `SectionState`).
+
 ## 7. Примеры «что происходит, когда…»
 
 Эти цепочки — самый быстрый способ понять, как части взаимодействуют.
@@ -481,6 +520,10 @@ PRO не требует Telegram, почты и вообще аккаунта: �
 ---
 
 ## 9. Автопроверки и выкладка (CI/CD)
+
+APK: воркфлоу **Build & Release Android APK** собирает подписанный APK и по тегу `v*`
+публикует GitHub Release с ассетом `AiKeyBot-Keyboard.apk`. Бэкенд ничего не публикует:
+он забирает последний релиз и кэширует его для `/download/apk` (см. 5.6).
 
 В GitHub Actions три воркфлоу:
 
