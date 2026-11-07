@@ -39,6 +39,7 @@ HOLIDAY_LIMIT = 12
 BUILTIN_COMMANDS: tuple[str, ...] = (
     "/crypto",
     "/fiat",
+    "/ip",
     "/launch",
     "/orbit",
     "/quake",
@@ -49,7 +50,6 @@ BUILTIN_COMMANDS: tuple[str, ...] = (
     "/cocktail",
     "/country",
     "/holiday",
-    "/ip",
 )
 
 

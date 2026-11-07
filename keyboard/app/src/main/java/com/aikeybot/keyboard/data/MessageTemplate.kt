@@ -40,6 +40,7 @@ object Templates {
     fun builtin(): List<MessageTemplate> = listOf(
         builtinTemplate(CRYPTO_COMMAND, "Курсы криптовалют за 24 часа (USD)"),
         builtinTemplate("/fiat", "Курсы ЦБ РФ и изменение за день"),
+        builtinTemplate("/ip", "Справка по IP-адресу: /ip 8.8.8.8"),
         builtinTemplate("/launch", "Ближайшие запуски ракет и их статус"),
         builtinTemplate("/orbit", "Кто сейчас на орбите и где МКС"),
         builtinTemplate("/quake", "Землетрясения за сутки (магнитуда ≥ 4.5)"),
@@ -49,8 +50,7 @@ object Templates {
         builtinTemplate("/recipe", "Случайный рецепт с ингредиентами"),
         builtinTemplate("/cocktail", "Случайный коктейль с рецептом"),
         builtinTemplate("/country", "Досье на страну: /country Япония"),
-        builtinTemplate("/holiday", "Ближайшие праздники в мире"),
-        builtinTemplate("/ip", "Справка по IP-адресу: /ip 8.8.8.8")
+        builtinTemplate("/holiday", "Ближайшие праздники в мире")
     )
 
     private fun builtinTemplate(command: String, text: String) =

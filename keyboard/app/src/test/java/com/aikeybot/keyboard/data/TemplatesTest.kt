@@ -182,6 +182,7 @@ class TemplatesTest {
         assertEquals(13, builtins.size)
         assertEquals("/crypto", builtins[0].command)
         assertEquals("/fiat", builtins[1].command)
+        assertEquals("/ip", builtins[2].command)
         assertTrue(builtins.all { it.isBuiltin })
     }
 
