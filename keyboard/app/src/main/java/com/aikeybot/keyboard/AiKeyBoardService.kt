@@ -523,7 +523,9 @@ class AiKeyBoardService : InputMethodService(),
         }
         val secondary = key.secondaryText
         if (!secondary.isNullOrEmpty()) {
-            currentInputConnection?.commitText(secondary, 1)
+            // С включённым Shift второе значение тоже заглавное: «ъ» -> «Ъ».
+            val text = if (shiftState.value != ShiftState.OFF) secondary.uppercase() else secondary
+            currentInputConnection?.commitText(text, 1)
             return
         }
         // Долгое нажатие на «е» даёт «ё».

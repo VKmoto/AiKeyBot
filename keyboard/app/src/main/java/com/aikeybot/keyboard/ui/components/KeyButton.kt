@@ -138,12 +138,18 @@ fun KeyButton(
         }
 
         // Второе действие клавиши — маленькой подсказкой в углу, как у Gboard:
-        // «ё» у «е», запятая у точки, шестерёнка у глобуса.
+        // «ё» у «е», «ъ» у «ь», запятая у точки, «/» у Enter, шестерёнка у глобуса.
         val secondValue: String? = when {
             key.action == KeyAction.SWITCH_LANGUAGE -> "⚙\uFE0E"
-            key.action == KeyAction.NONE && key.primaryText.equals("е", ignoreCase = true) ->
+            key.action == KeyAction.SPACE -> null
+            key.primaryText.equals("е", ignoreCase = true) && key.secondaryText.isNullOrEmpty() ->
                 if (displayLetter.firstOrNull()?.isUpperCase() == true) "Ё" else "ё"
-            key.action == KeyAction.NONE && !key.secondaryText.isNullOrEmpty() -> key.secondaryText
+            !key.secondaryText.isNullOrEmpty() ->
+                if (displayLetter.firstOrNull()?.isUpperCase() == true) {
+                    key.secondaryText!!.uppercase()
+                } else {
+                    key.secondaryText
+                }
             else -> null
         }
 
@@ -155,7 +161,8 @@ fun KeyButton(
             Text(
                 text = label,
                 color = textColor,
-                fontSize = letterFontSize,
+                // Enter — заметно крупнее: по нему чаще всего попадают, а «↵» мелкий.
+                fontSize = if (key.action == KeyAction.ENTER) 24.sp else letterFontSize,
                 fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
             )
             if (secondValue != null) {

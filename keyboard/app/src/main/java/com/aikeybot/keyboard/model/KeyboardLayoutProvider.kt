@@ -14,7 +14,13 @@ object KeyboardLayoutProvider {
         // Ряд 3: Shift + буквы + Backspace
         listOf(
             KeyModel(action = KeyAction.SHIFT, weight = 1.4f)
-        ) + listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю").map { KeyModel(primaryText = it) } + listOf(
+        ) + listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю").map { letter ->
+            KeyModel(
+                primaryText = letter,
+                // Долгое нажатие на «ь» печатает «ъ» — он почти не нужен отдельной клавишей.
+                secondaryText = if (letter == "ь") "ъ" else null
+            )
+        } + listOf(
             KeyModel(action = KeyAction.DELETE, weight = 1.4f)
         ),
         // Ряд 4: ?123, Язык, Запятая, Пробел, Запятая, Ввод
@@ -24,7 +30,8 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
+            // Долгое нажатие на Enter печатает «/» — быстрый вход в команды шаблонов.
+            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
 
@@ -47,7 +54,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.3f)
+            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.3f)
         )
     )
 
@@ -69,7 +76,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
+            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.4f)
         )
     )
 
@@ -91,7 +98,7 @@ object KeyboardLayoutProvider {
             KeyModel(primaryText = ",", weight = 1.0f),
             KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 4.2f),
             KeyModel(primaryText = ".", secondaryText = ",", weight = 1.0f),
-            KeyModel(primaryText = "↵", action = KeyAction.ENTER, weight = 1.4f)
+            KeyModel(primaryText = "↵", secondaryText = "/", action = KeyAction.ENTER, weight = 1.4f)
         )
     )
 }
