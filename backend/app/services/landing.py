@@ -79,6 +79,7 @@ h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.14; margin: 0 0 16px; let
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .meta { font-size: 13px; color: var(--muted); }
 .store-note { font-size: 13px; color: var(--muted); align-self: center; }
+.guide-link { font-size: 15px; color: var(--accent); align-self: center; font-weight: 600; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
 .device {
   background: var(--card); border: 1px solid var(--border); border-radius: 28px; padding: 18px;
@@ -176,26 +177,28 @@ def _fmt_date(value: str) -> str:
         return value[:10]
 
 
-def _github_url() -> str:
-    repo = settings.GITHUB_REPO.strip().strip("/")
-    return f"https://github.com/{repo}" if repo else "https://github.com"
-
-
-def _store_button() -> str:
-    """Кнопка RuStore, если ссылка задана в настройках; иначе — короткая пометка."""
+def _store_note() -> str:
+    """Строка про RuStore: только текст (и ссылка, если задана), без кнопки."""
     url = settings.RU_STORE_URL.strip()
     if url:
-        return f'<a class="btn btn-secondary" href="{html.escape(url, quote=True)}">🛍 RuStore</a>'
-    return '<span class="store-note">🛍 Основной канал — RuStore (скоро)</span>'
+        return (
+            '🛍 Основной канал — '
+            f'<a href="{html.escape(url, quote=True)}">RuStore</a>'
+        )
+    return "🛍 Основной канал — RuStore (скоро)"
 
 
-def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> str:
-    available = release is not None
+def render_landing(
+    release: ApkRelease | None,
+    available: bool,
+    manual_url: str = "/manual",
+) -> str:
+    """Лендинг: единственная кнопка — «Скачать», и только если APK уже на сервере."""
     version = html.escape(release.version) if release else ""
     size = _fmt_size(release.size if release else 0)
     date = _fmt_date(release.updated_at if release else "")
 
-    if available:
+    if available and release is not None:
         download = (
             f'<a class="btn btn-primary" href="/download/apk">'
             f"⬇️ Скачать APK · {version}</a>"
@@ -205,18 +208,19 @@ def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> s
             "APK здесь — запасной и начальный вариант установки"
         )
     else:
-        download = '<a class="btn btn-secondary" href="/">🔄 Проверить ещё раз</a>'
-        note = (
-            "Сборка ещё не выложена: сервер забирает последнюю версию из GitHub "
-            "в течение пары минут после релиза."
-        )
+        # Кнопки нет вовсе: файла на сервере пока нет.
+        download = ""
+        note = "Сборка пока недоступна: сервер готовит её. Загляните немного позже."
 
-    return _LANDING.replace("__CSS__", _CSS).replace("__STORE_BUTTON__", _store_button()).replace(
-        "__MANUAL_URL__", manual_url).replace(
-        "__GITHUB_URL__", _github_url()
-    ).replace("__DOWNLOAD__", download).replace("__DOWNLOAD_NOTE__", note).replace(
-        "__VERSION__", version or "—"
-    ).replace("__YEAR__", str(datetime.now().year))
+    return (
+        _LANDING.replace("__CSS__", _CSS)
+        .replace("__MANUAL_URL__", manual_url)
+        .replace("__STORENOTE__", _store_note())
+        .replace("__DOWNLOAD__", download)
+        .replace("__DOWNLOAD_NOTE__", note)
+        .replace("__VERSION__", version or "—")
+        .replace("__YEAR__", str(datetime.now().year))
+    )
 
 
 def render_user_guide(body_html: str, toc_items: list[tuple[str, str]]) -> str:
@@ -230,7 +234,6 @@ def render_user_guide(body_html: str, toc_items: list[tuple[str, str]]) -> str:
         .replace("__TOC__", toc_html)
         .replace("__BODY__", body_html)
         .replace("__YEAR__", str(datetime.now().year))
-        .replace("__GITHUB_URL__", _github_url())
     )
 
 
@@ -282,9 +285,8 @@ _LANDING = """<!doctype html>
           и отвечает на входящие.
         </p>
         <div class="hero-actions">
-          __STORE_BUTTON__
           __DOWNLOAD__
-          <a class="btn btn-secondary" href="__MANUAL_URL__">📖 Инструкция</a>
+          <a class="guide-link" href="__MANUAL_URL__">📖 Инструкция</a>
         </div>
         <p class="meta">__DOWNLOAD_NOTE__</p>
       </div>
@@ -376,7 +378,7 @@ _LANDING = """<!doctype html>
       <details><summary>Почему приложения нет в Google Play?</summary>
         <p>AiKeyBot использует службу доступности для чтения входящих сообщений — политика Play такие клавиатуры ограничивает. Основной магазин для приложения — RuStore, а APK здесь — запасной и начальный вариант установки.</p></details>
       <details><summary>Безопасно ли устанавливать APK не из магазина?</summary>
-        <p>Сборка подписана постоянным ключом, а сервер отдаёт её напрямую с aikeybot.ru. Никаких сторонних источников и «сборщиков» — только наш сервер и наш GitHub.</p></details>
+        <p>Сборка подписана постоянным ключом, а сервер отдаёт её напрямую с aikeybot.ru. Никаких сторонних источников и «сборщиков» — только наш сервер.</p></details>
       <details><summary>Клавиатура читает мои сообщения?</summary>
         <p>Только если вы сами включили перехват. Он отключается одним тумблером: тогда служба доступности не читает переписку, а уже захваченное стирается. Во время набора перехват на паузе.</p></details>
       <details><summary>Какие языки поддерживаются?</summary>
@@ -398,11 +400,10 @@ _LANDING = """<!doctype html>
         <div>
           <h2>Скачать AiKeyBot</h2>
           <p class="meta">__DOWNLOAD_NOTE__</p>
+          <p class="meta">__STORENOTE__</p>
         </div>
         <div class="hero-actions" style="margin:0">
-          __STORE_BUTTON__
           __DOWNLOAD__
-          <a class="btn btn-secondary" href="__GITHUB_URL__/releases">Проверить обновления</a>
         </div>
       </div>
     </div>
@@ -414,7 +415,6 @@ _LANDING = """<!doctype html>
     <span>© __YEAR__ AiKeyBot · версия __VERSION__</span>
     <span>
       <a href="__MANUAL_URL__">Инструкция</a> ·
-      <a href="__GITHUB_URL__">GitHub</a> ·
       <a href="#faq">FAQ</a>
     </span>
   </div>
@@ -440,7 +440,6 @@ _GUIDE_PAGE = """<!doctype html>
       <a href="/">← На главную</a>
       <a href="/#features">Возможности</a>
       <a href="/#faq">FAQ</a>
-      <a href="/download/apk">Скачать</a>
     </nav>
   </div>
 </header>
@@ -451,7 +450,7 @@ _GUIDE_PAGE = """<!doctype html>
 <footer class="site">
   <div class="wrap">
     <span>© __YEAR__ AiKeyBot</span>
-    <span><a href="/">На главную</a> · <a href="__GITHUB_URL__">GitHub</a></span>
+    <span><a href="/">На главную</a> · <a href="/manual">Инструкция</a></span>
   </div>
 </footer>
 </body>

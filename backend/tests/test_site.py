@@ -111,34 +111,37 @@ def test_cache_freshness():
 # ---------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_landing_shows_download_when_release_known(monkeypatch):
-    async def fake_latest(force: bool = False):
-        return _release()
-
-    monkeypatch.setattr(app_release, "latest_release", fake_latest)
+async def test_landing_shows_download_only_when_apk_is_cached(monkeypatch):
+    release = _release()
+    monkeypatch.setattr(app_release, "has_cached_apk", lambda: True)
+    monkeypatch.setattr(app_release, "cached_release", lambda: release)
 
     async with _client() as client:
         response = await client.get("/")
 
     assert response.status_code == 200
+    assert 'href="/download/apk"' in response.text
     assert "Скачать APK" in response.text
     assert "9.9.9" in response.text
-    assert "/manual" in response.text
-    assert "/download/apk" in response.text
+    # На сайте не должно быть ни ссылок на GitHub, ни лишних кнопок.
+    assert "github.com" not in response.text.lower()
+    assert "Проверить" not in response.text
 
 
 @pytest.mark.asyncio
-async def test_landing_falls_back_to_github(monkeypatch):
-    async def fake_latest(force: bool = False):
-        return None
-
-    monkeypatch.setattr(app_release, "latest_release", fake_latest)
+async def test_landing_has_no_download_button_without_apk(monkeypatch):
+    monkeypatch.setattr(app_release, "has_cached_apk", lambda: False)
+    monkeypatch.setattr(app_release, "cached_release", lambda: None)
 
     async with _client() as client:
         response = await client.get("/")
 
     assert response.status_code == 200
-    assert "Сборка ещё не выложена" in response.text
+    # Кнопки нет: ни ссылки на файл, ни стиля основной кнопки.
+    assert 'href="/download/apk"' not in response.text
+    assert "btn btn-primary" not in response.text
+    assert "github.com" not in response.text.lower()
+    assert "Сборка пока недоступна" in response.text
 
 
 @pytest.mark.asyncio
@@ -155,6 +158,8 @@ async def test_manual_page_is_rendered(monkeypatch):
     # Оглавление страницы.
     assert 'class="toc"' in response.text
     assert "Содержание" in response.text
+    # На странице инструкции тоже не должно быть ссылок на GitHub.
+    assert "github.com" not in response.text.lower()
 
 
 def test_toc_and_anchors_match():

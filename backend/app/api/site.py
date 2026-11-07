@@ -37,8 +37,10 @@ def guide_path() -> Path | None:
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def landing_page() -> HTMLResponse:
     """Лендинг: описание, возможности, FAQ, кнопка скачивания."""
-    release = await app_release.latest_release()
-    return HTMLResponse(landing.render_landing(release))
+    # Единственная кнопка «Скачать» появляется только если файл уже лежит на сервере.
+    available = app_release.has_cached_apk()
+    release = app_release.cached_release() if available else None
+    return HTMLResponse(landing.render_landing(release, available=available))
 
 
 @router.get("/manual", response_class=HTMLResponse, include_in_schema=False)
@@ -63,13 +65,13 @@ async def manual_page() -> HTMLResponse:
 
 @router.get("/download/apk", include_in_schema=False)
 async def download_apk() -> FileResponse:
-    """Отдаёт последнюю сборку: забирает с GitHub и кэширует на сервере."""
+    """Отдаёт последнюю сборку: сервер забирает и кэширует её у себя."""
     resolved = await app_release.ensure_apk()
     if resolved is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "Сборка ещё не готова: сервер не успел скачать её с GitHub. "
+                "Сборка ещё не готова: сервер готовит её. "
                 "Попробуйте через минуту."
             ),
             headers={"Retry-After": "60"},
