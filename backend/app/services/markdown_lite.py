@@ -16,6 +16,26 @@ _CODE = re.compile(r"`([^`]+)`")
 _TABLE_SEPARATOR = re.compile(r"^\|?\s*:?-{3,}")
 
 
+def anchor(title: str) -> str:
+    """Якорь заголовка: тот же алгоритм используют страница и оглавление."""
+    cleaned = re.sub(r"[^\w\- ]", "", title.lower()).strip().replace(" ", "-")
+    return cleaned or "section"
+
+
+def toc(text: str, level: int = 2) -> list[tuple[str, str]]:
+    """Заголовки указанного уровня в виде (название, якорь) для оглавления."""
+    prefix = "#" * level + " "
+    items: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith(prefix) or stripped.startswith(prefix + "#"):
+            continue
+        title = stripped[len(prefix):].strip()
+        if title:
+            items.append((title, anchor(title)))
+    return items
+
+
 def _inline(text: str) -> str:
     text = _CODE.sub(r"<code>\1</code>", text)
     text = _BOLD.sub(r"<strong>\1</strong>", text)
@@ -111,8 +131,9 @@ def render(text: str) -> str:
             level = len(stripped) - len(stripped.lstrip("#"))
             level = min(max(level, 1), 6)
             title = stripped[level:].strip()
-            anchor = re.sub(r"[^\w\- ]", "", title.lower()).strip().replace(" ", "-")
-            output.append(f'<h{level} id="{anchor}">{_inline(html.escape(title))}</h{level}>')
+            output.append(
+                f'<h{level} id="{anchor(title)}">{_inline(html.escape(title))}</h{level}>'
+            )
             index += 1
             continue
 

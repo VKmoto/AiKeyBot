@@ -105,7 +105,8 @@ AiKeyBot/
 ├── docker-compose.yml          ← прод-запуск бэкенда на VPS (Docker Compose v2)
 ├── amvera.yml                  ← архив: старая схема деплоя (не используется)
 ├── ARCHITECTURE.md             ← этот файл
-├── MANUAL.md                   ← инструкция по запуску и использованию
+├── USER_GUIDE.md               ← инструкция пользователя (её показывает /manual)
+├── MANUAL.md                   ← внутренний документ: настройка, деплой, эксплуатация
 ├── README.md                   ← общее описание проекта
 ├── PROJECT_RULES.md            ← правила для разработчиков
 └── CHANGELOG.md                ← журнал изменений
@@ -176,7 +177,7 @@ POST /api/v1/keyboard/fix-spelling
 | `POST /api/v1/keyboard/stt` | речь → текст (Whisper) | Pro |
 | `GET /api/v1/keyboard/dictionary/{lang}` | частотный словарь для свайпа/подсказок (ETag, 304) | бесплатно |
 | `GET /` | страница продукта (лендинг) | без ключа |
-| `GET /manual` | инструкция из `MANUAL.md` в HTML | без ключа |
+| `GET /manual` | инструкция пользователя из `USER_GUIDE.md` в HTML (с оглавлением) | без ключа |
 | `GET /download/apk` | последняя сборка: GitHub Releases → кэш на сервере | без ключа |
 
 Каждый эндпоинт «обёрнут» в защиту:
@@ -286,8 +287,9 @@ POST /api/v1/keyboard/fix-spelling
 ### 5.6. Страница продукта и раздача APK (`api/site.py` + `services/app_release.py`)
 
 Лендинг собирается в Python (`services/landing.py`) без шаблонизатора и внешних ассетов:
-одна HTML-страница со своими CSS. Инструкция — `MANUAL.md`, отрендеренный
-`services/markdown_lite.py` (свой мини-рендерер, без зависимости).
+одна HTML-страница со своими CSS. Инструкция для пользователя — `USER_GUIDE.md`,
+отрендеренный `services/markdown_lite.py` (свой мини-рендерер, без зависимости),
+с оглавлением из заголовков (`markdown_lite.toc`). `MANUAL.md` — внутренний документ.
 
 Основной канал установки — RuStore (ссылка в `RU_STORE_URL`, кнопка на лендинге);
 APK с сайта — запасной/начальный вариант. Кнопка «Скачать» ведёт на `/download/apk`.

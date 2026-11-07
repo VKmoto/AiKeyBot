@@ -11,8 +11,8 @@ services:
     restart: unless-stopped
     env_file: .env
     volumes:
-      # Инструкция для страницы /manual: файл лежит в корне репозитория.
-      - ./MANUAL.md:/app/MANUAL.md:ro
+      # Инструкция пользователя для страницы /manual: файл лежит в корне репозитория.
+      - ./USER_GUIDE.md:/app/USER_GUIDE.md:ro
       # Кэш APK переживает пересборку контейнера: не качаем заново каждый деплой.
       - apk-cache:/app/app/data/apk
     # Healthcheck бьёт в /health (backend/app/main.py). По нему воркфлоу

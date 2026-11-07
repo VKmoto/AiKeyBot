@@ -83,8 +83,8 @@ class Settings(BaseSettings):
     APK_ASSET_NAME: str = "AiKeyBot-Keyboard.apk"
     #: Каталог кэша APK; пусто — backend/app/data/apk.
     APK_CACHE_DIR: str = ""
-    #: Путь к MANUAL.md; пусто — ищем /app/MANUAL.md и корень репозитория.
-    MANUAL_PATH: str = ""
+    #: Путь к USER_GUIDE.md; пусто — ищем /app/USER_GUIDE.md и корень репозитория.
+    GUIDE_PATH: str = ""
     #: Ссылка на страницу приложения в RuStore (основной канал). Пусто — «скоро в RuStore».
     RU_STORE_URL: str = ""
 

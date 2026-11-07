@@ -147,6 +147,16 @@ footer.site .wrap { display: flex; justify-content: space-between; gap: 16px; fl
 .doc hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0; }
 .doc a { text-decoration: underline; }
 .alert { background: var(--accent-soft); border: 1px solid var(--accent); color: var(--text); border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
+.guide { display: grid; grid-template-columns: 260px 1fr; gap: 22px; padding: 26px 0 60px; }
+@media (max-width: 900px) { .guide { grid-template-columns: 1fr; } }
+.toc { position: sticky; top: 76px; align-self: start; max-height: calc(100vh - 100px); overflow-y: auto;
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
+.toc h2 { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.toc a { display: block; padding: 5px 0; font-size: 14px; color: var(--muted); }
+.toc a:hover { color: var(--accent); text-decoration: none; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; } .toc a { display: inline-block; margin-right: 12px; } }
+.guide article { min-width: 0; }
+
 """
 
 
@@ -209,18 +219,27 @@ def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> s
     ).replace("__YEAR__", str(datetime.now().year))
 
 
-def render_manual(body_html: str, title: str = "Инструкция AiKeyBot") -> str:
-    return _MANUAL_PAGE.replace("__CSS__", _CSS).replace("__TITLE__", html.escape(title)).replace(
-        "__BODY__", body_html
-    ).replace("__YEAR__", str(datetime.now().year)).replace("__GITHUB_URL__", _github_url())
-
-
-def render_missing_manual() -> str:
-    body = (
-        '<div class="alert">Инструкция не найдена на сервере. '
-        'Она лежит в репозитории: <a href="__GITHUB_URL__/blob/main/MANUAL.md">MANUAL.md</a>.</div>'
+def render_user_guide(body_html: str, toc_items: list[tuple[str, str]]) -> str:
+    """Страница инструкции пользователя с оглавлением слева."""
+    toc_html = "".join(
+        f'<a href="#{html.escape(name, quote=True)}">{html.escape(title)}</a>'
+        for title, name in toc_items
     )
-    return render_manual(body, "Инструкция AiKeyBot")
+    return (
+        _GUIDE_PAGE.replace("__CSS__", _CSS)
+        .replace("__TOC__", toc_html)
+        .replace("__BODY__", body_html)
+        .replace("__YEAR__", str(datetime.now().year))
+        .replace("__GITHUB_URL__", _github_url())
+    )
+
+
+def render_missing_guide() -> str:
+    body = (
+        '<div class="alert">Инструкция временно недоступна. '
+        "Попробуйте обновить страницу через минуту.</div>"
+    )
+    return render_user_guide(body, [])
 
 
 _LANDING = """<!doctype html>
@@ -404,12 +423,13 @@ _LANDING = """<!doctype html>
 </html>
 """
 
-_MANUAL_PAGE = """<!doctype html>
+_GUIDE_PAGE = """<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>__TITLE__</title>
+<title>Инструкция AiKeyBot</title>
+<meta name="description" content="Пошаговая инструкция AiKeyBot: установка APK, включение клавиатуры, подсказки, языки, шаблоны, оплата PRO." />
 <style>__CSS__</style>
 </head>
 <body>
@@ -420,14 +440,13 @@ _MANUAL_PAGE = """<!doctype html>
       <a href="/">← На главную</a>
       <a href="/#features">Возможности</a>
       <a href="/#faq">FAQ</a>
-      <a href="__GITHUB_URL__">GitHub</a>
+      <a href="/download/apk">Скачать</a>
     </nav>
   </div>
 </header>
-<main class="doc">
-  <div class="wrap">
-    <article class="card">__BODY__</article>
-  </div>
+<main class="wrap guide">
+  <nav class="toc"><h2>Содержание</h2>__TOC__</nav>
+  <article class="card">__BODY__</article>
 </main>
 <footer class="site">
   <div class="wrap">

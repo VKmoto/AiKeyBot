@@ -16,16 +16,16 @@ logger = logging.getLogger("aikeybot.site")
 router = APIRouter(tags=["Site"])
 
 
-def manual_path() -> Path | None:
-    """Ищем MANUAL.md: настройка, путь в контейнере, корень репозитория."""
+def guide_path() -> Path | None:
+    """Ищем USER_GUIDE.md: настройка, путь в контейнере, корень репозитория."""
     candidates: list[Path] = []
-    if settings.MANUAL_PATH.strip():
-        candidates.append(Path(settings.MANUAL_PATH.strip()))
+    if settings.GUIDE_PATH.strip():
+        candidates.append(Path(settings.GUIDE_PATH.strip()))
     candidates.extend(
         [
-            Path("/app/MANUAL.md"),
-            Path(__file__).resolve().parents[3] / "MANUAL.md",
-            Path.cwd() / "MANUAL.md",
+            Path("/app/USER_GUIDE.md"),
+            Path(__file__).resolve().parents[3] / "USER_GUIDE.md",
+            Path.cwd() / "USER_GUIDE.md",
         ]
     )
     for candidate in candidates:
@@ -43,17 +43,22 @@ async def landing_page() -> HTMLResponse:
 
 @router.get("/manual", response_class=HTMLResponse, include_in_schema=False)
 async def manual_page() -> HTMLResponse:
-    """Инструкция из MANUAL.md, отрендеренная в HTML."""
-    path = manual_path()
+    """Инструкция пользователя: USER_GUIDE.md, отрендеренный в HTML."""
+    path = guide_path()
     if path is None:
-        logger.warning("MANUAL.md не найден — отдаём страницу с ссылкой на GitHub")
-        return HTMLResponse(landing.render_missing_manual(), status_code=404)
+        logger.warning("USER_GUIDE.md не найден — отдаём заглушку")
+        return HTMLResponse(landing.render_missing_guide(), status_code=404)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         logger.warning("Не удалось прочитать %s: %s", path, exc)
-        return HTMLResponse(landing.render_missing_manual(), status_code=500)
-    return HTMLResponse(landing.render_manual(markdown_lite.render(text)))
+        return HTMLResponse(landing.render_missing_guide(), status_code=500)
+    return HTMLResponse(
+        landing.render_user_guide(
+            markdown_lite.render(text),
+            markdown_lite.toc(text, level=2),
+        )
+    )
 
 
 @router.get("/download/apk", include_in_schema=False)

@@ -148,7 +148,23 @@ async def test_manual_page_is_rendered(monkeypatch):
 
     assert response.status_code == 200
     assert "<h1" in response.text
-    assert "AiKeyBot" in response.text
+    # Это инструкция пользователя, а не серверная документация.
+    assert "инструкция для пользователя" in response.text
+    assert "Как оплатить" in response.text
+    assert "Как установить" in response.text or "Установка" in response.text
+    # Оглавление страницы.
+    assert 'class="toc"' in response.text
+    assert "Содержание" in response.text
+
+
+def test_toc_and_anchors_match():
+    text = "# Заголовок\n\n## 1. Установка\n\n### Подробнее\n\n## 2. Оплата"
+    items = markdown_lite.toc(text, level=2)
+
+    assert [title for title, _ in items] == ["1. Установка", "2. Оплата"]
+    body = markdown_lite.render(text)
+    for _, anchor in items:
+        assert f'id="{anchor}"' in body
 
 
 @pytest.mark.asyncio
