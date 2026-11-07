@@ -133,7 +133,7 @@ def test_format_tech_numbers_and_links():
         [{"id": 1, "title": "Story", "score": 523, "descendants": 210, "url": "https://example.com"}]
     )
     assert "1. Story" in text
-    assert "523 баллов · 210 комментариев" in text
+    assert "523 баллов · 210 комм." in text
     assert "https://example.com" in text
 
 

@@ -20,10 +20,20 @@ import httpx
 
 USER_AGENT = "AiKeyBot/1.0 (+https://aikeybot.ru)"
 REQUEST_TIMEOUT_SECONDS = 8.0
-TEXT_LIMIT = 1800
+#: Потолок текста: в Telegram сообщение до 4096 символов, оставляем запас.
+TEXT_LIMIT = 3800
 
 #: Москва живёт по фиксированному UTC+3 (перехода на летнее время нет с 2014 года).
 MSK = timezone(timedelta(hours=3))
+
+#: Сколько элементов показываем. Часть API отдаёт данные постранично — лимит
+#: запроса совпадает с лимитом вывода, чтобы не тянуть лишнее.
+LAUNCH_LIMIT = 5
+QUAKE_LIMIT = 8
+GAMES_LIMIT = 15
+HISTORY_LIMIT = 10
+TECH_LIMIT = 15
+HOLIDAY_LIMIT = 12
 
 #: Порядок важен: так команды показываются в списке шаблонов.
 BUILTIN_COMMANDS: tuple[str, ...] = (
@@ -182,7 +192,7 @@ async def build_fiat() -> str:
 # 2. /launch — ближайшие запуски ракет (Launch Library 2)
 # ---------------------------------------------------------
 
-LAUNCH_URL = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=3"
+LAUNCH_URL = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit={limit}"
 
 
 def format_launch(data: dict[str, Any]) -> str:
@@ -190,7 +200,7 @@ def format_launch(data: dict[str, Any]) -> str:
     if not results:
         return "🚀 Ближайших запусков нет в расписании."
     lines = ["🚀 Ближайшие запуски (МСК)"]
-    for index, item in enumerate(results[:3], start=1):
+    for index, item in enumerate(results[:LAUNCH_LIMIT], start=1):
         name = _clip(item.get("name"), 60)
         status = _clip((item.get("status") or {}).get("abbrev") or (item.get("status") or {}).get("name"), 24)
         pad = _clip((item.get("pad") or {}).get("name"), 32)
@@ -206,7 +216,7 @@ def format_launch(data: dict[str, Any]) -> str:
 
 
 async def build_launch() -> str:
-    return format_launch(await _get_json(LAUNCH_URL))
+    return format_launch(await _get_json(LAUNCH_URL.format(limit=LAUNCH_LIMIT)))
 
 
 # ---------------------------------------------------------
@@ -261,7 +271,7 @@ async def build_orbit() -> str:
 
 QUAKE_URL = (
     "https://earthquake.usgs.gov/fdsnws/event/1/query"
-    "?format=geojson&minmagnitude=4.5&limit=5&orderby=time"
+    "?format=geojson&minmagnitude=4.5&limit={limit}&orderby=time"
 )
 
 
@@ -270,7 +280,7 @@ def format_quake(data: dict[str, Any]) -> str:
     if not features:
         return "🌍 За последние сутки ощутимых землетрясений (M ≥ 4.5) нет."
     lines = [f"🌍 Землетрясения за сутки (M ≥ 4.5): {len(features)}"]
-    for feature in features[:5]:
+    for feature in features[:QUAKE_LIMIT]:
         props = feature.get("properties") or {}
         geometry = (feature.get("geometry") or {}).get("coordinates") or []
         depth = _num(geometry[2], 0) if len(geometry) > 2 else "—"
@@ -287,7 +297,7 @@ def _date_ms(timestamp_ms: Any) -> str:
 
 
 async def build_quake() -> str:
-    return format_quake(await _get_json(QUAKE_URL))
+    return format_quake(await _get_json(QUAKE_URL.format(limit=QUAKE_LIMIT)))
 
 
 # ---------------------------------------------------------
@@ -300,15 +310,21 @@ GAMES_URL = "https://www.gamerpower.com/api/giveaways?type=game"
 def format_games(items: list[dict[str, Any]]) -> str:
     if not items:
         return "🎮 Активных раздач игр сейчас нет."
-    lines = [f"🎮 Бесплатные раздачи: {len(items)}"]
-    for item in items[:5]:
-        title = _clip(item.get("title"), 56)
+    shown = min(len(items), GAMES_LIMIT)
+    header = (
+        f"🎮 Бесплатные раздачи: {shown} из {len(items)}"
+        if len(items) > shown
+        else f"🎮 Бесплатные раздачи: {shown}"
+    )
+    lines = [header]
+    for item in items[:GAMES_LIMIT]:
+        title = _clip(item.get("title"), 64)
         raw_worth = item.get("worth")
         try:
             worth = f"было {_num(float(raw_worth), 2)} $"
         except (TypeError, ValueError):
             worth = "бесплатно"
-        platforms = _clip(item.get("platforms"), 24)
+        platforms = _clip(item.get("platforms"), 20)
         raw_end = str(item.get("end_date") or "")
         if raw_end.upper().startswith("N/A"):
             end = "бессрочно"
@@ -316,8 +332,8 @@ def format_games(items: list[dict[str, Any]]) -> str:
             end = raw_end[:10]
             parts = end.split("-")
             end = f"до {parts[2]}.{parts[1]}.{parts[0]}" if len(parts) == 3 else _clip(raw_end, 18)
-        lines.append(f"• {title} — {worth}")
-        lines.append(f"  {end}" + (f" · {platforms}" if platforms and platforms != "—" else ""))
+        details = " · ".join(part for part in (end, platforms) if part and part != "—")
+        lines.append(f"• {title} — {worth} · {details}")
         link = item.get("open_giveaway_url")
         if link:
             lines.append(f"  {link}")
@@ -346,7 +362,7 @@ def format_history(data: dict[str, Any]) -> str:
         return "📜 На сегодня событий не нашлось."
     day = datetime.now(MSK).strftime("%d.%m")
     lines = [f"📜 {day}: этот день в истории"]
-    for event in events[:6]:
+    for event in events[:HISTORY_LIMIT]:
         year = event.get("year") or "—"
         text = _clip(html.unescape(event.get("text") or ""), 150)
         lines.append(f"• {year} — {text}")
@@ -370,16 +386,13 @@ def format_tech(items: list[dict[str, Any]]) -> str:
     if not items:
         raise BuiltinUnavailable("Hacker News вернул пустой список")
     lines = ["💻 Топ Hacker News"]
-    for index, item in enumerate(items[:5], start=1):
-        title = _clip(item.get("title"), 80)
+    for index, item in enumerate(items[:TECH_LIMIT], start=1):
+        title = _clip(item.get("title"), 72)
         score = item.get("score") or 0
         comments = item.get("descendants") or 0
+        link = item.get("url") or f"https://news.ycombinator.com/item?id={item.get('id')}"
         lines.append(f"{index}. {title}")
-        lines.append(f"   {score} баллов · {comments} комментариев")
-        if item.get("url"):
-            lines.append(f"   {item['url']}")
-        else:
-            lines.append(f"   https://news.ycombinator.com/item?id={item.get('id')}")
+        lines.append(f"   {score} баллов · {comments} комм. · {link}")
     return _limit_text("\n".join(lines))
 
 
@@ -391,7 +404,7 @@ async def build_tech() -> str:
         items = await asyncio.gather(
             *[
                 _get_json(HN_ITEM_URL.format(id=story_id), client=client)
-                for story_id in ids[:5]
+                for story_id in ids[:TECH_LIMIT]
             ],
             return_exceptions=True,
         )
@@ -590,7 +603,7 @@ def format_holiday(items: list[dict[str, Any]]) -> str:
     if not items:
         return "🎉 Ближайших государственных праздников не нашлось."
     lines = ["🎉 Ближайшие праздники в мире"]
-    for item in items[:8]:
+    for item in items[:HOLIDAY_LIMIT]:
         local = _clip(item.get("localName"), 42)
         country = (item.get("countryCode") or "").upper() or "—"
         date = _clip(item.get("date"), 10)
