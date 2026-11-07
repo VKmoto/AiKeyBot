@@ -11,6 +11,7 @@ import android.os.Process
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -153,6 +154,9 @@ class AiKeyBoardService : InputMethodService(),
         /** Лимит текста на стороне сервера (backend/app/api/keyboard.py): длиннее — 422. */
         const val MAX_AI_TEXT = 4000
 
+        /** Сколько символов перед курсором смотрим при автоопределении языка. */
+        private const val AUTODETECT_TEXT = 40
+
         /** У `/keyboard/places` лимит ниже — 1000 символов. */
         const val MAX_PLACES_TEXT = 1000
 
@@ -217,6 +221,8 @@ class AiKeyBoardService : InputMethodService(),
         // Перехват выключен — старые сообщения не должны всплывать в ленте.
         if (!settingsManager.isMessageCaptureEnabled) IncomingContextRepository.clear()
         isOwnAppInput = info?.packageName == packageName
+        // В чужих полях подсказываем язык по hintLocales и тексту перед курсором.
+        if (!isOwnAppInput) autoDetectLanguage(info)
         if (isOwnAppInput) {
             // Ввод в наших же формах (стили, URL, API-ключ, промокод).
             // Здесь клавиатуре нечего делать: ни подсказок, ни свайпа, ни буфера,
@@ -1216,6 +1222,45 @@ class AiKeyBoardService : InputMethodService(),
         // В начале предложения свайп-слово тоже пишем с заглавной.
         val text = if (isAutoCapContext(ic)) capitalizeFirst(word) else word
         ic.commitText("$text ", 1)
+    }
+
+    /**
+     * Пользователь выбрал язык в системном списке (или глобусом в навигационной панели).
+     * Уважаем выбор: включаем язык в настройках и переключаем раскладку.
+     */
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        // Сервис ещё мог не создать настройки — тогда пропускаем.
+        if (!::settingsManager.isInitialized) return
+        val language = LanguageDetector.byLocale(newSubtype.languageTag) ?: return
+        val id = language.languageId ?: return
+        if (id !in settingsManager.enabledLanguages) {
+            settingsManager.enabledLanguages = settingsManager.enabledLanguages + id
+        }
+        currentLayout.value = language
+    }
+
+    /**
+     * Мягкое автоопределение языка для поля: подсказка локали важнее письменности.
+     * Переключаем только на включённый язык и только если он отличается от текущего.
+     */
+    private fun autoDetectLanguage(info: EditorInfo?) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(AUTODETECT_TEXT, 0)?.toString()
+        val hints = ArrayList<String>()
+        val locales = info?.hintLocales
+        if (locales != null) {
+            for (index in 0 until locales.size()) {
+                hints.add(locales.get(index).language)
+            }
+        }
+        val detected = LanguageDetector.detect(
+            textBeforeCursor = before,
+            hintLocales = hints,
+            enabledIds = settingsManager.enabledLanguages,
+            current = currentLayout.value
+        )
+        if (detected != null) currentLayout.value = detected
     }
 
     override fun onDestroy() {
