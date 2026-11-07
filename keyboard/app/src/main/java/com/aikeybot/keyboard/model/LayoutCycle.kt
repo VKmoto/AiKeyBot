@@ -20,6 +20,15 @@ object LayoutCycle {
         return enabled.ifEmpty { listOf(KeyboardLayoutType.RU, KeyboardLayoutType.EN) }
     }
 
+    /**
+     * Язык при старте: сохранённый в прошлый раз, если он всё ещё включён,
+     * иначе первый включённый.
+     */
+    fun restore(savedId: String?, enabledIds: Set<String>): KeyboardLayoutType {
+        val languages = languages(enabledIds)
+        return languages.firstOrNull { it.languageId == savedId } ?: languages.first()
+    }
+
     /** Следующий язык после [current]; страницы символов возвращают к первому языку. */
     fun next(current: KeyboardLayoutType, enabledIds: Set<String>): KeyboardLayoutType {
         val list = languages(enabledIds)

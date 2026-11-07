@@ -14,29 +14,45 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object LanguagePacks {
 
-    private val cache = ConcurrentHashMap<String, WordPredictor>()
+    private val wordsCache = ConcurrentHashMap<String, List<WordEntry>>()
+    private val predictorCache = ConcurrentHashMap<String, WordPredictor>()
+
+    /**
+     * Слова скачанного пакета (для свайпа и подсказок).
+     * Пустой список — пакета нет или он битый.
+     */
+    fun words(root: File, language: String): List<WordEntry> {
+        wordsCache[language]?.let { return it }
+        val entries = load(root, language)
+        if (entries.isNotEmpty()) wordsCache[language] = entries
+        return entries
+    }
 
     /** Предиктор для языка или null, если пакет не скачан. */
     fun predictor(root: File, language: String): WordPredictor? {
-        cache[language]?.let { return it }
-        if (!LanguagePackStore.isInstalled(root, language)) return null
+        predictorCache[language]?.let { return it }
+        val entries = words(root, language)
+        if (entries.size < LanguagePackStore.MIN_VALID_WORDS) return null
+        return WordPredictor(entries).also { predictorCache[language] = it }
+    }
 
-        val entries = try {
+    private fun load(root: File, language: String): List<WordEntry> {
+        if (!LanguagePackStore.isInstalled(root, language)) return emptyList()
+        return try {
             LanguagePackStore.parse(LanguagePackStore.file(root, language).readText())
         } catch (e: Exception) {
-            return null
+            emptyList()
         }
-        if (entries.size < LanguagePackStore.MIN_VALID_WORDS) return null
-
-        return WordPredictor(entries).also { cache[language] = it }
     }
 
     /** Забыть пакет после удаления или повторной загрузки. */
     fun forget(language: String) {
-        cache.remove(language)
+        wordsCache.remove(language)
+        predictorCache.remove(language)
     }
 
     fun clear() {
-        cache.clear()
+        wordsCache.clear()
+        predictorCache.clear()
     }
 }

@@ -119,10 +119,11 @@ class AiKeyBoardService : InputMethodService(),
     // Свайп-набор: движок создаётся, когда известна геометрия клавиш.
     private val swipeControllerState = mutableStateOf<SwipeGestureController?>(null)
     private var swipeKeys: List<SwipeKey> = emptyList()
-    private var swipeWords: List<WordEntry> = emptyList()
-    private var swipeWordsLoaded = false
+    private var bundledWords: List<WordEntry> = emptyList()
+    private var bundledWordsLoaded = false
     private var swipeBuildInProgress = false
     private var swipeBuiltForKeys: List<SwipeKey> = emptyList()
+    private var swipeBuiltForLanguage: String? = null
     private var dictionaryLoadStarted = false
 
     // Подсказки слов по префиксу (как в Gboard).
@@ -177,6 +178,11 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
+        // Возвращаем язык, выбранный в прошлый раз (если он всё ещё включён).
+        currentLayout.value = LayoutCycle.restore(
+            settingsManager.lastLanguage,
+            settingsManager.enabledLanguages
+        )
         customStylesState.value = settingsManager.customStyles()
         toneUsageState.value = settingsManager.toneUsage()
         languageUsageState.value = settingsManager.languageUsage()
@@ -205,8 +211,8 @@ class AiKeyBoardService : InputMethodService(),
             val words = SwipeWordCache.words ?: loadSwipeWords().also { SwipeWordCache.words = it }
             val predictor = SwipeWordCache.predictor ?: WordPredictor(words).also { SwipeWordCache.predictor = it }
             withContext(Dispatchers.Main) {
-                swipeWords = words
-                swipeWordsLoaded = true
+                bundledWords = words
+                bundledWordsLoaded = true
                 wordPredictor = predictor
                 buildSwipeEngine()
                 updateSuggestions()
@@ -222,6 +228,11 @@ class AiKeyBoardService : InputMethodService(),
         // Перехват выключен — старые сообщения не должны всплывать в ленте.
         if (!settingsManager.isMessageCaptureEnabled) IncomingContextRepository.clear()
         isOwnAppInput = info?.packageName == packageName
+        // Язык могли выключить в настройках — тогда переходим на первый включённый.
+        val enabled = settingsManager.enabledLanguages
+        if (currentLayout.value.languageId !in enabled) {
+            currentLayout.value = LayoutCycle.languages(enabled).first()
+        }
         // В чужих полях подсказываем язык по hintLocales и тексту перед курсором.
         if (!isOwnAppInput) autoDetectLanguage(info)
         if (isOwnAppInput) {
@@ -244,7 +255,7 @@ class AiKeyBoardService : InputMethodService(),
             toneUsageState.value = settingsManager.toneUsage()
             languageUsageState.value = settingsManager.languageUsage()
             ensureDictionaryLoaded()
-            if (settingsManager.isSwipeTypingEnabled && swipeWordsLoaded) {
+            if (settingsManager.isSwipeTypingEnabled) {
                 buildSwipeEngine()
             }
             checkClipboard()
@@ -423,6 +434,7 @@ class AiKeyBoardService : InputMethodService(),
                     currentLayout.value,
                     settingsManager.enabledLanguages
                 )
+                rememberCurrentLanguage()
                 refreshSuggestionsAfterLanguageChange()
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
@@ -1186,12 +1198,19 @@ class AiKeyBoardService : InputMethodService(),
     private fun buildSwipeEngine() {
         if (isOwnAppInput) return
         if (!settingsManager.isSwipeTypingEnabled) return
-        if (swipeKeys.isEmpty() || !swipeWordsLoaded || swipeWords.isEmpty()) return
-        if (swipeBuildInProgress) return
-        if (swipeBuiltForKeys == swipeKeys && swipeControllerState.value != null) return
+        if (swipeKeys.isEmpty() || swipeBuildInProgress) return
+
+        val language = currentLayout.value.languageId ?: "ru"
+        val words = swipeWordsFor(language)
+        if (words.isEmpty()) return
+        if (swipeBuiltForKeys == swipeKeys &&
+            swipeBuiltForLanguage == language &&
+            swipeControllerState.value != null
+        ) {
+            return
+        }
 
         val keys = swipeKeys
-        val words = swipeWords
         swipeBuildInProgress = true
 
         val minSwipeDistancePx = 24f * resources.displayMetrics.density
@@ -1203,6 +1222,7 @@ class AiKeyBoardService : InputMethodService(),
                 swipeBuildInProgress = false
                 if (engine != null) {
                     swipeBuiltForKeys = keys
+                    swipeBuiltForLanguage = language
                     swipeControllerState.value = SwipeGestureController(
                         engine = engine,
                         // Свайп — это начало нового слова; в середине слова не включаем.
@@ -1247,7 +1267,23 @@ class AiKeyBoardService : InputMethodService(),
             settingsManager.enabledLanguages = settingsManager.enabledLanguages + id
         }
         currentLayout.value = language
+        rememberCurrentLanguage()
         refreshSuggestionsAfterLanguageChange()
+    }
+
+    /**
+     * Слова для свайпа на языке: RU/EN — вшитый словарь, остальные — скачанный
+     * пакет. Без пакета свайп для языка просто не включается.
+     */
+    private fun swipeWordsFor(language: String): List<WordEntry> = when (language) {
+        "ru", "en" -> if (bundledWordsLoaded) bundledWords else emptyList()
+        else -> LanguagePacks.words(filesDir, language)
+    }
+
+    /** Запоминаем выбор языка, чтобы после перезапуска клавиатура открылась на нём. */
+    private fun rememberCurrentLanguage() {
+        val id = currentLayout.value.languageId ?: return
+        settingsManager.lastLanguage = id
     }
 
     /**
@@ -1264,6 +1300,7 @@ class AiKeyBoardService : InputMethodService(),
     private fun refreshSuggestionsAfterLanguageChange() {
         lastSuggestionPrefix = null
         updateSuggestions()
+        buildSwipeEngine()
     }
 
     /**
@@ -1288,6 +1325,7 @@ class AiKeyBoardService : InputMethodService(),
         )
         if (detected != null) {
             currentLayout.value = detected
+            rememberCurrentLanguage()
             refreshSuggestionsAfterLanguageChange()
         }
     }

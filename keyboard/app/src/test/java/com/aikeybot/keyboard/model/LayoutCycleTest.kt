@@ -43,4 +43,28 @@ class LayoutCycleTest {
     fun single_language_stays_in_place() {
         assertEquals(KeyboardLayoutType.FR, LayoutCycle.next(KeyboardLayoutType.FR, setOf("fr")))
     }
+
+    @Test
+    fun restore_uses_saved_language_when_it_is_enabled() {
+        assertEquals(
+            KeyboardLayoutType.DE,
+            LayoutCycle.restore("de", setOf("ru", "de"))
+        )
+    }
+
+    @Test
+    fun restore_falls_back_when_saved_language_was_disabled() {
+        assertEquals(
+            KeyboardLayoutType.RU,
+            LayoutCycle.restore("de", setOf("ru", "en"))
+        )
+    }
+
+    @Test
+    fun restore_handles_unknown_saved_value() {
+        assertEquals(
+            KeyboardLayoutType.EN,
+            LayoutCycle.restore("zz", setOf("en"))
+        )
+    }
 }

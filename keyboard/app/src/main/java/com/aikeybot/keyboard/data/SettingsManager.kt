@@ -35,6 +35,7 @@ class SettingsManager(context: Context) {
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
+        private const val KEY_LAST_LANGUAGE = "last_language"
         private val DEFAULT_LANGUAGES = setOf("ru", "en")
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
@@ -312,6 +313,11 @@ class SettingsManager(context: Context) {
      *
      * Глобус листает только их. Пустой набор недопустим — вернётся русский+английский.
      */
+    /** Последний выбранный язык: чтобы клавиатура не сбрасывалась на русский. */
+    var lastLanguage: String
+        get() = prefs.getString(KEY_LAST_LANGUAGE, "ru") ?: "ru"
+        set(value) = prefs.edit().putString(KEY_LAST_LANGUAGE, value).apply()
+
     var enabledLanguages: Set<String>
         get() = prefs.getStringSet(KEY_ENABLED_LANGUAGES, null)?.toSet()
             ?.takeIf { it.isNotEmpty() }
