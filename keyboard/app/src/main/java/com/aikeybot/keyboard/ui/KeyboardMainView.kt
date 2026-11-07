@@ -24,11 +24,14 @@ import com.aikeybot.keyboard.network.PlaceOption
 import com.aikeybot.keyboard.swipe.SwipeGeometry
 import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
+import com.aikeybot.keyboard.swipe.SwipeTrailState
 import com.aikeybot.keyboard.swipe.swipeInput
 import com.aikeybot.keyboard.ui.components.*
 import com.aikeybot.keyboard.ui.theme.AiAccent
+import com.aikeybot.keyboard.ui.theme.AiAccentLight
 import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
+import com.aikeybot.keyboard.ui.theme.SearchBlue
 
 @Composable
 fun KeyboardMainView(
@@ -74,6 +77,9 @@ fun KeyboardMainView(
     onSymbolVariant: (String) -> Unit = {}
 ) {
     val rows = remember(layoutType) { KeyboardLayoutProvider.layoutFor(layoutType) }
+    // След пальца во время свайпа: цвет как у подсказки-глобуса на пробеле.
+    val swipeTrail = remember { SwipeTrailState() }
+    val swipeTrailColor = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f)
 
     Box(
         modifier = modifier
@@ -154,7 +160,7 @@ fun KeyboardMainView(
             Spacer(modifier = Modifier.height(2.dp))
 
             // Зона 3: Сетка клавиш (Key Matrix)
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -167,8 +173,9 @@ fun KeyboardMainView(
                             )
                         )
                     }
-                    .swipeInput(swipeController, onSwipeDecoded)
+                    .swipeInput(swipeController, onSwipeDecoded, swipeTrail)
             ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 rows.forEach { rowKeys ->
                     Row(
                         modifier = Modifier
@@ -197,6 +204,13 @@ fun KeyboardMainView(
                         }
                     }
                 }
+            }
+            // След пальца поверх клавиш: прозрачный, исчезает при завершении жеста.
+            SwipeTrailOverlay(
+                trail = swipeTrail,
+                color = swipeTrailColor,
+                modifier = Modifier.matchParentSize()
+            )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

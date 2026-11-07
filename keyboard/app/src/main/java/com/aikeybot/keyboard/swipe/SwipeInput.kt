@@ -14,15 +14,17 @@ import androidx.compose.ui.input.pointer.pointerInput
  */
 fun Modifier.swipeInput(
     controller: SwipeGestureController?,
-    onDecoded: ((List<String>) -> Unit)?
+    onDecoded: ((List<String>) -> Unit)?,
+    trail: SwipeTrailState? = null
 ): Modifier {
     if (controller == null || onDecoded == null) return this
 
-    return pointerInput(controller) {
+    return pointerInput(controller, trail) {
         awaitPointerEventScope {
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 controller.onDown(down.position.x, down.position.y)
+                trail?.start(down.position)
 
                 var moved = false
                 while (true) {
@@ -34,13 +36,18 @@ fun Modifier.swipeInput(
                         moved = true
                     }
                     if (moved) controller.onMove(change.position.x, change.position.y)
+                    // Трек рисуем сразу, ещё до преодоления порога: палец уже движется.
+                    trail?.add(change.position)
                 }
 
                 if (moved) {
                     val candidates = controller.onUp()
+                    // Слово вставляется сразу после этого — след убираем в том же кадре.
+                    trail?.clear()
                     if (candidates.isNotEmpty()) onDecoded(candidates)
                 } else {
                     controller.onUp()
+                    trail?.clear()
                 }
             }
         }
