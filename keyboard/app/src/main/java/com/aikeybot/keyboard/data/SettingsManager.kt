@@ -36,6 +36,7 @@ class SettingsManager(context: Context) {
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
+        private const val KEY_APP_LANGUAGES = "app_languages"
         private val DEFAULT_LANGUAGES = setOf("ru", "en")
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_TOKEN = "device_token"
@@ -313,6 +314,20 @@ class SettingsManager(context: Context) {
      *
      * Глобус листает только их. Пустой набор недопустим — вернётся русский+английский.
      */
+    /** Язык, выбранный вручную в конкретном приложении (Telegram, почта...). */
+    fun languageForApp(packageName: String?): String? =
+        AppLanguageMemory.languageFor(prefs.getString(KEY_APP_LANGUAGES, null), packageName)
+
+    fun rememberLanguageForApp(packageName: String?, language: String) {
+        if (packageName.isNullOrBlank() || language.isBlank()) return
+        val updated = AppLanguageMemory.withEntry(
+            prefs.getString(KEY_APP_LANGUAGES, null),
+            packageName,
+            language
+        )
+        prefs.edit().putString(KEY_APP_LANGUAGES, updated).apply()
+    }
+
     /** Последний выбранный язык: чтобы клавиатура не сбрасывалась на русский. */
     var lastLanguage: String
         get() = prefs.getString(KEY_LAST_LANGUAGE, "ru") ?: "ru"

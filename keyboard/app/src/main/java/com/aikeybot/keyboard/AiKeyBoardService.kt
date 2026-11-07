@@ -31,6 +31,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aikeybot.keyboard.audio.VoiceRecorder
 import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.accessibility.CapturePause
+import com.aikeybot.keyboard.data.AppLanguageMemory
 import com.aikeybot.keyboard.data.IncomingContextRepository
 import com.aikeybot.keyboard.data.LanguagePacks
 import com.aikeybot.keyboard.data.MessageTemplate
@@ -135,6 +136,8 @@ class AiKeyBoardService : InputMethodService(),
     private var pendingTypo: TypoFix? = null
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
+    // Приложение, в котором сейчас идёт ввод: для памяти «приложение -> язык».
+    private var currentInputPackage: String? = null
     // Авто-заглавная для собственных форм считается по последнему введённому символу,
     // а не чтением поля на каждое нажатие (null — состояние неизвестно, прочитаем один раз).
     private var ownAppAutoCap: Boolean? = null
@@ -228,6 +231,7 @@ class AiKeyBoardService : InputMethodService(),
         // Перехват выключен — старые сообщения не должны всплывать в ленте.
         if (!settingsManager.isMessageCaptureEnabled) IncomingContextRepository.clear()
         isOwnAppInput = info?.packageName == packageName
+        currentInputPackage = info?.packageName
         // Язык могли выключить в настройках — тогда переходим на первый включённый.
         val enabled = settingsManager.enabledLanguages
         if (currentLayout.value.languageId !in enabled) {
@@ -375,7 +379,13 @@ class AiKeyBoardService : InputMethodService(),
                     languageUsage = languageUsageState.value,
                     symbolVariants = symbolVariantsState.value,
                     onSymbolVariant = { variant ->
-                        insertText(variant)
+                        val text = if (shiftState.value != ShiftState.OFF) {
+                            LanguageTypography.uppercase(variant)
+                        } else {
+                            variant
+                        }
+                        insertText(text)
+                        if (shiftState.value == ShiftState.ONCE) shiftState.value = ShiftState.OFF
                         symbolVariantsState.value = emptyList()
                     }
                 )
@@ -550,9 +560,14 @@ class AiKeyBoardService : InputMethodService(),
         }
         val secondary = key.secondaryText
         if (!secondary.isNullOrEmpty()) {
-            // С включённым Shift второе значение тоже заглавное: «ъ» -> «Ъ».
-            val text = if (shiftState.value != ShiftState.OFF) secondary.uppercase() else secondary
+            // С включённым Shift второе значение тоже заглавное: «ъ» -> «Ъ», «ñ» -> «Ñ».
+            val text = if (shiftState.value != ShiftState.OFF) {
+                LanguageTypography.uppercase(secondary)
+            } else {
+                secondary
+            }
             currentInputConnection?.commitText(text, 1)
+            if (shiftState.value == ShiftState.ONCE) shiftState.value = ShiftState.OFF
             return
         }
         // Долгое нажатие на «е» даёт «ё».
@@ -563,6 +578,16 @@ class AiKeyBoardService : InputMethodService(),
             if (shiftState.value == ShiftState.ONCE) shiftState.value = ShiftState.OFF
             return
         }
+        // Кавычки, тире и испанские ¿/¡ зависят от языка.
+        val typographic = LanguageTypography.variantsFor(
+            key.primaryText,
+            currentLayout.value.languageId
+        )
+        if (typographic.isNotEmpty()) {
+            symbolVariantsState.value = typographic
+            return
+        }
+
         // Долгое нажатие на спецсимвол — редкие варианты. У языковых клавиш
         // варианты (акценты) приходят из данных раскладки.
         val variants = key.longPress.ifEmpty {
@@ -1284,6 +1309,16 @@ class AiKeyBoardService : InputMethodService(),
     private fun rememberCurrentLanguage() {
         val id = currentLayout.value.languageId ?: return
         settingsManager.lastLanguage = id
+        // Ручной выбор запоминаем и для текущего приложения.
+        settingsManager.rememberLanguageForApp(currentInputPackage, id)
+    }
+
+    /** Язык, который пользователь вручную выбирал в этом приложении (если ещё включён). */
+    private fun rememberedLanguageForApp(enabled: Set<String>): KeyboardLayoutType? {
+        val id = settingsManager.languageForApp(currentInputPackage) ?: return null
+        val language = KeyboardLayoutType.values().firstOrNull { it.languageId == id } ?: return null
+        if (id !in enabled || language == currentLayout.value) return null
+        return language
     }
 
     /**
@@ -1317,12 +1352,13 @@ class AiKeyBoardService : InputMethodService(),
                 hints.add(locales.get(index).language)
             }
         }
+        val enabled = settingsManager.enabledLanguages
         val detected = LanguageDetector.detect(
             textBeforeCursor = before,
             hintLocales = hints,
-            enabledIds = settingsManager.enabledLanguages,
+            enabledIds = enabled,
             current = currentLayout.value
-        )
+        ) ?: rememberedLanguageForApp(enabled)
         if (detected != null) {
             currentLayout.value = detected
             rememberCurrentLanguage()
