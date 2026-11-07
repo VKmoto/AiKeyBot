@@ -9,6 +9,9 @@ import aiofiles
 import httpx
 import openai
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile, status
+from pathlib import Path
+
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 
@@ -1051,6 +1054,40 @@ class RegisterResponse(BaseModel):
 
 
 public_router = APIRouter(prefix="/keyboard", tags=["Keyboard API"])
+
+#: Языковые пакеты словарей: строки «слово частота», UTF-8.
+DICTIONARY_DIR = Path(__file__).resolve().parent.parent / "data" / "dictionaries"
+DICTIONARY_LANGUAGES = frozenset({"ru", "en", "de", "fr", "es"})
+
+
+@public_router.get("/dictionary/{language}")
+async def keyboard_dictionary(language: str):
+    """Скачивание словаря для свайпа, подсказок и автозамены.
+
+    Пакет — текстовый файл с частотным словарём (по строке на слово). Отдаётся без
+    ключа устройства: это статические данные, а не персональная функция.
+    """
+    lang = language.strip().lower()
+    if len(lang) != 2 or not lang.isalpha():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Неизвестный язык словаря.",
+        )
+    path = DICTIONARY_DIR / f"{lang}.txt"
+    if lang not in DICTIONARY_LANGUAGES or not path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Словарь для языка «{lang}» пока не готов.",
+        )
+    text = path.read_text(encoding="utf-8")
+    return PlainTextResponse(
+        text,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Dictionary-Words": str(text.count("\n")),
+        },
+    )
 
 
 @public_router.post("/register", response_model=RegisterResponse)

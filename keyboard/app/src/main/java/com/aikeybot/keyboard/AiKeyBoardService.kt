@@ -32,6 +32,7 @@ import com.aikeybot.keyboard.audio.VoiceRecorder
 import com.aikeybot.keyboard.data.CustomStyle
 import com.aikeybot.keyboard.accessibility.CapturePause
 import com.aikeybot.keyboard.data.IncomingContextRepository
+import com.aikeybot.keyboard.data.LanguagePacks
 import com.aikeybot.keyboard.data.MessageTemplate
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.data.Templates
@@ -422,6 +423,7 @@ class AiKeyBoardService : InputMethodService(),
                     currentLayout.value,
                     settingsManager.enabledLanguages
                 )
+                refreshSuggestionsAfterLanguageChange()
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
                 currentLayout.value = KeyboardLayoutType.SYMBOLS
@@ -1008,7 +1010,14 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     private fun updateSuggestionsFor(prefix: String) {
-        val predictor = wordPredictor ?: return
+        val predictor = predictorForCurrentLanguage()
+        if (predictor == null) {
+            // Язык без словаря: подсказок и автозамены нет, пока пакет не скачан.
+            lastSuggestionPrefix = prefix
+            pendingTypo = null
+            suggestions.value = emptyList()
+            return
+        }
         // Граница слова (пробел, точка, запятая): подсказок по префиксу нет,
         // зато можно мягко предложить исправление опечатки.
         if (prefix.isEmpty()) {
@@ -1238,6 +1247,23 @@ class AiKeyBoardService : InputMethodService(),
             settingsManager.enabledLanguages = settingsManager.enabledLanguages + id
         }
         currentLayout.value = language
+        refreshSuggestionsAfterLanguageChange()
+    }
+
+    /**
+     * Предиктор для текущего языка: RU/EN вшиты в APK, остальные берутся из
+     * скачанного пакета. Пока пакета нет — подсказок для языка просто не будет.
+     */
+    private fun predictorForCurrentLanguage(): WordPredictor? {
+        val language = currentLayout.value.languageId
+        if (language == null || language == "ru" || language == "en") return wordPredictor
+        return LanguagePacks.predictor(filesDir, language)
+    }
+
+    /** После смены языка подсказки нужно пересчитать, а не оставлять старые. */
+    private fun refreshSuggestionsAfterLanguageChange() {
+        lastSuggestionPrefix = null
+        updateSuggestions()
     }
 
     /**
@@ -1260,7 +1286,10 @@ class AiKeyBoardService : InputMethodService(),
             enabledIds = settingsManager.enabledLanguages,
             current = currentLayout.value
         )
-        if (detected != null) currentLayout.value = detected
+        if (detected != null) {
+            currentLayout.value = detected
+            refreshSuggestionsAfterLanguageChange()
+        }
     }
 
     override fun onDestroy() {

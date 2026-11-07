@@ -65,6 +65,20 @@ object UiStrings {
     val messageCapture get() = tr("Перехват сообщений из мессенджеров", "Message capture from messengers")
     val autocorrect get() = tr("Автозамена опечаток", "Typo correction")
     val languagesTitle get() = tr("Языки ввода", "Input languages")
+    val dictionaryInstalled get() = tr("Словарь загружен", "Dictionary installed")
+    val dictionaryMissing get() = tr("Словарь не загружен", "Dictionary not installed")
+    val dictionaryLoading get() = tr("Загрузка…", "Downloading…")
+    val dictionaryDownload get() = tr("Загрузить", "Download")
+    val dictionaryRemove get() = tr("Удалить", "Remove")
+    val dictionaryDownloaded get() = tr(
+        "Словарь загружен — подсказки и свайп работают",
+        "Dictionary installed - suggestions and swipe are ready"
+    )
+    val dictionaryRemoved get() = tr("Словарь удалён", "Dictionary removed")
+    val dictionaryFailed get() = tr(
+        "Не удалось скачать словарь. Проверьте интернет и попробуйте ещё раз.",
+        "Could not download the dictionary. Check your connection and try again."
+    )
     val languagesHint get() = tr(
         "Глобус 🌐 переключает только включённые языки. Хотя бы один должен остаться.",
         "The 🌐 globe cycles only enabled languages. At least one must stay enabled."

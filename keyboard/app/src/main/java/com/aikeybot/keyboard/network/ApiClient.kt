@@ -332,6 +332,16 @@ object ApiClient {
         }
     }
 
+    /**
+     * Скачивание языкового пакета словаря (публичные данные, без PRO).
+     *
+     * Возвращает текст «слово частота» — его сохраняет LanguagePackStore.
+     */
+    suspend fun downloadLanguagePack(language: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            getJson("/keyboard/dictionary/$language") { it }
+        }
+
     private inline fun <T, R> postJson(endpoint: String, requestObj: T, parser: (String) -> R): Result<R> {
         return try {
             val jsonBody = gson.toJson(requestObj).toRequestBody(JSON)

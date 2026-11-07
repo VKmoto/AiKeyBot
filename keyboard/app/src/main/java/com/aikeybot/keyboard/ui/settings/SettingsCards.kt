@@ -19,6 +19,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.IncomingContextRepository
+import com.aikeybot.keyboard.data.LanguagePacks
+import com.aikeybot.keyboard.data.LanguagePackStore
+import com.aikeybot.keyboard.network.ApiClient
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import android.widget.Toast
 import com.aikeybot.keyboard.data.SettingsManager
 import com.aikeybot.keyboard.model.LanguageLayouts
 import com.aikeybot.keyboard.ui.UiStrings
@@ -81,11 +88,48 @@ fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark
     }
 }
 
+/** Языки, словари которых уже лежат в APK. Для остальных словарь скачивается. */
+private val BUNDLED_DICTIONARY_LANGUAGES = setOf("ru", "en")
+
 /** Карточка выбора языков ввода: глобус листает только включённые. */
 @Composable
 fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installed by remember { mutableStateOf(LanguagePackStore.installed(context.filesDir)) }
+    var busyLanguage by remember { mutableStateOf<String?>(null) }
+
+    fun download(language: String) {
+        busyLanguage = language
+        scope.launch {
+            val result = ApiClient.downloadLanguagePack(language)
+            busyLanguage = null
+            result.fold(
+                onSuccess = { text ->
+                    val saved = LanguagePackStore.save(context.filesDir, language, text)
+                    if (saved) {
+                        LanguagePacks.forget(language)
+                        installed = LanguagePackStore.installed(context.filesDir)
+                        Toast.makeText(context, UiStrings.dictionaryDownloaded, Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, UiStrings.dictionaryFailed, Toast.LENGTH_LONG).show()
+                    }
+                },
+                onFailure = {
+                    Toast.makeText(context, UiStrings.dictionaryFailed, Toast.LENGTH_LONG).show()
+                }
+            )
+        }
+    }
+
+    fun remove(language: String) {
+        LanguagePackStore.delete(context.filesDir, language)
+        LanguagePacks.forget(language)
+        installed = LanguagePackStore.installed(context.filesDir)
+        Toast.makeText(context, UiStrings.dictionaryRemoved, Toast.LENGTH_SHORT).show()
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -124,7 +168,51 @@ fun LanguagesCard(state: SettingsUiState, settingsManager: SettingsManager, isDa
                     state.enabledLanguages = updated
                     settingsManager.enabledLanguages = updated
                 }
+                if (language.id !in BUNDLED_DICTIONARY_LANGUAGES) {
+                    DictionaryRow(
+                        installed = language.id in installed,
+                        busy = busyLanguage == language.id,
+                        textColor = textColor,
+                        onDownload = { download(language.id) },
+                        onRemove = { remove(language.id) }
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DictionaryRow(
+    installed: Boolean,
+    busy: Boolean,
+    textColor: Color,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = when {
+                busy -> UiStrings.dictionaryLoading
+                installed -> UiStrings.dictionaryInstalled
+                else -> UiStrings.dictionaryMissing
+            },
+            fontSize = 11.sp,
+            color = textColor.copy(alpha = 0.6f),
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(
+            onClick = { if (installed) onRemove() else onDownload() },
+            enabled = !busy
+        ) {
+            Text(
+                text = if (installed) UiStrings.dictionaryRemove else UiStrings.dictionaryDownload,
+                fontSize = 12.sp
+            )
         }
     }
 }
