@@ -8,6 +8,15 @@ import org.junit.Test
 /** Подсказки должны повторять регистр набранного префикса. */
 class WordPredictorTest {
 
+    /** Набор из ранних тестов подсказок: важен порядок по частоте и латиница. */
+    private val prefixEntries = listOf(
+        WordEntry("привет", 100),
+        WordEntry("приветствие", 10),
+        WordEntry("природа", 50),
+        WordEntry("мир", 80),
+        WordEntry("world", 70)
+    )
+
     private val predictor = WordPredictor(
         listOf(
             WordEntry("привет", 1000),
@@ -97,5 +106,31 @@ class WordPredictorTest {
         // а редкие слова-кандидаты отбрасываются порогом частоты.
         val rare = WordPredictor(listOf(WordEntry("привед", 1), WordEntry("привет", 1000)))
         assertEquals("привет", rare.correctionFor("привел"))
+    }
+
+    // --- тесты подсказок, перенесённые из SwipeDictionaryTest.kt ---
+
+    @Test
+    fun suggests_by_prefix_ordered_by_frequency() {
+        assertEquals(
+            listOf("привет", "природа", "приветствие"),
+            WordPredictor(prefixEntries).suggest("при", 5)
+        )
+    }
+
+    @Test
+    fun empty_prefix_returns_nothing() {
+        assertTrue(WordPredictor(prefixEntries).suggest("", 3).isEmpty())
+    }
+
+    @Test
+    fun respects_limit() {
+        assertEquals(1, WordPredictor(prefixEntries).suggest("пр", 1).size)
+    }
+
+    @Test
+    fun suggestion_lookup_is_case_insensitive() {
+        // Поиск по «WOR» находит «world», а регистр подсказки повторяет префикс.
+        assertEquals(listOf("WORLD"), WordPredictor(prefixEntries).suggest("WOR", 3))
     }
 }
