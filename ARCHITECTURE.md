@@ -52,7 +52,7 @@ AiKeyBot/
 │   │   ├── api/                 ← HTTP-эндпоинты (точки входа для клавиатуры, платежей и сайта)
 │   │   │   ├── keyboard.py      ← эндпоинты клавиатуры (орфография, перевод, STT…, словари)
 │   │   │   ├── payments.py      ← эндпоинты Робокассы (оплата)
-│   │   │   └── site.py          ← лендинг, /manual, /download/apk, /api/v1/app/latest
+│   │   │   └── site.py          ← лендинг, /manual, /download/apk
 │   │   ├── bot/
 │   │   │   └── bot.py           ← Telegram-бот (aiogram): бизнес-режим, команды, кнопки
 │   │   ├── core/
@@ -178,7 +178,6 @@ POST /api/v1/keyboard/fix-spelling
 | `GET /` | страница продукта (лендинг) | без ключа |
 | `GET /manual` | инструкция из `MANUAL.md` в HTML | без ключа |
 | `GET /download/apk` | последняя сборка: GitHub Releases → кэш на сервере | без ключа |
-| `GET /api/v1/app/latest` | сведения о сборке (версия, размер, дата) | без ключа |
 
 Каждый эндпоинт «обёрнут» в защиту:
 1. **`verify_keyboard_access`** — проверяет `X-API-Key` и лимит запросов (rate limit).
@@ -290,7 +289,9 @@ POST /api/v1/keyboard/fix-spelling
 одна HTML-страница со своими CSS. Инструкция — `MANUAL.md`, отрендеренный
 `services/markdown_lite.py` (свой мини-рендерер, без зависимости).
 
-Кнопка «Скачать» ведёт на `/download/apk`. Сервер не публикует ничего на GitHub —
+Основной канал установки — RuStore (ссылка в `RU_STORE_URL`, кнопка на лендинге);
+APK с сайта — запасной/начальный вариант. Кнопка «Скачать» ведёт на `/download/apk`.
+Сервер не публикует ничего на GitHub —
 он только читает `GET /repos/{repo}/releases/latest`, берёт APK-ассет и сохраняет его
 в `app/data/apk`. Проверка новой версии — раз в 15 минут; при недоступном GitHub
 отдаётся последний кэш. Для приватного репозитория нужен `GITHUB_TOKEN`:

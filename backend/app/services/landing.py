@@ -78,6 +78,7 @@ h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.14; margin: 0 0 16px; let
 .btn-secondary { background: var(--card); color: var(--text); border-color: var(--border); }
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .meta { font-size: 13px; color: var(--muted); }
+.store-note { font-size: 13px; color: var(--muted); align-self: center; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
 .device {
   background: var(--card); border: 1px solid var(--border); border-radius: 28px; padding: 18px;
@@ -170,6 +171,14 @@ def _github_url() -> str:
     return f"https://github.com/{repo}" if repo else "https://github.com"
 
 
+def _store_button() -> str:
+    """Кнопка RuStore, если ссылка задана в настройках; иначе — короткая пометка."""
+    url = settings.RU_STORE_URL.strip()
+    if url:
+        return f'<a class="btn btn-secondary" href="{html.escape(url, quote=True)}">🛍 RuStore</a>'
+    return '<span class="store-note">🛍 Основной канал — RuStore (скоро)</span>'
+
+
 def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> str:
     available = release is not None
     version = html.escape(release.version) if release else ""
@@ -181,7 +190,10 @@ def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> s
             f'<a class="btn btn-primary" href="/download/apk">'
             f"⬇️ Скачать APK · {version}</a>"
         )
-        note = f"Версия {version} · {size} · обновлено {date} · Android 8.0+"
+        note = (
+            f"Версия {version} · {size} · обновлено {date} · Android 8.0+ · "
+            "APK здесь — запасной и начальный вариант установки"
+        )
     else:
         download = '<a class="btn btn-secondary" href="/">🔄 Проверить ещё раз</a>'
         note = (
@@ -189,7 +201,8 @@ def render_landing(release: ApkRelease | None, manual_url: str = "/manual") -> s
             "в течение пары минут после релиза."
         )
 
-    return _LANDING.replace("__CSS__", _CSS).replace("__MANUAL_URL__", manual_url).replace(
+    return _LANDING.replace("__CSS__", _CSS).replace("__STORE_BUTTON__", _store_button()).replace(
+        "__MANUAL_URL__", manual_url).replace(
         "__GITHUB_URL__", _github_url()
     ).replace("__DOWNLOAD__", download).replace("__DOWNLOAD_NOTE__", note).replace(
         "__VERSION__", version or "—"
@@ -250,6 +263,7 @@ _LANDING = """<!doctype html>
           и отвечает на входящие.
         </p>
         <div class="hero-actions">
+          __STORE_BUTTON__
           __DOWNLOAD__
           <a class="btn btn-secondary" href="__MANUAL_URL__">📖 Инструкция</a>
         </div>
@@ -338,8 +352,10 @@ _LANDING = """<!doctype html>
       <h2>Частые вопросы</h2>
       <p class="sub">Если ответа нет — загляните в <a href="__MANUAL_URL__">инструкцию</a>.</p>
 
+      <details><summary>Где скачать приложение?</summary>
+        <p>Основной канал — <b>RuStore</b>. Пока приложение там не опубликовано (или если магазин недоступен), на этой странице лежит APK: он всегда свежий, подписан нашим ключом и ставится поверх прошлой версии.</p></details>
       <details><summary>Почему приложения нет в Google Play?</summary>
-        <p>AiKeyBot использует службу доступности для чтения входящих сообщений — политика Play такие клавиатуры ограничивает. Поэтому APK распространяется напрямую с этого сервера.</p></details>
+        <p>AiKeyBot использует службу доступности для чтения входящих сообщений — политика Play такие клавиатуры ограничивает. Основной магазин для приложения — RuStore, а APK здесь — запасной и начальный вариант установки.</p></details>
       <details><summary>Безопасно ли устанавливать APK не из магазина?</summary>
         <p>Сборка подписана постоянным ключом, а сервер отдаёт её напрямую с aikeybot.ru. Никаких сторонних источников и «сборщиков» — только наш сервер и наш GitHub.</p></details>
       <details><summary>Клавиатура читает мои сообщения?</summary>
@@ -365,6 +381,7 @@ _LANDING = """<!doctype html>
           <p class="meta">__DOWNLOAD_NOTE__</p>
         </div>
         <div class="hero-actions" style="margin:0">
+          __STORE_BUTTON__
           __DOWNLOAD__
           <a class="btn btn-secondary" href="__GITHUB_URL__/releases">Проверить обновления</a>
         </div>

@@ -51,12 +51,12 @@ UTF-8) для свайпа, подсказок и автозамены. Дост
 * `GET /` — страница продукта: возможности, тарифы, FAQ, кнопка «Скачать APK».
 * `GET /manual` — `MANUAL.md`, отрендеренный в HTML (в Docker монтируется из корня
   репозитория, см. `docker-compose.yml`).
+* Основной канал распространения — RuStore (`RU_STORE_URL` включает кнопку на лендинге);
+  APK с сервера — запасной/начальный вариант.
 * `GET /download/apk` — последняя сборка. Сервер читает GitHub Releases
   (`GITHUB_REPO`, по умолчанию `VKmoto/AiKeyBot`), кэширует APK в `app/data/apk`
   (том `apk-cache`) и перепроверяет версию раз в 15 минут. Если GitHub недоступен —
   отдаётся кэш; если кэша нет — `503` с `Retry-After`.
-* `GET /api/v1/app/latest` — JSON: `available`, `version`, `size`, `updated_at`,
-  `cached`, `download_url`.
 
 Для **приватного** репозитория нужен `GITHUB_TOKEN` (fine-grained, *Contents: Read-only*):
 без него GitHub API отвечает `404`, и страница честно говорит, что сборка ещё не выложена.

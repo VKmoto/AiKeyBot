@@ -152,25 +152,6 @@ async def test_manual_page_is_rendered(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_latest_json(monkeypatch):
-    async def fake_latest(force: bool = False):
-        return _release()
-
-    monkeypatch.setattr(app_release, "latest_release", fake_latest)
-    monkeypatch.setattr(app_release, "cached_release", lambda: None)
-    monkeypatch.setattr(app_release, "has_cached_apk", lambda: False)
-
-    async with _client() as client:
-        response = await client.get("/api/v1/app/latest")
-
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["available"] is True
-    assert payload["version"] == "9.9.9"
-    assert payload["download_url"] == "/download/apk"
-
-
-@pytest.mark.asyncio
 async def test_download_serves_cached_apk(monkeypatch):
     # Своя папка вместо tmp_path: в песочнице CI временный каталог pytest бывает недоступен.
     workdir = Path(__file__).resolve().parent / "_apk_cache_test"

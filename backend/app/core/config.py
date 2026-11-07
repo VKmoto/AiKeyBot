@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     APK_CACHE_DIR: str = ""
     #: Путь к MANUAL.md; пусто — ищем /app/MANUAL.md и корень репозитория.
     MANUAL_PATH: str = ""
+    #: Ссылка на страницу приложения в RuStore (основной канал). Пусто — «скоро в RuStore».
+    RU_STORE_URL: str = ""
 
     @property
     def database_url(self) -> str:

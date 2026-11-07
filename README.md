@@ -3,7 +3,7 @@
 > **Единая система из Android AI-клавиатуры и автономного Telegram Business секретаря, разработанная для специалистов, экспертов и селлеров.**
 
 **[Сайт продукта → aikeybot.ru](https://aikeybot.ru/)** — возможности, FAQ, инструкция
-и кнопка **«Скачать APK»**: сервер сам забирает последнюю сборку из GitHub Releases,
+и кнопка **«Скачать APK»** (запасной/начальный канал; основная выкладка — **RuStore**): сервер сам забирает последнюю сборку из GitHub Releases,
 кэширует её у себя и отдаёт по `/download/apk`.
 
 [![CI Pipeline](https://github.com/VKmoto/AiKeyBot/actions/workflows/ci.yml/badge.svg)](https://github.com/VKmoto/AiKeyBot/actions/workflows/ci.yml)
@@ -132,7 +132,7 @@ AiKeyBot/
    * Запуск автотестов: `pytest tests -v`.
 
 2. **Android-клавиатура:**
-   * **Готовый APK:** откройте **[aikeybot.ru](https://aikeybot.ru/)** и нажмите **«Скачать APK»**. Сервер сам забирает последнюю сборку из GitHub Releases и отдаёт её с `/download/apk`; сведения о версии — `GET /api/v1/app/latest`.
+   * **Готовый APK (запасной/начальный канал):** откройте **[aikeybot.ru](https://aikeybot.ru/)** и нажмите **«Скачать APK»**. Основная выкладка планируется в **RuStore**; сервер отдаёт APK с `/download/apk`, забирая последнюю сборку из GitHub Releases.
    * **Сборка через GitHub Actions (для разработки):** Actions → **«Build & Release Android APK»** → **Run workflow** → скачайте `AiKeyBot-Keyboard.apk` из артефактов. Тег `v*` дополнительно публикует GitHub Release с APK.
    * **Локальная разработка:** откройте папку `keyboard/` в Android Studio и нажмите **Run ▶** на устройстве или эмуляторе (либо соберите из консоли: `gradle assembleDebug` / `./gradlew assembleDebug`).
 
@@ -164,14 +164,13 @@ AiKeyBot/
 | `/` | лендинг: возможности, «как начать», тарифы, FAQ, кнопка «Скачать APK» |
 | `/manual` | `MANUAL.md`, отрендеренный в HTML |
 | `/download/apk` | последняя сборка: сервер скачивает её из GitHub Releases и кэширует |
-| `/api/v1/app/latest` | JSON: доступна ли сборка, версия, размер, дата |
 
 * Источник сборок — **GitHub Releases**, ничего на GitHub сервер не публикует и не меняет.
 * Приватный репозиторий требует `GITHUB_TOKEN` (fine-grained, *Contents: Read-only*);
   для публичного токен не нужен.
 * APK кэшируется на диске (том `apk-cache` в `docker-compose.yml`), проверка новой
   версии — не чаще раза в 15 минут; если GitHub недоступен, отдаётся последний кэш.
-* Текущие версии: **APK 0.18.0**, **backend 0.19.0**.
+* Текущие версии: **APK 0.18.0**, **backend 0.19.1**.
 
 ---
 

@@ -14,8 +14,6 @@ logger = logging.getLogger("aikeybot.site")
 
 #: Страницы сайта (без префикса /api).
 router = APIRouter(tags=["Site"])
-#: JSON для клиентов и мониторинга.
-app_router = APIRouter(prefix="/app", tags=["App"])
 
 
 def manual_path() -> Path | None:
@@ -83,20 +81,3 @@ async def download_apk() -> FileResponse:
             "X-Apk-Version": release.version,
         },
     )
-
-
-@app_router.get("/latest")
-async def latest_apk() -> dict:
-    """Сведения о последней сборке для лендинга и внешнего мониторинга."""
-    release = await app_release.latest_release()
-    cached = app_release.cached_release()
-    return {
-        "available": release is not None,
-        "cached": app_release.has_cached_apk(),
-        "version": release.version if release else None,
-        "size": release.size if release else 0,
-        "updated_at": release.updated_at if release else None,
-        "download_url": "/download/apk" if release else None,
-        "github": f"https://github.com/{settings.GITHUB_REPO.strip().strip('/')}",
-        "cached_version": cached.version if cached else None,
-    }
