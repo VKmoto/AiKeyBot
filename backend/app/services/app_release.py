@@ -289,3 +289,34 @@ async def ensure_apk(force: bool = False) -> tuple[Path, ApkRelease] | None:
 
         _write_meta(release, time.time())
         return apk_path(), release
+
+
+async def prefetch_loop(interval_hours: int | None = None) -> None:
+    """Фоновое обновление APK: сразу при старте и далее раз в N часов.
+
+    Нужно, чтобы кнопка «Скачать» не ждала первого клика: файл уже лежит на сервере.
+    Ошибки (нет токена, GitHub недоступен, нет релиза) только логируются —
+    сервис продолжает работать, а страница честно показывает состояние.
+    """
+    interval = (interval_hours or settings.APK_REFRESH_HOURS) * 3600
+    while True:
+        try:
+            resolved = await ensure_apk()
+            if resolved is not None:
+                path, release = resolved
+                logger.info(
+                    "APK готов: версия %s, %s байт, файл %s",
+                    release.version,
+                    path.stat().st_size,
+                    path,
+                )
+            else:
+                logger.warning(
+                    "APK не получен: проверьте GITHUB_TOKEN, наличие релиза и имя ассета %s",
+                    settings.APK_ASSET_NAME,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — фоновая задача не должна ронять сервис
+            logger.exception("Фоновое обновление APK упало")
+        await asyncio.sleep(interval)

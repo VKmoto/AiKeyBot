@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     GUIDE_PATH: str = ""
     #: Ссылка на страницу приложения в RuStore (основной канал). Пусто — «скоро в RuStore».
     RU_STORE_URL: str = ""
+    #: Как часто сервер сам перепроверяет и обновляет APK (часы).
+    APK_REFRESH_HOURS: int = 6
 
     @property
     def database_url(self) -> str:

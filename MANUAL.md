@@ -141,9 +141,69 @@ docker compose up -d --build   # применит новый .env и перес�
 docker compose logs --tail=50 backend   # видно, если скачивание не удалось
 ```
 
-APK появляется в релизах после тега версии (`git tag v0.19.0 && git push origin v0.19.0`)
+APK появляется в релизах после тега версии (`git tag v0.18.0 && git push origin v0.18.0`)
 или после ручного запуска воркфлоу **Build & Release Android APK**. Версию в релизе
 сервер запоминает, поэтому повторный клик не скачивает 15 МБ заново.
+
+#### Фоновая загрузка APK
+
+Начиная с 0.20.1 сервер сам забирает сборку: задача `prefetch_loop` запускается при
+старте контейнера и повторяется каждые `APK_REFRESH_HOURS` часов (по умолчанию 6).
+Кнопка «Скачать» больше не ждёт первого клика — файл уже лежит в `apk-cache`.
+
+**Если APK не появился, почти всегда одна из четырёх причин:**
+
+1. **Нет релиза на GitHub.** Теги `v*` — единственный способ опубликовать APK;
+   обычные пуши в `main` релиз не создают.
+2. **Репозиторий приватный, а `GITHUB_TOKEN` не задан.** GitHub API отвечает `404`,
+   и страница честно пишет «сборка ещё не выложена».
+3. **`.env` изменили, но контейнер не пересоздали.** `env_file` читается при создании
+   контейнера: нужен `docker compose up -d --force-recreate`.
+4. **В релизе другой APK-ассет.** Сервер ищет `APK_ASSET_NAME`
+   (`AiKeyBot-Keyboard.apk`), иначе берёт первый `.apk`.
+
+#### Пошагово: включить автоматическую загрузку
+
+1. **Создайте токен GitHub** (только чтение):
+   GitHub → аватарка → **Settings** → **Developer settings** →
+   **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+   * Repository access: **Only select repositories** → `VKmoto/AiKeyBot`.
+   * Permissions → Repository permissions → **Contents: Read-only** (остальное не нужно).
+   * Generate token и скопируйте `github_pat_...` — он показывается один раз.
+2. **Добавьте токен в `.env` на VPS**:
+   ```bash
+   cd ~/apps/aikeybot
+   nano .env
+   ```
+   ```dotenv
+   GITHUB_REPO=VKmoto/AiKeyBot
+   GITHUB_TOKEN=github_pat_...
+   APK_ASSET_NAME=AiKeyBot-Keyboard.apk
+   APK_REFRESH_HOURS=6
+   ```
+3. **Пересоздайте контейнер**, чтобы он прочитал новый `.env`:
+   ```bash
+   docker compose up -d --force-recreate
+   docker compose logs --tail=100 backend | grep -i -E 'apk|release'
+   ```
+   В логе должно быть `APK готов: версия …`. Если `APK не получен` — смотрите пункты 1–4.
+4. **Убедитесь, что релиз существует**: GitHub → вкладка **Releases**. Если пусто,
+   создайте тег (только владелец, вручную):
+   ```bash
+   git tag v0.18.0 && git push origin v0.18.0
+   ```
+   Воркфлоу **Build & Release Android APK** соберёт APK и приложит его к релизу.
+5. **Проверьте результат**:
+   ```bash
+   docker compose exec backend ls -lh /app/app/data/apk
+   curl -sI https://aikeybot.ru/download/apk | head -5   # 200 и X-Apk-Version
+   ```
+   `curl -sI` должен показать `200`, `content-type: application/vnd.android.package-archive`
+   и заголовок `x-apk-version`.
+
+Когда выйдет новая версия: сервер подхватит её при следующем цикле (до 6 часов) или
+сразу после `docker compose restart backend`. Принудительно обновить сейчас можно,
+открыв `/download/apk` — сервер сверит ETag и скачает новую сборку.
 
 #### Логи и состояние
 

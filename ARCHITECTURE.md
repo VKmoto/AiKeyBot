@@ -295,8 +295,9 @@ POST /api/v1/keyboard/fix-spelling
 APK с сайта — запасной/начальный вариант. Кнопка «Скачать» ведёт на `/download/apk`.
 Сервер не публикует ничего на GitHub —
 он только читает `GET /repos/{repo}/releases/latest`, берёт APK-ассет и сохраняет его
-в `app/data/apk`. Проверка новой версии — раз в 15 минут; при недоступном GitHub
-отдаётся последний кэш. Для приватного репозитория нужен `GITHUB_TOKEN`:
+в `app/data/apk`. Загрузка фоновая: `prefetch_loop` стартует при запуске приложения и
+повторяется каждые `APK_REFRESH_HOURS` часов; при недоступном GitHub отдаётся
+последний кэш. Для приватного репозитория нужен `GITHUB_TOKEN`:
 файл качается через API-ассет (`/releases/assets/{id}`) с заголовком `Accept: application/octet-stream`.
 
 ## 6. Клавиатура подробно (Android, Kotlin)

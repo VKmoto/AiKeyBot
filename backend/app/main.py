@@ -12,6 +12,7 @@ from app.api.keyboard import public_router as keyboard_public_router
 from app.api.keyboard import router as keyboard_router
 from app.api.payments import router as payments_router
 from app.api.site import router as site_router
+from app.services import app_release
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("aikeybot")
@@ -36,6 +37,10 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing Database...")
     await init_db()
 
+    # Заранее забираем последний APK с GitHub: кнопка «Скачать» не должна ждать
+    # первого клика. Задача фоновая — старт сервиса она не задерживает.
+    apk_task = asyncio.create_task(app_release.prefetch_loop())
+
     logger.info("Starting Telegram Bot...")
     polling_task: asyncio.Task | None = None
     if bot:
@@ -54,6 +59,11 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down AiKeyBot Gateway...")
+    apk_task.cancel()
+    try:
+        await apk_task
+    except asyncio.CancelledError:
+        pass
     if bot:
         if polling_task is not None:
             polling_task.cancel()
@@ -68,7 +78,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.20.0",
+    version="0.20.1",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
