@@ -162,6 +162,35 @@ async def test_manual_page_is_rendered(monkeypatch):
     assert "github.com" not in response.text.lower()
 
 
+@pytest.mark.asyncio
+async def test_legal_index_lists_documents():
+    async with _client() as client:
+        response = await client.get("/legal")
+
+    assert response.status_code == 200
+    assert "Правовая информация" in response.text
+    assert "privacy-policy" in response.text
+    assert "terms-of-use" in response.text
+
+
+@pytest.mark.asyncio
+async def test_privacy_policy_is_served():
+    async with _client() as client:
+        response = await client.get("/legal/privacy-policy")
+
+    assert response.status_code == 200
+    assert "Политика конфиденциальности" in response.text
+    assert "152-ФЗ" in response.text
+
+
+@pytest.mark.asyncio
+async def test_unknown_legal_document_returns_404():
+    async with _client() as client:
+        response = await client.get("/legal/no-such-doc")
+
+    assert response.status_code == 404
+
+
 def test_toc_and_anchors_match():
     text = "# Заголовок\n\n## 1. Установка\n\n### Подробнее\n\n## 2. Оплата"
     items = markdown_lite.toc(text, level=2)

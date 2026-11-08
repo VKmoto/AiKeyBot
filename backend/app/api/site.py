@@ -63,6 +63,56 @@ async def manual_page() -> HTMLResponse:
     )
 
 
+#: Slug -> (файл, заголовок). Только эти документы отдаём на сайте.
+LEGAL_DOCS: dict[str, tuple[str, str]] = {
+    "privacy-policy": ("privacy-policy.md", "Политика конфиденциальности"),
+    "terms-of-use": ("terms-of-use.md", "Пользовательское соглашение"),
+    "consent-personal-data": ("consent-personal-data.md", "Согласие на обработку персональных данных"),
+    "payment-refund": ("payment-refund.md", "Оплата, подписка и возврат"),
+    "ai-notice": ("ai-notice.md", "Использование искусственного интеллекта"),
+}
+
+
+def legal_dir() -> Path | None:
+    """Ищем каталог legal: настройка, /app/legal, корень репозитория."""
+    candidates: list[Path] = []
+    if settings.LEGAL_DIR.strip():
+        candidates.append(Path(settings.LEGAL_DIR.strip()))
+    candidates.extend(
+        [
+            Path("/app/legal"),
+            Path(__file__).resolve().parents[3] / "legal",
+            Path.cwd() / "legal",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+@router.get("/legal", response_class=HTMLResponse, include_in_schema=False)
+async def legal_index() -> HTMLResponse:
+    """Индекс юридических документов."""
+    items = [(slug, title) for slug, (_, title) in LEGAL_DOCS.items()]
+    return HTMLResponse(landing.render_legal_index(items))
+
+
+@router.get("/legal/{slug}", response_class=HTMLResponse, include_in_schema=False)
+async def legal_document(slug: str) -> HTMLResponse:
+    """Юридический документ из каталога legal/."""
+    entry = LEGAL_DOCS.get(slug)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Документ не найден")
+    filename, title = entry
+    directory = legal_dir()
+    path = (directory / filename) if directory is not None else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Документ не найден")
+    text = path.read_text(encoding="utf-8")
+    return HTMLResponse(landing.render_legal(title, markdown_lite.render(text)))
+
+
 @router.get("/download/apk", include_in_schema=False)
 async def download_apk() -> FileResponse:
     """Отдаёт последнюю сборку: сервер забирает и кэширует её у себя."""

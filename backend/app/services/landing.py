@@ -80,6 +80,9 @@ h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.14; margin: 0 0 16px; let
 .meta { font-size: 13px; color: var(--muted); }
 .store-note { font-size: 13px; color: var(--muted); align-self: center; }
 .guide-link { font-size: 15px; color: var(--accent); align-self: center; font-weight: 600; }
+.legal-index { columns: 2; gap: 24px; padding-left: 20px; }
+.legal-index li { margin-bottom: 8px; break-inside: avoid; }
+@media (max-width: 700px) { .legal-index { columns: 1; } }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
 .device {
   background: var(--card); border: 1px solid var(--border); border-radius: 28px; padding: 18px;
@@ -415,8 +418,67 @@ _LANDING = """<!doctype html>
     <span>© __YEAR__ AiKeyBot · версия __VERSION__</span>
     <span>
       <a href="__MANUAL_URL__">Инструкция</a> ·
+      <a href="/legal">Документы</a> ·
       <a href="#faq">FAQ</a>
     </span>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+def render_legal(title: str, body_html: str) -> str:
+    """Страница юридического документа (без оглавления, со ссылкой на индекс)."""
+    return (
+        _LEGAL_PAGE.replace("__CSS__", _CSS)
+        .replace("__TITLE__", html.escape(title))
+        .replace("__BODY__", body_html)
+        .replace("__YEAR__", str(datetime.now().year))
+    )
+
+
+def render_legal_index(items: list[tuple[str, str]]) -> str:
+    """Индекс документов: список ссылок «название → URL»."""
+    rows = "".join(
+        f'<li><a href="/legal/{html.escape(slug, quote=True)}">{html.escape(title)}</a></li>'
+        for slug, title in items
+    )
+    body = (
+        "<h1>Правовая информация</h1>"
+        "<p>Документы, которые действуют для приложения AiKeyBot, сайта и Telegram-бота.</p>"
+        f'<ul class="legal-index">{rows}</ul>'
+    )
+    return render_legal("Правовая информация AiKeyBot", body)
+
+
+_LEGAL_PAGE = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>__TITLE__ — AiKeyBot</title>
+<style>__CSS__</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="logo">⌨</span> AiKeyBot</a>
+    <nav class="top">
+      <a href="/">← На главную</a>
+      <a href="/manual">Инструкция</a>
+      <a href="/legal">Документы</a>
+    </nav>
+  </div>
+</header>
+<main class="doc">
+  <div class="wrap">
+    <article class="card">__BODY__</article>
+  </div>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© __YEAR__ AiKeyBot</span>
+    <span><a href="/">На главную</a> · <a href="/legal">Документы</a></span>
   </div>
 </footer>
 </body>
@@ -450,7 +512,7 @@ _GUIDE_PAGE = """<!doctype html>
 <footer class="site">
   <div class="wrap">
     <span>© __YEAR__ AiKeyBot</span>
-    <span><a href="/">На главную</a> · <a href="/manual">Инструкция</a></span>
+    <span><a href="/">На главную</a> · <a href="/manual">Инструкция</a> · <a href="/legal">Документы</a></span>
   </div>
 </footer>
 </body>
