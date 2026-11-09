@@ -4,9 +4,10 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, HTMLResponse
 
+from app.api import security
 from app.core.config import settings
 from app.services import app_release, landing, markdown_lite
 
@@ -113,7 +114,11 @@ async def legal_document(slug: str) -> HTMLResponse:
     return HTMLResponse(landing.render_legal(title, markdown_lite.render(text)))
 
 
-@router.get("/download/apk", include_in_schema=False)
+@router.get(
+    "/download/apk",
+    include_in_schema=False,
+    dependencies=[Depends(security.rate_limit("apk", 30))],
+)
 async def download_apk() -> FileResponse:
     """Отдаёт последнюю сборку: сервер забирает и кэширует её у себя."""
     resolved = await app_release.ensure_apk()

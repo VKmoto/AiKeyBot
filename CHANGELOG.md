@@ -5,6 +5,25 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.28.0] — 2026-11-09
+
+### 🔐 Security headers, CORS и точечные лимиты
+
+* Security-заголовки на всех ответах: `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, CSP; Swagger исключён из CSP.
+* HSTS только при HTTPS/`X-Forwarded-Proto: https`.
+* CORS-allowlist `CORS_ORIGINS` (aikeybot.ru, www) вместо открытого `*`;
+  нативные приложения CORS не используют.
+* Точечные rate limit поверх общего 30/мин: `ai-check` 10, `stt` 10,
+  `template` 20, `places` 20, `promo` 10, `owner/claim` 5, `subscribe`/`recover`
+  10, `register` 20/час на IP, `/download/apk` 30/мин на IP.
+* При превышении — `429` и `Retry-After`; лимиты общие через Redis, fallback в
+  память при недоступном Redis.
+* Тесты: 172 passed, 2 skipped (security/CORS/HSTS/429 + прежние).
+* APK — **0.18.1**, бэкенд **0.28.0**.
+
+---
+
 ## [0.27.0] — 2026-11-09
 
 ### 📦 Sprint 6: lockfile в CI, метрики очередей, бэкап по расписанию

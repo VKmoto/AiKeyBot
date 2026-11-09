@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     AI_BREAKER_FAILURES: int = 5
     AI_BREAKER_RECOVERY_SECONDS: float = 30.0
     #: Токен для /metrics. Пусто — эндпоинт доступен только с localhost.
+    #: Security-заголовки и CORS. Для API CORS не нужен, но лендинг/доки — браузерные.
+    SECURITY_HEADERS_ENABLED: bool = True
+    HSTS_MAX_AGE_SECONDS: int = 31536000
+    CORS_ORIGINS: str = "https://aikeybot.ru,https://www.aikeybot.ru"
     METRICS_TOKEN: str = ""
 
     # STT Whisper (OpenAI-совместимый эндпоинт, например OpenAI или Groq).
@@ -154,6 +158,11 @@ class Settings(BaseSettings):
 
         auth = f":{quote(self.REDIS_PASSWORD, safe='')}@" if self.REDIS_PASSWORD else ""
         return f"redis://{auth}{host}:{port}/{self.REDIS_DB}"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Список origin для CORS: пустые элементы отбрасываем."""
+        return [item.strip() for item in self.CORS_ORIGINS.split(",") if item.strip()]
 
     model_config = SettingsConfigDict(
         env_file=".env",

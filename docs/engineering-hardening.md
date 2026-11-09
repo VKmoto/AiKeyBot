@@ -158,7 +158,7 @@ k6-скрипт. Testcontainers и расширенные race-тесты — с
   вынесены в `app/services/ai_features.py`; вызов модели передаётся функцией
   `complete`, поэтому сервис тестируется без сети.
 * `api/keyboard.py` сократился до ~960 строк (с 1150 в начале Sprint 3).
-* Добавлены unit-тесты промптов и разбора ответов; 164 passed, 2 skipped.
+* Добавлены unit-тесты промптов и разбора ответов; 165 passed, 2 skipped.
 * Осталось: OpenTelemetry и дальнейшее сужение API-слоя.
 
 ## 3.4 Sprint 6 — выполнен (Operational closeout)
@@ -173,6 +173,13 @@ k6-скрипт. Testcontainers и расширенные race-тесты — с
 
 
 
+## 3.5 Sprint 7 — безопасность (выполнен)
+
+* Security headers, HSTS за HTTPS, CSP с исключением Swagger.
+* CORS-allowlist вместо `*`.
+* Точечные rate limit на AI/STT/шаблоны/платежи/регистрацию/APK.
+
+## 4. Порядок и критерии готовности
 
 1. Каждая работа — отдельный коммит с тестом.
 2. Перед коммитом: `APP_ENV=testing python -m pytest tests -q` — зелёный.

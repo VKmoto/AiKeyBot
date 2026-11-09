@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.db import async_session, engine, init_db
 from app.core.logging import request_id_var, setup_logging
+from app.api import security
 from app.core.metrics import record_request, render_metrics
 from app.models.database import OutboxMessage, TelegramUpdate, utcnow
 from app.bot.bot import bot, dp
@@ -72,10 +74,36 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.27.0",
+    version="0.28.0",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
+
+# CORS нужен только браузерным страницам (лендинг/доки); нативные приложения
+# CORS не используют. Список origin задаётся через CORS_ORIGINS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=[
+        "Content-Type",
+        "X-API-Key",
+        "X-Device-Id",
+        "Authorization",
+        "X-Request-ID",
+        "X-Metrics-Token",
+    ],
+    allow_credentials=False,
+    max_age=600,
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    security.apply_security_headers(request, response)
+    return response
+
 
 # Подключение роутеров клавиатуры и платежей
 app.include_router(keyboard_public_router, prefix="/api/v1")

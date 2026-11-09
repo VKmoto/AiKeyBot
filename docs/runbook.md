@@ -103,6 +103,16 @@ docker compose exec -T backend printenv REDIS_PASSWORD | wc -c   # только 
 Если Redis без пароля — очистить `REDIS_PASSWORD`/`REDIS_URL` в `.env`; если с
 паролем — значения должны совпадать. После правки `docker compose up -d --force-recreate`.
 
+### 5.1.1. Клиенты получают 429 (rate limit)
+
+Лимит общий для воркеров и живёт в Redis. Смотреть:
+```bash
+docker compose exec -T backend python -c "import asyncio; from redis.asyncio import Redis; from app.core.config import settings; print(asyncio.run(Redis.from_url(settings.redis_url).ping()))"
+```
+Если Redis недоступен, лимит works в памяти процесса — это не ошибка. Точечные
+лимиты: `stt` 10/мин, `template` 20/мин, `ai-check` 10/мин, `register` 20/час на IP.
+При необходимости лимиты меняются в `api/security.py` (значения у декораторов).
+
 ### 5.2. Worker не обрабатывает updates
 ```bash
 docker compose ps worker

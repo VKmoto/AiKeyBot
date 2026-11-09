@@ -35,6 +35,7 @@ from app.models.database import (
     User,
     utcnow,
 )
+from app.api import security
 from app.services import ai_features, billing, builtins, crypto, ratelimit, subscription, templates as template_service
 from app.services.devices import (
     active_device_proof,
@@ -309,7 +310,11 @@ async def smart_reply(payload: SmartReplyRequest):
     return SmartReplyResponse(suggestions=suggestions)
 
 
-@router.post("/template", response_model=TemplateResponse)
+@router.post(
+    "/template",
+    response_model=TemplateResponse,
+    dependencies=[Depends(security.rate_limit("template", 20))],
+)
 async def run_template(
     payload: TemplateRequest,
     x_api_key: str = Header(default="", alias="X-API-Key"),
@@ -484,7 +489,11 @@ async def link_status(
     return LinkResponse(linked=user is not None, username=user.username if user else None)
 
 
-@router.post("/stt", response_model=SpeechToTextResponse, dependencies=[Depends(require_pro)])
+@router.post(
+    "/stt",
+    response_model=SpeechToTextResponse,
+    dependencies=[Depends(require_pro), Depends(security.rate_limit("stt", 10))],
+)
 async def speech_to_text(file: UploadFile = File(...)):
     """STT Whisper (тариф Pro) с ограничением размера загружаемого аудио."""
     # Безопасное создание изолированного временного файла без Path Traversal
@@ -578,7 +587,11 @@ async def keyboard_status(
     )
 
 
-@router.post("/ai-check", response_model=AiCheckResponse)
+@router.post(
+    "/ai-check",
+    response_model=AiCheckResponse,
+    dependencies=[Depends(security.rate_limit("ai-check", 10))],
+)
 async def ai_check(
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
     x_api_key: str = Header(default="", alias="X-API-Key"),
@@ -657,7 +670,11 @@ async def _nominatim_search(query: str) -> list[PlaceOption]:
     return options
 
 
-@router.post("/places", response_model=PlacesResponse)
+@router.post(
+    "/places",
+    response_model=PlacesResponse,
+    dependencies=[Depends(security.rate_limit("places", 20))],
+)
 async def find_places(payload: PlacesRequest):
     """
     Поиск места по тексту сообщения: LLM вытаскивает запрос, Nominatim — координаты.
@@ -702,7 +719,11 @@ class PromoRedeemResponse(BaseModel):
     recovery_code: str = ""
 
 
-@router.post("/promo/redeem", response_model=PromoRedeemResponse)
+@router.post(
+    "/promo/redeem",
+    response_model=PromoRedeemResponse,
+    dependencies=[Depends(security.rate_limit("promo", 10))],
+)
 async def redeem_promo(payload: PromoRedeemRequest):
     """Активирует одноразовый промокод: Pro на 30 дней для этого устройства."""
     code = payload.code.strip().upper()
@@ -753,7 +774,11 @@ class OwnerClaimResponse(BaseModel):
     device_id: str
 
 
-@router.post("/owner/claim", response_model=OwnerClaimResponse)
+@router.post(
+    "/owner/claim",
+    response_model=OwnerClaimResponse,
+    dependencies=[Depends(security.rate_limit("owner-claim", 5))],
+)
 async def claim_owner_device(
     payload: OwnerClaimRequest,
     x_api_key: str = Header(default="", alias="X-API-Key"),
@@ -904,7 +929,11 @@ async def keyboard_dictionary(language: str, request: Request):
     )
 
 
-@public_router.post("/register", response_model=RegisterResponse)
+@public_router.post(
+    "/register",
+    response_model=RegisterResponse,
+    dependencies=[Depends(security.rate_limit("register", 20, 3600))],
+)
 async def register_device(
     request: Request,
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
@@ -989,7 +1018,11 @@ class RecoverResponse(BaseModel):
     recovery_code: str
 
 
-@router.post("/subscribe", response_model=SubscribeResponse)
+@router.post(
+    "/subscribe",
+    response_model=SubscribeResponse,
+    dependencies=[Depends(security.rate_limit("subscribe", 10))],
+)
 async def subscribe(
     payload: SubscribeRequest,
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
@@ -1079,7 +1112,11 @@ async def subscribe_status(payload: SubscribeStatusRequest):
     )
 
 
-@router.post("/recover", response_model=RecoverResponse)
+@router.post(
+    "/recover",
+    response_model=RecoverResponse,
+    dependencies=[Depends(security.rate_limit("recover", 10))],
+)
 async def recover_subscription(
     payload: RecoverRequest,
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),

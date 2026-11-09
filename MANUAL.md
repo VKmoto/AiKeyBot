@@ -219,6 +219,15 @@ REDIS_DB=0
 Метрики: `/metrics` в формате Prometheus. Если `METRICS_TOKEN` пуст, эндпоинт
 доступен только с localhost; для сбора с Nginx задайте токен и передавайте
 `X-Metrics-Token`. p50/p95/p99 считаются через `histogram_quantile` по гистограмме
+
+
+**Безопасность.** Security-заголовки (`X-Content-Type-Options`,
+`X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP) включены
+через `SECURITY_HEADERS_ENABLED`; HSTS — только за HTTPS. CORS разрешён
+только для origin из `CORS_ORIGINS` (по умолчанию aikeybot.ru и www).
+Точечные лимиты: `stt` 10/мин, `template` 20/мин, `ai-check` 10/мин,
+`register` 20/час на IP, `/download/apk` 30/мин на IP; при превышении —
+`429` с `Retry-After`.
 `aikeybot_http_request_duration_seconds`.
 
 Логи — JSON с `request_id`, `method`, `path`, `status`, `duration_ms`.

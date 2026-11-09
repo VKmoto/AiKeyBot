@@ -347,7 +347,25 @@ Outbox — это **транзакционная очередь**: событи�
 * **Circuit breaker**: состояния Closed → Open → Half-open; после N ошибок
   быстрый отказ, затем одна пробная попытка.
 
-### 5.8. Сайт и APK
+### 5.8. Безопасность
+
+* **Security-заголовки** на всех ответах: `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, CSP
+  (`script-src 'none'`, стили с `'unsafe-inline'` — лендинг использует `<style>`).
+  Swagger (`/docs`, `/redoc`, `/openapi.json`) исключён из CSP.
+* **HSTS** добавляется только при HTTPS (или `X-Forwarded-Proto: https` от Nginx).
+* **CORS** — только для браузерных страниц; список origin задаётся
+  `CORS_ORIGINS` (по умолчанию `aikeybot.ru` и `www.aikeybot.ru`). Нативные
+  приложения CORS не используют.
+* **Точечные rate limit** поверх общего лимита 30/мин на ключ:
+  `ai-check` 10/мин, `stt` 10/мин, `template` 20/мин, `places` 20/мин,
+  `promo/redeem` 10/мин, `owner/claim` 5/мин, `subscribe`/`recover` 10/мин,
+  `register` 20/час на IP, `/download/apk` 30/мин на IP.
+* Лимиты считаются в Redis (общие для воркеров), при недоступном Redis — в памяти
+  процесса; при превышении — `429` и `Retry-After`.
+
+### 5.9. Сайт и APK
+
 
 Лендинг (`services/landing.py`) — HTML/CSS, собранные в Python, без CDN.
 `/manual` рендерит `USER_GUIDE.md` через `services/markdown_lite.py` и строит
