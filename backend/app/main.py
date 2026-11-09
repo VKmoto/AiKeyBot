@@ -80,7 +80,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.22.0",
+    version="0.22.1",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
@@ -139,12 +139,21 @@ async def readiness_check():
         checks["database"] = "error"
         healthy = False
 
-    if settings.redis_url.strip():
+    redis_url = settings.redis_url.strip()
+    if redis_url:
         try:
+            from urllib.parse import urlsplit
+
             from redis.asyncio import Redis
 
+            # Проверяем URL заранее: urlsplit даёт понятную ошибку без пароля,
+            # а Redis.from_url на кривом порту бросает ValueError с фрагментом URL.
+            parsed = urlsplit(redis_url)
+            _ = parsed.port  # ValueError, если порт не число
+            if parsed.scheme not in ("redis", "rediss"):
+                raise ValueError("схема должна быть redis:// или rediss://")
             client = Redis.from_url(
-                settings.redis_url,
+                redis_url,
                 socket_connect_timeout=0.5,
                 socket_timeout=0.5,
             )
@@ -153,10 +162,20 @@ async def readiness_check():
                 checks["redis"] = "ok"
             finally:
                 await client.aclose()
+        except ValueError:
+            # Сообщение без значения: в REDIS_URL может быть пароль.
+            logger.warning(
+                "Readiness: REDIS_URL имеет неверный формат; "
+                "ожидается redis://[:password@]host:6379/0"
+            )
+            checks["redis"] = "invalid"
+            if settings.REDIS_REQUIRED:
+                healthy = False
         except Exception:  # noqa: BLE001
-            logger.exception("Readiness: Redis недоступен")
-            checks["redis"] = "error"
-            healthy = False
+            logger.warning("Readiness: Redis недоступен (rate limit работает из памяти)")
+            checks["redis"] = "unavailable"
+            if settings.REDIS_REQUIRED:
+                healthy = False
     else:
         checks["redis"] = "disabled"
 

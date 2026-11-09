@@ -1,4 +1,5 @@
 from typing import Optional
+from urllib.parse import quote
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -80,6 +81,9 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = ""
 
     REDIS_URL: str = ""
+    #: Если true — /ready падает при недоступном Redis. По умолчанию false:
+    #: без Redis rate limit уходит в память, сервис продолжает работать.
+    REDIS_REQUIRED: bool = False
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
     REDIS_PASSWORD: str = ""
@@ -116,11 +120,29 @@ class Settings(BaseSettings):
 
     @property
     def redis_url(self) -> str:
-        """Итоговый URL Redis: явная строка → дискретные REDIS_* → локальный по умолчанию."""
-        if self.REDIS_URL:
-            return self.REDIS_URL
-        auth = f":{self.REDIS_PASSWORD}" if self.REDIS_PASSWORD else ""
-        return f"redis://{auth}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+        """Итоговый URL Redis: явная строка → дискретные REDIS_* → локальный по умолчанию.
+
+        Убираем кавычки, которые часто попадают в `.env` вместе со значением
+        (`REDIS_URL="redis://..."`), и собираем URL из частей без дублирования
+        порта, если хост записан как ``redis:6379``. Пароль кодируется: символы
+        `@ : /` иначе ломают разбор URL и дают «порт не число».
+        """
+        explicit = self.REDIS_URL.strip().strip('"').strip("'")
+        if explicit:
+            return explicit
+
+        host = self.REDIS_HOST.strip().strip('"').strip("'")
+        port = self.REDIS_PORT
+        if host.startswith(("redis://", "rediss://")):
+            return host
+        # Хост мог быть записан вместе с портом: redis:6379.
+        if host.count(":") == 1:
+            host_part, port_part = host.rsplit(":", 1)
+            if port_part.isdigit():
+                host, port = host_part, int(port_part)
+
+        auth = f":{quote(self.REDIS_PASSWORD, safe='')}@" if self.REDIS_PASSWORD else ""
+        return f"redis://{auth}{host}:{port}/{self.REDIS_DB}"
 
     model_config = SettingsConfigDict(
         env_file=".env",

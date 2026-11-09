@@ -52,7 +52,7 @@ async def _client():
         return client
     except Exception:  # noqa: BLE001 — Redis не должен ронять API
         _redis_failed_until = time.monotonic() + 30.0
-        logger.warning("Redis недоступен, rate limit временно в памяти процесса", exc_info=True)
+        logger.warning("Redis недоступен, rate limit временно в памяти процесса")
         return None
 
 
@@ -78,7 +78,7 @@ async def allow(key: str, limit: int | None = None, window: int | None = None) -
             current = await client.eval(_LUA, 1, f"rl:{key}", window)
             return int(current) <= limit
         except Exception:  # noqa: BLE001 — деградируем в память
-            logger.warning("Redis rate limit упал, используем память", exc_info=True)
+            logger.warning("Redis rate limit упал, используем память")
     return _memory_allow(key, limit, window)
 
 

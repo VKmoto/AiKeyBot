@@ -33,7 +33,7 @@ async def test_ready_reports_ok_and_checks_database(monkeypatch):
     monkeypatch.setattr(
         main_module,
         "settings",
-        SimpleNamespace(redis_url="", AI_API_KEY="", APP_ENV="testing"),
+        SimpleNamespace(redis_url="", REDIS_REQUIRED=False, AI_API_KEY="", APP_ENV="testing"),
     )
     async with _client() as client:
         response = await client.get("/ready")
@@ -49,7 +49,7 @@ async def test_ready_returns_503_when_database_is_down(monkeypatch):
     monkeypatch.setattr(
         main_module,
         "settings",
-        SimpleNamespace(redis_url="", AI_API_KEY="", APP_ENV="testing"),
+        SimpleNamespace(redis_url="", REDIS_REQUIRED=False, AI_API_KEY="", APP_ENV="testing"),
     )
     monkeypatch.setattr(main_module, "engine", _BrokenEngine())
 
@@ -71,3 +71,43 @@ async def test_rate_limit_falls_back_to_memory_without_redis(monkeypatch):
     assert await ratelimit.allow("unit-test") is False
 
     ratelimit.reset_memory()
+
+
+@pytest.mark.asyncio
+async def test_ready_tolerates_invalid_redis_url_by_default(monkeypatch):
+    monkeypatch.setattr(
+        main_module,
+        "settings",
+        SimpleNamespace(
+            redis_url="redis://:secret@redis:notaport/0",
+            REDIS_REQUIRED=False,
+            AI_API_KEY="",
+            APP_ENV="testing",
+        ),
+    )
+
+    async with _client() as client:
+        response = await client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json()["checks"]["redis"] == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_ready_fails_on_invalid_redis_url_when_required(monkeypatch):
+    monkeypatch.setattr(
+        main_module,
+        "settings",
+        SimpleNamespace(
+            redis_url="redis://:secret@redis:notaport/0",
+            REDIS_REQUIRED=True,
+            AI_API_KEY="",
+            APP_ENV="testing",
+        ),
+    )
+
+    async with _client() as client:
+        response = await client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json()["checks"]["redis"] == "invalid"
