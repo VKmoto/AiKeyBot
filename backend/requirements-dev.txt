@@ -1,6 +1,6 @@
 # Только для разработки и CI (не ставится в production-образ).
 pytest>=8.0
-pytest-asyncio>=0.24
+pytest-asyncio>=1.4.1.post1
 pytest-cov>=5.0
 flake8>=7.0
 hypothesis>=6.100
