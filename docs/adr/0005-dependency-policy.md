@@ -16,6 +16,7 @@
 * `pydantic`/`aiogram` считаются связанной парой: сначала обновляется aiogram,
   затем pydantic.
 * `requirements-dev.txt` — только для CI/разработки; в production-образ не попадает.
+* `pip check` в CI проверяет, что установленное окружение не имеет конфликтов.
 * Аудит: `backend/scripts/audit_dependencies.sh` (`pip-audit`) — ежемесячно и
   перед релизом. В CI: информационный шаг в backend-ci и отдельный
   weekly workflow `.github/workflows/dependency-audit.yml` (блокирующий).
