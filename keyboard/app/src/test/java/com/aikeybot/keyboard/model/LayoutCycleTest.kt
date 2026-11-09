@@ -84,14 +84,16 @@ class LayoutCycleTest {
 
     @Test
     fun after_symbols_falls_back_when_saved_language_disabled() {
+        // Канонический порядок раскладок начинается с RU, поэтому первый
+        // включённый язык здесь — русский, а не английский.
         val enabled = setOf("en", "ru")
 
         assertEquals(
-            KeyboardLayoutType.EN,
+            KeyboardLayoutType.RU,
             LayoutCycle.afterSymbols(KeyboardLayoutType.DE, enabled)
         )
         assertEquals(
-            KeyboardLayoutType.EN,
+            KeyboardLayoutType.RU,
             LayoutCycle.afterSymbols(null, enabled)
         )
     }
