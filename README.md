@@ -117,6 +117,7 @@ AiKeyBot/
 ├── docs/engineering-hardening.md # План инженерного укрепления (спринты, критерии)
 ├── docs/runbook.md              # Эксплуатация: деплой, бэкап, restore, rollback
 ├── docs/adr/                    # Architecture Decision Records
+├── backend/scripts/             # backup/restore/verify/audit
 ├── MANUAL.md                 # Внутренний документ: настройка, деплой, эксплуатация (не публикуется)
 └── CHANGELOG.md              # Журнал версий и обновлений
 ```
@@ -184,7 +185,7 @@ AiKeyBot/
 * APK кэшируется на диске (том `apk-cache` в `docker-compose.yml`). Сервер забирает
   сборку сам: при старте и каждые `APK_REFRESH_HOURS` часов (по умолчанию 6), плюс
   проверяет версию при скачивании; если GitHub недоступен — отдаётся последний кэш.
-* Текущие версии: **APK 0.18.1**, **backend 0.24.0**.
+* Текущие версии: **APK 0.18.1**, **backend 0.25.0**.
 
 ---
 

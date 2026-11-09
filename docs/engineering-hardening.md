@@ -141,6 +141,17 @@ k6-скрипт. Testcontainers и расширенные race-тесты — с
 * Dependabot для pip/actions/docker; dev-зависимости — `requirements-dev.txt`.
 * Осталось: вынести устройства/AI-фичи, OpenTelemetry, полный lockfile.
 
+## 3.2 Sprint 4 — выполнен частично
+
+* Device/tariff-логика вынесена в `app/services/devices.py`; `keyboard.py`
+  сократился примерно на 250 строк, тесты используют прежние имена через импорт.
+* Postgres: `pool_pre_ping`, размеры пула, `pool_recycle`, `statement_timeout`
+  и `application_name` (настройки `DB_*`).
+* `backend/scripts/verify_backup.sh` — восстановление дампа в временную БД и
+  проверка ключевых таблиц.
+* ADR 0005 и `audit_dependencies.sh`; Dependabot уже ограничен.
+* Осталось: полный lockfile, OpenTelemetry, дальнейшее разбиение `keyboard.py`.
+
 ## 4. Порядок и критерии готовности
 
 1. Каждая работа — отдельный коммит с тестом.

@@ -5,6 +5,26 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.25.0] — 2026-11-09
+
+### 🧩 Sprint 4: устройства в сервисе, пул БД, проверка бэкапа
+
+* **`app/services/devices.py`**: авторизация по ключу, владелец, PRO-кэш, токены,
+  коды восстановления и Dev-Mode вынесены из `api/keyboard.py` (~250 строк).
+  HTTP-зависимость `require_pro` осталась в API; тесты используют прежние имена
+  через импорт, поведение не менялось.
+* **Postgres**: `pool_pre_ping`, `pool_size`, `max_overflow`, `pool_timeout`,
+  `pool_recycle`, `statement_timeout=5s`, `application_name` (настройки `DB_*`).
+  Для SQLite пул не меняется — тесты не затронуты.
+* **`verify_backup.sh`**: восстановление дампа в временную БД и проверка
+  `users/devices/payments/telegram_updates/outbox_messages` без риска для прода.
+* **ADR 0005** и `audit_dependencies.sh`: политика обновлений и ежемесячный аудит
+  `pip-audit`; pydantic/aiogram остаются связанной парой.
+* Тесты: 159 passed + 2 skipped (race/property без Docker/Hypothesis).
+* APK — **0.18.1**, бэкенд **0.25.0**.
+
+---
+
 ## [0.24.0] — 2026-11-09
 
 ### 🧱 Sprint 3: границы модулей, runbook, race/property-тесты

@@ -85,6 +85,12 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = ""
     POSTGRES_DB: str = ""
 
+    #: Пул Postgres и таймауты запросов (защита от зависших запросов).
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT_SECONDS: float = 10.0
+    DB_POOL_RECYCLE_SECONDS: int = 1800
+    DB_STATEMENT_TIMEOUT_MS: int = 5000
     REDIS_URL: str = ""
     #: Если true — /ready падает при недоступном Redis. По умолчанию false:
     #: без Redis rate limit уходит в память, сервис продолжает работать.
