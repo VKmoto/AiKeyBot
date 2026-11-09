@@ -38,6 +38,11 @@ jobs:
           # Exit-zero treats all errors as warnings
           flake8 backend/app --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
+      - name: Audit dependencies (informational)
+        # Не блокирует PR: блокирующий аудит — отдельный weekly workflow.
+        continue-on-error: true
+        run: python -m pip_audit -r backend/requirements.txt --progress-spinner off
+
       - name: Run Pytest
         env:
           APP_ENV: testing

@@ -110,5 +110,5 @@ UPDATE telegram_updates SET status='pending', next_attempt_at=NULL WHERE status=
 
 * раз в неделю: `/ready`, `docker compose ps`, диск `df -h`, память `free -h`;
 * раз в месяц: восстановление бэкапа на test-БД, ротация паролей/токенов,
-  `pip-audit -r backend/requirements.txt`;
+  `pip-audit -r backend/requirements.txt` (или workflow **Dependency Audit**);
 * перед рискованной миграцией: бэкап + проверка `alembic upgrade head` на копии.

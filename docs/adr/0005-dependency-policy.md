@@ -17,8 +17,9 @@
   затем pydantic.
 * `requirements-dev.txt` — только для CI/разработки; в production-образ не попадает.
 * Аудит: `backend/scripts/audit_dependencies.sh` (`pip-audit`) — ежемесячно и
-  перед релизом; результат фиксируется в задаче, блокирующие CVE исправляются
-  обновлением или точечным пиннингом.
+  перед релизом. В CI: информационный шаг в backend-ci и отдельный
+  weekly workflow `.github/workflows/dependency-audit.yml` (блокирующий).
+  Блокирующие CVE исправляются обновлением или точечным пиннингом.
 * Полный lockfile (`uv.lock`/`pip-tools`) — следующий шаг, когда появится
   воспроизводимая CI-сборка с фиксацией всех transitive-версий.
 

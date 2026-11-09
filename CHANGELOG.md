@@ -21,6 +21,8 @@
 * **ADR 0005** и `audit_dependencies.sh`: политика обновлений и ежемесячный аудит
   `pip-audit`; pydantic/aiogram остаются связанной парой.
 * Тесты: 159 passed + 2 skipped (race/property без Docker/Hypothesis).
+* CI: информационный `pip-audit` в backend-ci и блокирующий weekly workflow
+  **Dependency Audit**; скрипт `audit_dependencies.sh` для ручного прогона.
 * APK — **0.18.1**, бэкенд **0.25.0**.
 
 ---
