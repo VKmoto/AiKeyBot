@@ -8,7 +8,10 @@ from httpx import ASGITransport, AsyncClient
 from app.core import metrics
 from app.core.config import settings
 from app.core.logging import JsonFormatter, request_id_var
+from app.core.db import async_session
 from app.main import app
+from app.models.database import OutboxMessage, TelegramUpdate
+from tests.helpers import reset_db
 
 
 def _client() -> AsyncClient:
@@ -53,3 +56,21 @@ async def test_metrics_require_token_when_configured(monkeypatch):
     assert allowed.status_code == 200
     assert "aikeybot_http_requests_total" in with_requests.text
     assert 'path="/health"' in with_requests.text
+
+
+@pytest.mark.asyncio
+async def test_metrics_include_queue_state(monkeypatch):
+    await reset_db()
+    async with async_session() as session:
+        session.add(TelegramUpdate(update_id=9901, payload="{}"))
+        session.add(OutboxMessage(kind="test", payload="{}", dedupe_key="obs-1"))
+        await session.commit()
+
+    monkeypatch.setattr(settings, "METRICS_TOKEN", "secret")
+    async with _client() as client:
+        response = await client.get("/metrics", headers={"X-Metrics-Token": "secret"})
+
+    assert response.status_code == 200
+    assert 'aikeybot_queue_pending{queue="telegram_updates",status="pending"} 1' in response.text
+    assert 'aikeybot_queue_pending{queue="outbox_messages",status="pending"} 1' in response.text
+    assert 'aikeybot_queue_oldest_seconds{queue="telegram_updates"}' in response.text

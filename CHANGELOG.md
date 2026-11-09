@@ -5,6 +5,27 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.27.0] — 2026-11-09
+
+### 📦 Sprint 6: lockfile в CI, метрики очередей, бэкап по расписанию
+
+* **Lockfile**: workflow `Lockfile` запускается вручную и при изменении
+  `backend/requirements.txt`; генерирует `backend/requirements.lock` через
+  `pip-compile --generate-hashes` и коммитит его. CI и Docker используют lock,
+  когда он содержит пакеты; до первого прогона — обычный `requirements.txt`.
+* **Метрики очередей** в `/metrics`:
+  `aikeybot_queue_pending{queue,status}` и
+  `aikeybot_queue_oldest_seconds{queue}` для `telegram_updates` и `outbox_messages`.
+  Ошибка БД при сборе не ломает `/metrics`.
+* **Бэкапы**: `backend/scripts/install_backup_timer.sh` ставит systemd timer на
+  03:30 ежедневно; параметры БД/каталога переопределяются переменными.
+* **Runbook**: раздел «Чек-лист учебного восстановления» — что проверить при
+  восстановлении дампа, без риска для прода.
+* Тесты: **165 passed, 2 skipped** + тест метрик очередей.
+* APK — **0.18.1**, бэкенд **0.27.0**.
+
+---
+
 ## [0.26.0] — 2026-11-09
 
 ### ✨ Sprint 5: AI-фичи — в сервисе, без сети в тестах

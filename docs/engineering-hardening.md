@@ -159,7 +159,18 @@ k6-скрипт. Testcontainers и расширенные race-тесты — с
   `complete`, поэтому сервис тестируется без сети.
 * `api/keyboard.py` сократился до ~960 строк (с 1150 в начале Sprint 3).
 * Добавлены unit-тесты промптов и разбора ответов; 164 passed, 2 skipped.
-* Осталось: OpenTelemetry, полный lockfile, дальнейшее сужение API-слоя.
+* Осталось: OpenTelemetry и дальнейшее сужение API-слоя.
+
+## 3.4 Sprint 6 — выполнен (Operational closeout)
+
+* Lockfile: workflow `.github/workflows/lockfile.yml` генерирует
+  `backend/requirements.lock` через `pip-compile --generate-hashes` и коммитит его;
+  CI и Docker используют lock, пока он содержит пакеты, иначе — requirements.txt.
+* `/metrics` показывает состояние очередей: `telegram_updates`/`outbox_messages`
+  по статусам и возраст старейшей pending-задачи.
+* `install_backup_timer.sh` — systemd-таймер ежедневного бэкапа в 03:30.
+* В runbook добавлен чек-лист учебного восстановления.
+
 
 
 

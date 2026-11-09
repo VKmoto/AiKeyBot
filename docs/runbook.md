@@ -28,6 +28,18 @@ POSTGRES_CONTAINER=postgres POSTGRES_USER=aikeybot POSTGRES_DB=aikeybot BACKUP_D
 Дампы `pg_dump -Fc`; храним минимум 14 дней, желательно — вне VPS
 (S3/Selectel Object Storage). Проверка восстановления — раз в месяц.
 
+Автоматизация (systemd, ежедневно в 03:30):
+
+```bash
+cd ~/apps/aikeybot
+bash backend/scripts/install_backup_timer.sh
+systemctl status aikeybot-backup.timer --no-pager
+journalctl -u aikeybot-backup.service -n 50 --no-pager   # после ночи
+```
+
+Каталог и параметры БД переопределяются переменными `BACKUP_DIR`,
+`POSTGRES_CONTAINER`, `POSTGRES_USER`, `POSTGRES_DB`.
+
 ## 3. Восстановление (учебное или аварийное)
 
 Учебное — на отдельной БД, не на проде:
@@ -44,6 +56,23 @@ docker exec postgres psql -U aikeybot -d aikeybot_restore -c "select count(*) fr
 Аварийное восстановление прода — только после остановки backend/worker и с
 подтверждением владельца. `restore_db.sh` требует `FORCE=1` и использует
 `pg_restore --clean --if-exists`.
+
+### 3.1. Чек-лист учебного восстановления (раз в месяц)
+
+- [ ] Создан свежий дамп `backup_db.sh`, файл не пустой.
+- [ ] `verify_backup.sh` восстановил его во временную БД без ошибок.
+- [ ] Ключевые таблицы непустые: `users`, `devices`, `payments`,
+      `telegram_updates`, `outbox_messages`.
+- [ ] Числа сопоставимы с продом (с учётом времени создания дампа).
+- [ ] Временная БД удалена, прод не тронут.
+- [ ] Результат и время проверки записаны в задачу/журнал.
+- [ ] Дампы старше 14 дней удалены, последний — скопирован вне VPS.
+
+```bash
+cd ~/apps/aikeybot
+POSTGRES_CONTAINER=postgres POSTGRES_USER=aikeybot \
+  bash backend/scripts/verify_backup.sh $HOME/backups/aikeybot/<дамп>.dump
+```
 
 ## 4. Откат релиза
 

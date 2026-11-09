@@ -21,8 +21,10 @@
   перед релизом. В CI: информационный шаг в backend-ci и отдельный
   weekly workflow `.github/workflows/dependency-audit.yml` (блокирующий).
   Блокирующие CVE исправляются обновлением или точечным пиннингом.
-* Полный lockfile (`uv.lock`/`pip-tools`) — следующий шаг, когда появится
-  воспроизводимая CI-сборка с фиксацией всех transitive-версий.
+* Lockfile: workflow `.github/workflows/lockfile.yml` генерирует
+  `requirements.lock` (`pip-compile --generate-hashes`) и коммитит его; CI и
+  Docker используют lock, если он содержит пакеты. Файл-заглушка до первого
+  прогона не содержит версий — это осознанный bootstrap.
 
 ## Последствия
 

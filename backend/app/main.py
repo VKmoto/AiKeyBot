@@ -7,14 +7,14 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.db import async_session, engine, init_db
 from app.core.logging import request_id_var, setup_logging
 from app.core.metrics import record_request, render_metrics
-from app.models.database import TelegramUpdate
+from app.models.database import OutboxMessage, TelegramUpdate, utcnow
 from app.bot.bot import bot, dp
 from app.api.keyboard import public_router as keyboard_public_router
 from app.api.keyboard import router as keyboard_router
@@ -72,7 +72,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.26.0",
+    version="0.27.0",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
@@ -174,7 +174,39 @@ async def metrics(request: Request):
         host = request.client.host if request.client else ""
         if host not in ("127.0.0.1", "::1", "localhost"):
             return JSONResponse(status_code=404, content={"detail": "Not found"})
-    return Response(content=render_metrics(), media_type="text/plain; version=0.0.4")
+    queue_lines = await _queue_metrics()
+    return Response(
+        content=render_metrics(queue_lines),
+        media_type="text/plain; version=0.0.4",
+    )
+
+
+async def _queue_metrics() -> list[str]:
+    """Состояние очередей: сколько задач и как долго висит старейшая."""
+    lines = [
+        "# HELP aikeybot_queue_pending Количество задач в очереди",
+        "# TYPE aikeybot_queue_pending gauge",
+    ]
+    try:
+        async with async_session() as session:
+            for model, name in ((TelegramUpdate, "telegram_updates"), (OutboxMessage, "outbox_messages")):
+                for status in ("pending", "processing", "failed"):
+                    count = await session.scalar(
+                        select(func.count()).select_from(model).where(model.status == status)
+                    )
+                    lines.append(
+                        f'aikeybot_queue_pending{{queue="{name}",status="{status}"}} {count or 0}'
+                    )
+                oldest = await session.scalar(
+                    select(func.min(model.created_at)).where(model.status == "pending")
+                )
+                age = (utcnow() - oldest).total_seconds() if oldest else 0.0
+                lines.append(
+                    f'aikeybot_queue_oldest_seconds{{queue="{name}"}} {max(0.0, age):.3f}'
+                )
+    except Exception:  # noqa: BLE001 — метрики не должны ломать /metrics
+        logger.warning("Не удалось собрать метрики очередей")
+    return lines
 
 
 @app.get("/health")

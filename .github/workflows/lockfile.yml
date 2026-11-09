@@ -1,0 +1,48 @@
+name: Lockfile
+
+# Генерирует backend/requirements.lock из requirements.txt и коммитит его.
+# Запускается вручную и при изменении requirements.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - backend/requirements.txt
+      - backend/requirements.lock
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    name: pip-compile and commit lock
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pip-tools
+        run: python -m pip install "pip-tools>=7.4"
+
+      - name: Compile lock with hashes
+        run: |
+          pip-compile             --generate-hashes             --output-file backend/requirements.lock             backend/requirements.txt
+
+      - name: Commit lock if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/requirements.lock
+          if git diff --cached --quiet; then
+            echo "Lockfile не изменился"
+            exit 0
+          fi
+          git commit -m "chore(deps): refresh requirements.lock [skip ci]"
+          git push origin HEAD:main

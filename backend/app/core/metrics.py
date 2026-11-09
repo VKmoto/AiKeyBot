@@ -33,7 +33,7 @@ def _escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def render_metrics() -> str:
+def render_metrics(extra_lines: list[str] | None = None) -> str:
     lines: list[str] = [
         "# HELP aikeybot_http_requests_total HTTP requests",
         "# TYPE aikeybot_http_requests_total counter",
@@ -72,6 +72,8 @@ def render_metrics() -> str:
             f'aikeybot_http_request_duration_seconds_count{{method="{_escape(method)}",'
             f'path="{_escape(path)}"}} {data["count"]}'
         )
+    if extra_lines:
+        lines.extend(extra_lines)
     return "\n".join(lines) + "\n"
 
 
