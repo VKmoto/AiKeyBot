@@ -5,6 +5,30 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.24.0] — 2026-11-09
+
+### 🧱 Sprint 3: границы модулей, runbook, race/property-тесты
+
+* **ADR**: `docs/adr/0001` (границы api/services), `0002` (AI/STT-провайдеры и
+  breaker), `0003` (durable webhook + outbox), `0004` (миграции и откат).
+* **Runbook** `docs/runbook.md`: деплой, проверка worker, бэкап Postgres,
+  учебное восстановление, аварийный restore, rollback релиза и инциденты
+  (Redis, SSH, worker, AI).
+* **Скрипты**: `backend/scripts/backup_db.sh` (pg_dump + ротация) и
+  `restore_db.sh` (только с `FORCE=1`).
+* **Первый шаг развязывания `keyboard.py`**: синхронизация шаблонов вынесена в
+  `app/services/templates.py` — один сервис, одна транзакция, без FastAPI.
+* **Race-тест** параллельного `promo/redeem` на реальном Postgres
+  (Testcontainers или `TEST_POSTGRES_URL`, иначе skip).
+* **Property-тесты** подписки (Hypothesis): монотонность `extend_until`, границы
+  дней, нормализация кодов, стабильность хэша.
+* **Зависимости**: `requirements-dev.txt` и Dependabot для pip/actions/docker;
+  CI ставит dev-зависимости.
+* Тесты: 159 + 2 skipped (race/property без Docker/Hypothesis).
+* APK — **0.18.1**, бэкенд **0.24.0**.
+
+---
+
 ## [0.23.0] — 2026-11-09
 
 ### 🚀 Sprint 2: durable-вебхук, outbox, наблюдаемость, circuit breaker

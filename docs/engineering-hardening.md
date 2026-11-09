@@ -129,6 +129,18 @@ JSON-логи с request_id, метрики RED/p50-p95-p99, circuit breaker AI/
 k6-скрипт. Testcontainers и расширенные race-тесты — следующий шаг.
 
 
+## 3.1 Sprint 3 — выполнен частично
+
+* ADR (границы модулей, AI-провайдеры, outbox, миграции/откат) — `docs/adr/`.
+* Runbook с бэкапом, восстановлением и откатом — `docs/runbook.md`, скрипты в
+  `backend/scripts/`.
+* Логика шаблонов вынесена в `app/services/templates.py` (первый шаг
+  развязывания `keyboard.py`).
+* Race-тест промокодов на реальном Postgres (Testcontainers/skip) и
+  property-тесты подписки (Hypothesis/skip) — в `backend/tests/`.
+* Dependabot для pip/actions/docker; dev-зависимости — `requirements-dev.txt`.
+* Осталось: вынести устройства/AI-фичи, OpenTelemetry, полный lockfile.
+
 ## 4. Порядок и критерии готовности
 
 1. Каждая работа — отдельный коммит с тестом.

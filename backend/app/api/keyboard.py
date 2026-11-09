@@ -35,7 +35,7 @@ from app.models.database import (
     User,
     utcnow,
 )
-from app.services import billing, builtins, crypto, ratelimit, subscription
+from app.services import billing, builtins, crypto, ratelimit, subscription, templates as template_service
 from app.services.payments import robokassa
 
 
@@ -589,58 +589,16 @@ async def sync_templates(
                 detail="Ключ принадлежит другому устройству.",
             )
 
-    # Шаблоны принадлежат владельцу, от имени которого отвечает бот: сначала
-    # смотрим связь устройства (код из бота), затем — MASTER_TELEGRAM_ID.
-    owner: User | None = None
     async with async_session() as session:
-        res_link = await session.execute(
-            select(User)
-            .join(DeviceLink, DeviceLink.user_id == User.id)
-            .where(DeviceLink.device_id == device_id)
+        saved, owner_linked = await template_service.sync_device_templates(
+            session,
+            device_id,
+            payload.templates,
+            settings.MASTER_TELEGRAM_ID,
         )
-        owner = res_link.scalar_one_or_none()
-        if owner is None and settings.MASTER_TELEGRAM_ID:
-            res_master = await session.execute(
-                select(User).where(User.telegram_id == settings.MASTER_TELEGRAM_ID)
-            )
-            owner = res_master.scalar_one_or_none()
-
-    saved = 0
-    async with async_session() as session:
-        # Блокируем ключ устройства: два параллельных sync одного устройства
-        # не должны перемешать наборы (побеждает последний, но без дублей).
-        await session.execute(
-            select(DeviceApiKey.id)
-            .where(
-                DeviceApiKey.device_id == device_id,
-                DeviceApiKey.revoked_at.is_(None),
-            )
-            .with_for_update()
-        )
-        await session.execute(
-            delete(KeyboardTemplate).where(KeyboardTemplate.device_id == device_id)
-        )
-        seen: set[str] = set()
-        for item in payload.templates:
-            command = item.command.strip().lower()
-            if not command.startswith("/") or len(command) > 32:
-                continue
-            if command in seen:
-                continue
-            seen.add(command)
-            session.add(
-                KeyboardTemplate(
-                    user_id=owner.id if owner else None,
-                    device_id=device_id,
-                    command=command,
-                    text=item.text.strip(),
-                    is_prompt=item.is_prompt,
-                )
-            )
-            saved += 1
         await session.commit()
 
-    return SyncTemplatesResponse(saved=saved, owner_linked=owner is not None)
+    return SyncTemplatesResponse(saved=saved, owner_linked=owner_linked)
 
 
 @router.post("/link", response_model=LinkResponse)

@@ -1,0 +1,114 @@
+# Runbook эксплуатации AiKeyBot
+
+Короткие действия для дежурного. Все команды — на VPS в `~/apps/aikeybot`, если не
+указано иное.
+
+## 1. Деплой и проверка
+
+```bash
+cd ~/apps/aikeybot
+git fetch --prune origin main && git reset --hard origin/main
+docker compose up -d --build
+docker compose ps
+curl -s https://aikeybot.ru/ready
+```
+
+Ожидаемо: `backend` — `healthy`, `worker` — `running`, `/ready` — все checks `ok`.
+
+Если контейнер не стал healthy: `docker compose logs --tail=100 backend`.
+Если не поднялся worker: `docker compose logs --tail=100 worker`.
+
+## 2. Бэкап БД
+
+```bash
+cd ~/apps/aikeybot
+POSTGRES_CONTAINER=postgres POSTGRES_USER=aikeybot POSTGRES_DB=aikeybot BACKUP_DIR=$HOME/backups/aikeybot bash backend/scripts/backup_db.sh
+```
+
+Дампы `pg_dump -Fc`; храним минимум 14 дней, желательно — вне VPS
+(S3/Selectel Object Storage). Проверка восстановления — раз в месяц.
+
+## 3. Восстановление (учебное или аварийное)
+
+Учебное — на отдельной БД, не на проде:
+
+```bash
+# 1) создать пустую test-базу
+docker exec postgres psql -U aikeybot -c "CREATE DATABASE aikeybot_restore;"
+# 2) восстановить
+FORCE=1 POSTGRES_CONTAINER=postgres POSTGRES_USER=aikeybot POSTGRES_DB=aikeybot_restore   bash backend/scripts/restore_db.sh $HOME/backups/aikeybot/aikeybot-....dump
+# 3) проверить ключевые таблицы
+docker exec postgres psql -U aikeybot -d aikeybot_restore -c "select count(*) from devices;"
+```
+
+Аварийное восстановление прода — только после остановки backend/worker и с
+подтверждением владельца. `restore_db.sh` требует `FORCE=1` и использует
+`pg_restore --clean --if-exists`.
+
+## 4. Откат релиза
+
+1. Определить предыдущий рабочий коммит/образ:
+   ```bash
+   docker image ls | grep aikeybot-backend | head
+   git log --oneline -5
+   ```
+2. Откатить код (владелец):
+   ```bash
+   cd ~/apps/aikeybot
+   git reset --hard <previous-commit>
+   docker compose up -d --build
+   ```
+3. Если новая миграция уже применилась и несовместима — восстановить БД из дампа
+   (п. 3) **до** запуска старого кода. Автоматического `alembic downgrade` в
+   деплое нет специально: откат схемы — осознанное ручное решение.
+4. Проверить `/ready`, `/health`, ключевые сценарии (клавиатура, оплата).
+
+## 5. Инциденты
+
+### 5.1. `/ready` показывает `redis: unavailable`
+Сервис работает (rate limit в памяти). Проверить:
+```bash
+docker exec redis redis-cli ping
+docker compose exec -T backend printenv REDIS_PASSWORD | wc -c   # только длина
+```
+Если Redis без пароля — очистить `REDIS_PASSWORD`/`REDIS_URL` в `.env`; если с
+паролем — значения должны совпадать. После правки `docker compose up -d --force-recreate`.
+
+### 5.2. Worker не обрабатывает updates
+```bash
+docker compose ps worker
+docker compose logs --tail=100 worker
+docker compose exec -T backend python - <<'PY'
+import asyncio
+from sqlalchemy import func, select
+from app.core.db import async_session
+from app.models.database import TelegramUpdate, OutboxMessage
+async def main():
+    async with async_session() as s:
+        print("pending updates:", await s.scalar(select(func.count()).select_from(TelegramUpdate).where(TelegramUpdate.status == "pending")))
+        print("outbox pending:", await s.scalar(select(func.count()).select_from(OutboxMessage).where(OutboxMessage.status == "pending")))
+asyncio.run(main())
+PY
+```
+Если таблицы копят `failed` — смотреть `last_error`; после исправления перевести
+в `pending` вручную:
+```sql
+UPDATE telegram_updates SET status='pending', next_attempt_at=NULL WHERE status='failed';
+```
+
+### 5.3. SSH не пускает
+Сначала проверить, что сайт жив (`/health`). Если жив — это fail2ban/лимит:
+подождать 10–15 минут, зайти с другой сети, в панели хостинга проверить
+`fail2ban-client status sshd` и `systemctl status ssh`.
+
+### 5.4. AI-функции не работают
+`/ready` покажет `ai: ok`, но провайдер может отдавать 5xx: смотреть
+`docker compose logs backend | grep -i ai`. Circuit breaker отключает провайдера
+на `AI_BREAKER_RECOVERY_SECONDS`; проверить fallback-ключ.
+
+## 6. Плановые проверки
+
+* раз в неделю: `/ready`, `docker compose ps`, диск `df -h`, память `free -h`;
+* раз в месяц: восстановление бэкапа на test-БД, ротация паролей/токенов,
+  `pip-audit -r backend/requirements.txt`;
+* перед рискованной миграцией: бэкап + проверка `alembic upgrade head` на копии.
