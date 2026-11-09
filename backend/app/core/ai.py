@@ -70,23 +70,51 @@ class AIRouter:
         messages: list[dict],
         reasoning_effort: str | None = None,
     ) -> str:
-        # Если провайдер не знает reasoning_effort — повторяем без него.
-        for attempt in range(2):
-            kwargs = {"model": model, "messages": messages, "temperature": 0.3}
-            if reasoning_effort and attempt == 0:
+        """Вызов LLM с защитой от пустого content у reasoning-моделей.
+
+        Некоторые провайдеры (например, NeuralDeep с Qwen) по умолчанию тратят
+        max_tokens на reasoning и возвращают пустой `content`, а саму «мысль» —
+        в `reasoning_content`. Для клавиатуры это выглядит как «AI не работает»,
+        хотя запрос вернул 200. Поэтому: поднимаем max_tokens и, если content
+        пуст, один раз повторяем запрос с суффиксом `-noreason`.
+        """
+        use_reasoning_effort = bool(reasoning_effort)
+        tried_suffix = False
+        while True:
+            kwargs: dict = {
+                "model": model,
+                "messages": messages,
+                "temperature": 0.3,
+                "max_tokens": settings.AI_MAX_TOKENS,
+            }
+            if use_reasoning_effort:
                 kwargs["reasoning_effort"] = reasoning_effort
             try:
                 response = await client.chat.completions.create(**kwargs)
-                return response.choices[0].message.content or ""
             except openai.BadRequestError as exc:
-                if reasoning_effort and attempt == 0:
+                # Провайдер не знает reasoning_effort — повторяем без него.
+                if use_reasoning_effort:
+                    use_reasoning_effort = False
                     continue
                 raise AIProviderError(exc.status_code, _provider_message(exc)) from exc
             except openai.APIStatusError as exc:
                 raise AIProviderError(exc.status_code, _provider_message(exc)) from exc
             except Exception as exc:
                 raise AIProviderError(502, str(exc)) from exc
-        raise AIProviderError(502, "AI-провайдер не ответил")
+
+            content = (response.choices[0].message.content or "").strip()
+            if content:
+                return content
+
+            suffix = settings.AI_REASONING_SUFFIX.strip()
+            if not tried_suffix and suffix and not model.endswith(suffix):
+                model = f"{model}{suffix}"
+                tried_suffix = True
+                continue
+            raise AIProviderError(
+                502,
+                "провайдер вернул пустой ответ: модель потратила токены на reasoning",
+            )
 
 
 def _provider_message(exc: openai.APIStatusError) -> str:

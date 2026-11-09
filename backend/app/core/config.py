@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     AI_API_KEY: str = ""
     AI_DEFAULT_MODEL: str = "deepseek-chat"
     AI_FAST_MODEL: str = "deepseek-chat"
+    #: Потолок ответа: reasoning-модели тратят его на размышление до content.
+    AI_MAX_TOKENS: int = 1024
+    #: Суффикс «без reasoning» у провайдера (NeuralDeep: -noreason).
+    #: Если content пуст, клиент один раз повторяет запрос с этим суффиксом.
+    AI_REASONING_SUFFIX: str = "-noreason"
     # Резервная модель: отдельный провайдер (напрямую DeepSeek), свой URL и ключ.
     # Используется, если основная модель вернула 401/403/429/5xx.
     AI_FALLBACK_BASE_URL: str = "https://api.deepseek.com/v1"
