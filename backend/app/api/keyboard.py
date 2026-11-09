@@ -588,11 +588,7 @@ async def ai_check(
     Реальная проверка доступности AI: минимальный запрос к LLM.
     Возвращает 502 с причиной, если провайдер не ответил.
     """
-    await _ai_complete(
-        prompt="ping",
-        system_prompt="Ответь одним словом: ok",
-        model=settings.AI_FAST_MODEL,
-    )
+    await ai_features.check_ai(_ai_complete, model=settings.AI_FAST_MODEL)
     override = await device_override_tier(x_device_id)
     if override is not None:
         return AiCheckResponse(ok=True, tier=override)

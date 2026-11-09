@@ -67,3 +67,12 @@ async def smart_reply(context_text: str, complete: Complete) -> list[str]:
 
 async def run_prompt(prompt: str, complete: Complete) -> str:
     return (await complete(prompt=prompt.strip(), system_prompt=TEMPLATE_SYSTEM)).strip()
+
+
+async def check_ai(complete: Complete, model: str | None = None) -> str:
+    """Минимальный ping к модели для кнопки «Проверить AI»."""
+    return await complete(
+        prompt="ping",
+        system_prompt="Ответь одним словом: ok",
+        model=model,
+    )

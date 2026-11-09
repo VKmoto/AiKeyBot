@@ -57,3 +57,16 @@ async def test_run_prompt_strips_and_uses_template_system():
     assert result == "Ответ"
     assert calls[0]["prompt"] == "Напиши ответ"
     assert "ТОЛЬКО готовый текст" in calls[0]["system"]
+
+
+@pytest.mark.asyncio
+async def test_check_ai_passes_fast_model():
+    calls: list[dict] = []
+
+    async def complete(*, prompt: str, system_prompt: str, model: str | None = None) -> str:
+        calls.append({"prompt": prompt, "system": system_prompt, "model": model})
+        return "ok"
+
+    assert await ai_features.check_ai(complete, model="fast-model") == "ok"
+    assert calls[0]["model"] == "fast-model"
+    assert calls[0]["prompt"] == "ping"
