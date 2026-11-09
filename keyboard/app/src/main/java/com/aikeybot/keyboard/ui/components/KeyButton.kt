@@ -46,7 +46,8 @@ fun KeyButton(
     hapticStrength: Int = 2,
     modifier: Modifier = Modifier,
     isDark: Boolean = isSystemInDarkTheme(),
-    letterFontSize: TextUnit = 18.sp
+    letterFontSize: TextUnit = 18.sp,
+    capsLock: Boolean = false
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
@@ -59,6 +60,7 @@ fun KeyButton(
     val isSpecial = key.action != KeyAction.NONE && key.action != KeyAction.SPACE
 
     val keyBg = when {
+        key.action == KeyAction.SHIFT && capsLock -> AiAccent.copy(alpha = 0.22f)
         isSpecial -> if (isDark) DarkSpecialKeyBackground else LightSpecialKeyBackground
         else -> if (isDark) DarkKeyBackground else LightKeyBackground
     }
@@ -131,7 +133,8 @@ fun KeyButton(
     ) {
         val label = when (key.action) {
             KeyAction.DELETE -> "⌫"
-            KeyAction.SHIFT -> "⇧"
+            // ⇪ — Caps Lock включён долгим нажатием, ⇧ — обычный Shift.
+            KeyAction.SHIFT -> if (capsLock) "⇪" else "⇧"
             KeyAction.ENTER -> "↵"
             KeyAction.SPACE -> " "
             else -> displayLetter.ifEmpty { key.primaryText }
@@ -163,7 +166,11 @@ fun KeyButton(
                 color = textColor,
                 // Enter — заметно крупнее: по нему чаще всего попадают, а «↵» мелкий.
                 fontSize = if (key.action == KeyAction.ENTER) 24.sp else letterFontSize,
-                fontWeight = if (isSpecial) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (isSpecial || (key.action == KeyAction.SHIFT && capsLock)) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Normal
+                }
             )
             if (secondValue != null) {
                 // У глобуса шестерёнка — отдельный акцент: крупнее, контрастнее и в

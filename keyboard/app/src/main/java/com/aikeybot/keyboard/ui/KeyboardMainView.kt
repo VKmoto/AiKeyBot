@@ -199,7 +199,8 @@ fun KeyboardMainView(
                                 hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
                                 isDark = isDark,
-                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 20.sp else 19.sp
+                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 20.sp else 19.sp,
+                                capsLock = shiftState == ShiftState.CAPS_LOCK
                             )
                         }
                     }

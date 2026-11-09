@@ -67,4 +67,32 @@ class LayoutCycleTest {
             LayoutCycle.restore("zz", setOf("en"))
         )
     }
+
+    @Test
+    fun after_symbols_restores_saved_language() {
+        val enabled = setOf("en", "ru", "de")
+
+        assertEquals(
+            KeyboardLayoutType.DE,
+            LayoutCycle.afterSymbols(KeyboardLayoutType.DE, enabled)
+        )
+        assertEquals(
+            KeyboardLayoutType.RU,
+            LayoutCycle.afterSymbols(KeyboardLayoutType.RU, enabled)
+        )
+    }
+
+    @Test
+    fun after_symbols_falls_back_when_saved_language_disabled() {
+        val enabled = setOf("en", "ru")
+
+        assertEquals(
+            KeyboardLayoutType.EN,
+            LayoutCycle.afterSymbols(KeyboardLayoutType.DE, enabled)
+        )
+        assertEquals(
+            KeyboardLayoutType.EN,
+            LayoutCycle.afterSymbols(null, enabled)
+        )
+    }
 }

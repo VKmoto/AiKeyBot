@@ -5,6 +5,26 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.18.1] — 2026-11-09
+
+### ⌨️ Caps Lock, язык после символов и URL/e-mail
+
+* **Caps Lock долгим нажатием Shift.** Клавиша меняется на ⇪ и подсвечивается;
+  любой обычный тап по Shift выключает режим. Раньше Caps Lock включался двойным
+  тапом, теперь — только долгим нажатием, чтобы случайно не залипнуть.
+* **Язык после цифр и спецзнаков** возвращается тот, с которого ушли на страницу
+  символов, а не первый включённый. Если язык выключили в настройках — первый
+  включённый.
+* **URL и e-mail.** После точки внутри адреса автозаглавная не включается до
+  пробела: `aikeybot.ru`, `user@mail.ru` и `https://…` набираются без Shift.
+  Обычный текст («Конец.») по-прежнему получает заглавную.
+* Тесты: `KeyboardTextRulesTest` (URL/e-mail/обычный текст), `LayoutCycleTest`
+  (возврат языка после символов).
+
+АПК — **0.18.1** (versionCode 46), бэкенд без изменений (**0.21.1**).
+
+---
+
 ## [0.21.1] — 2026-11-09
 
 ### 🧠 AI-функции работают с reasoning-моделями NeuralDeep
@@ -33,10 +53,9 @@
 **Исследование инфраструктуры.** `docs/rf-ai-infrastructure.md`: почему для RuStore
 важна обработка в РФ, какие LLM и STT подходят и что придётся поменять.
 
-* LLM с OpenAI-совместимым API: Yandex AI Studio (YandexGPT/Qwen/DeepSeek),
-  GigaChat, T-Bank T-Pro, Cloud.ru Foundation Models, свой vLLM/Ollama.
-  Для Yandex нужен заголовок `Api-Key` (IAM-токен или `default_headers`), для
-  GigaChat — обновление OAuth-токена.
+* LLM с OpenAI-совместимым API: NeuralDeep, Selectel Token Factory, Caila,
+  GigaChat, Cloud.ru, T-Bank T-Pro, свой vLLM/Ollama. Для GigaChat нужно
+  обновление OAuth-токена.
 * STT: локальный Whisper (speaches, OpenAI-совместимый `/v1/audio/transcriptions`)
   — рекомендуется, работает без внешних запросов и без правок кода; Yandex
   SpeechKit (синхронный: ≤1 МБ/30 секунд), SaluteSpeech и VoiceKit — через адаптер.

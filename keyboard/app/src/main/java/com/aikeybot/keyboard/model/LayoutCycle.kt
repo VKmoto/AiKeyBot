@@ -29,6 +29,15 @@ object LayoutCycle {
         return languages.firstOrNull { it.languageId == savedId } ?: languages.first()
     }
 
+    /**
+     * Язык при возврате с цифр/символов: тот, с которого ушли, если он всё ещё
+     * включён; иначе первый включённый.
+     */
+    fun afterSymbols(saved: KeyboardLayoutType?, enabledIds: Set<String>): KeyboardLayoutType {
+        val languages = languages(enabledIds)
+        return saved?.takeIf { it in languages } ?: languages.first()
+    }
+
     /** Следующий язык после [current]; страницы символов возвращают к первому языку. */
     fun next(current: KeyboardLayoutType, enabledIds: Set<String>): KeyboardLayoutType {
         val list = languages(enabledIds)

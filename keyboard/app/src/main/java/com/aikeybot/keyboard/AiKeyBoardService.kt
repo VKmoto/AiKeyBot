@@ -141,6 +141,8 @@ class AiKeyBoardService : InputMethodService(),
     // Авто-заглавная для собственных форм считается по последнему введённому символу,
     // а не чтением поля на каждое нажатие (null — состояние неизвестно, прочитаем один раз).
     private var ownAppAutoCap: Boolean? = null
+    //: Язык, с которого ушли на страницу символов: возвращаемся к нему.
+    private var languageBeforeSymbols: KeyboardLayoutType? = null
     private val customStylesState = mutableStateOf<List<CustomStyle>>(emptyList())
     private val toneUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
     private val languageUsageState = mutableStateOf<Map<String, Int>>(emptyMap())
@@ -232,6 +234,8 @@ class AiKeyBoardService : InputMethodService(),
         if (!settingsManager.isMessageCaptureEnabled) IncomingContextRepository.clear()
         isOwnAppInput = info?.packageName == packageName
         currentInputPackage = info?.packageName
+        // Новое поле ввода: язык запоминаем заново, когда уйдём на символы.
+        languageBeforeSymbols = null
         // Язык могли выключить в настройках — тогда переходим на первый включённый.
         val enabled = settingsManager.enabledLanguages
         if (currentLayout.value.languageId !in enabled) {
@@ -423,8 +427,8 @@ class AiKeyBoardService : InputMethodService(),
                 } else {
                     shiftState.value = when (shiftState.value) {
                         ShiftState.OFF -> ShiftState.ONCE
-                        ShiftState.ONCE -> ShiftState.CAPS_LOCK
-                        ShiftState.CAPS_LOCK -> ShiftState.OFF
+                        // Caps Lock включается долгим нажатием, а обычный тап его снимает.
+                        ShiftState.ONCE, ShiftState.CAPS_LOCK -> ShiftState.OFF
                     }
                 }
             }
@@ -448,13 +452,26 @@ class AiKeyBoardService : InputMethodService(),
                 refreshSuggestionsAfterLanguageChange()
             }
             KeyAction.SWITCH_TO_SYMBOLS -> {
+                // Запоминаем язык, чтобы вернуться именно к нему, а не к первому включённому.
+                if (currentLayout.value.languageId != null) {
+                    languageBeforeSymbols = currentLayout.value
+                }
                 currentLayout.value = KeyboardLayoutType.SYMBOLS
             }
             KeyAction.SWITCH_TO_MORE_SYMBOLS -> {
+                if (currentLayout.value.languageId != null) {
+                    languageBeforeSymbols = currentLayout.value
+                }
                 currentLayout.value = KeyboardLayoutType.SYMBOLS_2
             }
             KeyAction.SWITCH_TO_LETTERS -> {
-                currentLayout.value = LayoutCycle.languages(settingsManager.enabledLanguages).first()
+                currentLayout.value = LayoutCycle.afterSymbols(
+                    languageBeforeSymbols,
+                    settingsManager.enabledLanguages,
+                )
+                languageBeforeSymbols = null
+                rememberCurrentLanguage()
+                refreshSuggestionsAfterLanguageChange()
             }
             KeyAction.NONE -> {
                 var charToCommit = key.primaryText
@@ -558,6 +575,14 @@ class AiKeyBoardService : InputMethodService(),
         // Долгое нажатие на «глобус» открывает настройки: отдельной клавиши внизу нет.
         if (key.action == KeyAction.SWITCH_LANGUAGE) {
             openSettingsScreen()
+            return
+        }
+        // Долгое нажатие на Shift включает Caps Lock: весь ввод заглавными,
+        // пока пользователь не нажмёт Shift обычным тапом.
+        if (key.action == KeyAction.SHIFT) {
+            forceLowercaseOnce = false
+            shiftState.value = ShiftState.CAPS_LOCK
+            updateShiftVisual()
             return
         }
         val secondary = key.secondaryText
