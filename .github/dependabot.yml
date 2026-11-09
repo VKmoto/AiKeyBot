@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # aiogram 3.31 pins pydantic<2.14. Remove this when aiogram supports 2.14+.
+      - dependency-name: "pydantic"
+        versions: [">= 2.14"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
