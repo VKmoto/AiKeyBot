@@ -200,6 +200,26 @@ REDIS_DB=0
 при недоступном Redis `/ready` вернёт `200` с `redis: unavailable`, а rate limit
 перейдёт в память процесса. С `REDIS_REQUIRED=true` недоступный Redis даёт `503`.
 
+#### Воркер, вебхук и метрики
+
+В production вместе с backend запускается отдельный контейнер `worker`
+(`python -m app.worker`):
+
+* вебхук Telegram только сохраняет update в `telegram_updates` и сразу отвечает
+  `200`; воркер обрабатывает очередь, поэтому медленный AI не вызывает повторную
+  доставку;
+* `update_id` уникален в БД — дубли не обрабатываются даже после рестарта;
+* события оплаты пишутся в `outbox_messages` в одной транзакции с оплатой, воркер
+  отправляет уведомление владельцу; при падении событие не теряется;
+* `recover_stuck()` возвращает в очередь задачи, застрявшие в `processing`.
+
+Метрики: `/metrics` в формате Prometheus. Если `METRICS_TOKEN` пуст, эндпоинт
+доступен только с localhost; для сбора с Nginx задайте токен и передавайте
+`X-Metrics-Token`. p50/p95/p99 считаются через `histogram_quantile` по гистограмме
+`aikeybot_http_request_duration_seconds`.
+
+Логи — JSON с `request_id`, `method`, `path`, `status`, `duration_ms`.
+
 #### Фоновая загрузка APK
 
 Начиная с 0.20.1 сервер сам забирает сборку: задача `prefetch_loop` запускается при

@@ -1,14 +1,20 @@
 import asyncio
+import json
 import logging
-from collections import OrderedDict
+import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from aiogram.types import Update
-from app.core.config import settings
-from sqlalchemy import text
+from uuid import uuid4
 
-from app.core.db import engine, init_db
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from app.core.config import settings
+from app.core.db import async_session, engine, init_db
+from app.core.logging import request_id_var, setup_logging
+from app.core.metrics import record_request, render_metrics
+from app.models.database import TelegramUpdate
 from app.bot.bot import bot, dp
 from app.api.keyboard import public_router as keyboard_public_router
 from app.api.keyboard import router as keyboard_router
@@ -16,22 +22,8 @@ from app.api.payments import router as payments_router
 from app.api.site import router as site_router
 from app.services import app_release
 
-logging.basicConfig(level=logging.INFO)
+setup_logging()
 logger = logging.getLogger("aikeybot")
-
-# Защита от повторной доставки одного и того же обновления Telegram.
-# Если обработчик упадёт и Telegram повторит запрос — ответы не продублируются.
-_seen_update_ids: "OrderedDict[int, None]" = OrderedDict()
-_SEEN_UPDATES_LIMIT = 2000
-
-
-def _is_duplicate_update(update_id: int) -> bool:
-    if update_id in _seen_update_ids:
-        return True
-    _seen_update_ids[update_id] = None
-    if len(_seen_update_ids) > _SEEN_UPDATES_LIMIT:
-        _seen_update_ids.popitem(last=False)
-    return False
 
 
 @asynccontextmanager
@@ -80,7 +72,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.22.1",
+    version="0.23.0",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
@@ -95,27 +87,94 @@ app.include_router(site_router)
 
 @app.post(settings.WEBHOOK_PATH)
 async def telegram_webhook(request: Request):
-    """Вебхук для приема обновлений Telegram Business (прод — VPS в Docker)"""
-    if bot:
-        secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
-        if settings.WEBHOOK_SECRET and secret_header != settings.WEBHOOK_SECRET:
-            return JSONResponse(status_code=403, content={"status": "forbidden"})
+    """Быстрый ack: сохраняем update в БД, обработку делает отдельный воркер.
 
+    Telegram ждёт ответ пару секунд; AI-ответ может занимать дольше, поэтому
+    раньше вебхук обрабатывал update синхронно и Telegram повторял доставку.
+    Теперь update попадает в durable-очередь с уникальным update_id.
+    """
+    if bot is None:
+        return {"status": "ok"}
+
+    secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
+    if settings.WEBHOOK_SECRET and secret_header != settings.WEBHOOK_SECRET:
+        return JSONResponse(status_code=403, content={"status": "forbidden"})
+
+    try:
         update_dict = await request.json()
-        update_id = update_dict.get("update_id")
+    except Exception:  # noqa: BLE001 — битый JSON подтверждаем, чтобы не было шторма
+        logger.warning("Вебхук: битый JSON")
+        return {"status": "ok"}
 
-        # Повторная доставка того же обновления — молча подтверждаем и не обрабатываем.
-        if isinstance(update_id, int) and _is_duplicate_update(update_id):
-            logger.info("Повторное обновление %s проигнорировано", update_id)
-            return {"status": "ok"}
+    update_id = update_dict.get("update_id")
+    if not isinstance(update_id, int):
+        logger.warning("Вебхук: нет update_id")
+        return {"status": "ok"}
 
-        try:
-            update = Update.model_validate(update_dict, context={"bot": bot})
-            await dp.feed_update(bot, update)
-        except Exception:
-            # Всегда отвечаем 200: иначе Telegram повторяет доставку и ответы дублируются.
-            logger.exception("Ошибка обработки обновления %s", update_id)
+    try:
+        async with async_session() as session:
+            session.add(
+                TelegramUpdate(
+                    update_id=update_id,
+                    payload=json.dumps(update_dict, ensure_ascii=False),
+                )
+            )
+            await session.commit()
+        logger.info("Вебхук: update %s поставлен в очередь", update_id)
+    except IntegrityError:
+        # Telegram повторил доставку — это нормально, отвечаем 200.
+        logger.info("Вебхук: повтор update %s проигнорирован", update_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Вебхук: не удалось сохранить update %s", update_id)
+        return JSONResponse(status_code=503, content={"status": "retry"})
+
     return {"status": "ok"}
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """request_id, JSON-лог запроса и метрики RED."""
+    request_id = request.headers.get("X-Request-ID") or uuid4().hex
+    token = request_id_var.set(request_id)
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    except Exception:
+        logger.exception("Необработанная ошибка запроса")
+        raise
+    finally:
+        duration = time.perf_counter() - started
+        route = request.scope.get("route")
+        path = getattr(route, "path", request.url.path)
+        record_request(request.method, path, status_code, duration)
+        logger.info(
+            "request",
+            extra={
+                "method": request.method,
+                "path": path,
+                "status": status_code,
+                "duration_ms": round(duration * 1000, 1),
+            },
+        )
+        request_id_var.reset(token)
+
+
+@app.get("/metrics")
+async def metrics(request: Request):
+    """Prometheus-метрики. Пустой METRICS_TOKEN — только с localhost."""
+    expected = settings.METRICS_TOKEN.strip()
+    if expected:
+        if request.headers.get("X-Metrics-Token") != expected:
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+    else:
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "localhost"):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+    return Response(content=render_metrics(), media_type="text/plain; version=0.0.4")
 
 
 @app.get("/health")

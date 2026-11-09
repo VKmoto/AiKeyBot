@@ -17,7 +17,7 @@ services:
       - ./legal:/app/legal:ro
       # Кэш APK переживает пересборку контейнера: не качаем заново каждый деплой.
       - apk-cache:/app/app/data/apk
-    # Healthcheck бьёт в /health (backend/app/main.py). По нему воркфлоу
+    # Healthcheck бьёт в /ready (backend/app/main.py). По нему воркфлоу
     # .github/workflows/deploy.yml отличает удачную выкладку от «контейнер
     # запустился, но приложение не поднялось», а `docker compose ps` показывает
     # живой сервис, а не просто созданный контейнер.
@@ -27,6 +27,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    networks:
+      - internal
+      - proxy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aikeybot-worker
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      backend:
+        condition: service_healthy
     networks:
       - internal
       - proxy

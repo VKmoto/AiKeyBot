@@ -741,18 +741,17 @@ async def speech_to_text(file: UploadFile = File(...)):
 
         with open(temp_path, "rb") as audio:
             try:
-                transcription = await ai_router.whisper_client.audio.transcriptions.create(
-                    model=settings.WHISPER_MODEL,
-                    file=audio,
+                text = await ai_router.transcribe(
+                    audio,
                     language="ru",
-                    prompt="Удали все звуки-паразиты (эээ, ну, типа). Расставь знаки препинания и подходящие эмодзи."
+                    prompt="Удали все звуки-паразиты (эээ, ну, типа). Расставь знаки препинания и подходящие эмодзи.",
                 )
-            except openai.APIStatusError as exc:
+            except AIProviderError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
                     detail=f"STT-провайдер отклонил запрос ({exc.status_code}).",
                 ) from exc
-            return SpeechToTextResponse(text=transcription.text)
+            return SpeechToTextResponse(text=text)
     finally:
         if os.path.exists(temp_path):
             try:

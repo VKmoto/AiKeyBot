@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.core.db import async_session
 from app.models.database import DeviceOrder, Payment, utcnow
-from app.services import billing
+from app.services import billing, outbox
 from app.services.payments import robokassa
 
 logger = logging.getLogger("aikeybot.payments")
@@ -81,6 +81,17 @@ async def robokassa_result(
 
             await billing.record_payment_event(
                 session, InvId, "robokassa_result", {"out_sum": OutSum}
+            )
+            await outbox.enqueue(
+                session,
+                "payment_succeeded",
+                {
+                    "invoice_id": InvId,
+                    "device_id": order.device_id,
+                    "days": order.days,
+                    "amount": str(order.amount),
+                },
+                dedupe_key=f"payment:{InvId}",
             )
             await session.commit()
             return Response(content=f"OK{InvId}", media_type="text/plain")

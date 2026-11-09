@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     AI_STT_TIMEOUT_SECONDS: float = 60.0
     #: Сколько AI-запросов одновременно пускаем к провайдеру (bulkhead).
     AI_MAX_CONCURRENCY: int = 8
+    #: Circuit breaker AI/STT: сколько подряд ошибок и сколько секунд не ходить.
+    AI_BREAKER_FAILURES: int = 5
+    AI_BREAKER_RECOVERY_SECONDS: float = 30.0
+    #: Токен для /metrics. Пусто — эндпоинт доступен только с localhost.
+    METRICS_TOKEN: str = ""
 
     # STT Whisper (OpenAI-совместимый эндпоинт, например OpenAI или Groq).
     # Если WHISPER_BASE_URL не задан — используется AI_BASE_URL (можно держать одного провайдера).

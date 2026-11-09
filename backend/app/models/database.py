@@ -273,6 +273,50 @@ class Device(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class TelegramUpdate(Base):
+    """Очередь обновлений Telegram: быстрый ack вебхука и дедупликация.
+
+    Вебхук только сохраняет update и сразу отвечает 200. Обработка идёт в
+    отдельном воркере, поэтому медленный AI-ответ не заставляет Telegram
+    повторять доставку. Уникальный ``update_id`` защищает от дублей даже после
+    рестарта и при нескольких воркерах.
+    """
+
+    __tablename__ = "telegram_updates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    update_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
+    payload: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | processing | done | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class OutboxMessage(Base):
+    """Transactional outbox: события, которые нельзя терять.
+
+    Событие пишется в той же транзакции, что и бизнес-изменение (например,
+    оплата), а отправляет его воркер. ``dedupe_key`` не даёт поставить одно и
+    то же событие дважды.
+    """
+
+    __tablename__ = "outbox_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    dedupe_key: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | processing | done | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class PaymentEvent(Base):
     """Журнал уведомлений платёжного провайдера (идемпотентность и аудит).
 

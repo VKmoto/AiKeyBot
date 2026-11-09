@@ -5,6 +5,33 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.23.0] — 2026-11-09
+
+### 🚀 Sprint 2: durable-вебхук, outbox, наблюдаемость, circuit breaker
+
+* **Вебхук Telegram** больше не обрабатывает update синхронно: сохраняет его в
+  `telegram_updates` (уникальный `update_id`) и сразу отвечает `200`. Медленный AI
+  больше не вызывает повторную доставку, дубли не обрабатываются даже после
+  рестарта.
+* **Воркер** (`python -m app.worker`, отдельный контейнер) обрабатывает обновления и
+  `outbox_messages`, возвращает застрявшие `processing` в очередь при старте,
+  делает backoff при ошибках.
+* **Transactional outbox**: событие оплаты пишется в одной транзакции с продлением
+  PRO и отправляется воркером (`payment_succeeded`, уведомление владельцу).
+* **JSON-логи** с `request_id`, `method`, `path`, `status`, `duration_ms`;
+  заголовок `X-Request-ID` возвращается клиенту.
+* **Метрики** `/metrics` в формате Prometheus: счётчики по method/path/status и
+  гистограмма длительности (p50/p95/p99 через `histogram_quantile`). Доступ по
+  `METRICS_TOKEN` или только с localhost.
+* **Circuit breaker** для AI и STT: после серии 5xx/429/таймаутов провайдер
+  временно отключается (fast fail + fallback), 4xx не открывают цепь.
+* **k6**-профиль `tools/loadtest/k6.js` для `/health` и `/status`.
+* Миграция `0002_sprint2`; тесты: вебхук/воркер/outbox, метрики, request_id,
+  circuit breaker.
+* APK — **0.18.1**, бэкенд **0.23.0**.
+
+---
+
 ## [0.22.1] — 2026-11-09
 
 ### 🔴 /ready больше не роняет деплой из-за кривого REDIS_URL

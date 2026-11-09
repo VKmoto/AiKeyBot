@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from app.core.db import async_session
 from app.main import app
-from app.models.database import Device, DeviceOrder, Payment, PaymentEvent, User, utcnow
+from app.models.database import Device, DeviceOrder, OutboxMessage, Payment, PaymentEvent, User, utcnow
 from app.services.payments import robokassa
 from tests.helpers import reset_db
 
@@ -176,4 +176,11 @@ async def test_device_order_result_extends_pro_only_once():
         events = await session.scalar(
             select(func.count()).select_from(PaymentEvent).where(PaymentEvent.invoice_id == "2001")
         )
+        outbox_rows = await session.scalar(
+            select(func.count()).select_from(OutboxMessage).where(
+                OutboxMessage.dedupe_key == "payment:2001"
+            )
+        )
     assert events == 1
+    # Уведомление об оплате поставлено в outbox один раз.
+    assert outbox_rows == 1

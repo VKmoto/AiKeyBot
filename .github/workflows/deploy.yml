@@ -95,6 +95,25 @@ jobs:
               exit 1
             fi
 
+            # Воркер обязателен: без него вебхук копит updates, но не обрабатывает.
+            worker_id="$(docker compose ps -q worker)"
+            if [ -z "${worker_id}" ]; then
+              echo "ОШИБКА: контейнер worker не создан"
+              docker compose ps
+              exit 1
+            fi
+            worker_status="unknown"
+            for _ in $(seq 1 10); do
+              worker_status="$(docker inspect -f '{{.State.Status}}' "${worker_id}" 2>/dev/null || echo unknown)"
+              [ "${worker_status}" = "running" ] && break
+              sleep 2
+            done
+            if [ "${worker_status}" != "running" ]; then
+              echo "ОШИБКА: worker не запустился (status=${worker_status}). Логи:"
+              docker compose logs --tail=60 worker
+              exit 1
+            fi
+
             # Чистим неиспользуемые образы прошлых сборок, чтобы не забивать диск VPS.
             docker image prune -f >/dev/null 2>&1 || true
 

@@ -23,6 +23,8 @@ from app.models.database import (
     Payment,
     PaymentEvent,
     PromoCode,
+    TelegramUpdate,
+    OutboxMessage,
     User,
 )
 
@@ -40,6 +42,8 @@ async def reset_db() -> None:
             KeyboardTemplate,
             BotSetting,
             PromoCode,
+            TelegramUpdate,
+            OutboxMessage,
             Payment,
             PaymentEvent,
             Booking,

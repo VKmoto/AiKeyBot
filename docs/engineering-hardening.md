@@ -119,8 +119,15 @@ circuit breaker, Testcontainers).
 | 6 | `/ready` + compose | `main.py`, `docker-compose.yml` | `/ready` = 200 при живой БД, 503 при мёртвой |
 | 7 | Redis rate limit | `services/ratelimit.py`, `api/keyboard.py` | общий счётчик для двух экземпляров; fallback в память |
 
-**Вне Sprint 1:** Telegram-дедупликация в БД, outbox, JSON-логи, метрики,
-circuit breaker, Testcontainers, рефакторинг `keyboard.py` — Sprint 2–3.
+**Вне Sprint 1:** часть закрыта в Sprint 2 (дедупликация, outbox, логи,
+метрики, circuit breaker); Testcontainers, race-тесты и рефакторинг
+`keyboard.py` — Sprint 3.
+
+**Sprint 2 — выполнен (backend 0.23.0):** durable-очередь Telegram
+(`telegram_updates`), transactional outbox + воркер, быстрый ack вебхука,
+JSON-логи с request_id, метрики RED/p50-p95-p99, circuit breaker AI/STT,
+k6-скрипт. Testcontainers и расширенные race-тесты — следующий шаг.
+
 
 ## 4. Порядок и критерии готовности
 

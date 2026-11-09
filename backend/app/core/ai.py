@@ -1,9 +1,11 @@
 import asyncio
+from functools import partial
 
 import httpx
 import openai
 from openai import AsyncOpenAI
 
+from app.core.breaker import CircuitBreaker, CircuitOpenError
 from app.core.config import settings
 
 
@@ -56,11 +58,41 @@ class AIRouter:
             else None
         )
         self._semaphore = asyncio.Semaphore(max(1, settings.AI_MAX_CONCURRENCY))
+        self.primary_breaker = CircuitBreaker(
+            "ai-primary",
+            settings.AI_BREAKER_FAILURES,
+            settings.AI_BREAKER_RECOVERY_SECONDS,
+        )
+        self.fallback_breaker = CircuitBreaker(
+            "ai-fallback",
+            settings.AI_BREAKER_FAILURES,
+            settings.AI_BREAKER_RECOVERY_SECONDS,
+        )
+        self.stt_breaker = CircuitBreaker(
+            "stt",
+            settings.AI_BREAKER_FAILURES,
+            settings.AI_BREAKER_RECOVERY_SECONDS,
+        )
 
-    async def _guarded(self, client, model, messages, reasoning_effort=None) -> str:
+    @staticmethod
+    def _count_error(exc: Exception) -> bool:
+        """4xx (кроме 429) — ошибка запроса, а не провайдера: цепь не открываем."""
+        if isinstance(exc, AIProviderError):
+            return exc.status_code == 429 or exc.status_code >= 500
+        return True
+
+    async def _guarded(self, client, model, messages, reasoning_effort=None, breaker=None) -> str:
         """Ограничивает число одновременных запросов к провайдеру (bulkhead)."""
         async with self._semaphore:
-            return await self._call(client, model, messages, reasoning_effort)
+            if breaker is None:
+                return await self._call(client, model, messages, reasoning_effort)
+            try:
+                return await breaker.call(
+                    partial(self._call, client, model, messages, reasoning_effort),
+                    count_error=self._count_error,
+                )
+            except CircuitOpenError as exc:
+                raise AIProviderError(503, f"провайдер временно отключён ({breaker.name})") from exc
 
     async def complete(self, prompt: str, system_prompt: str = "", model: str = None) -> str:
         """Вызов LLM с резервной моделью при 401/403/429/5xx у основной."""
@@ -71,7 +103,7 @@ class AIRouter:
 
         primary = model or settings.AI_DEFAULT_MODEL
         try:
-            return await self._guarded(self.client, primary, messages)
+            return await self._guarded(self.client, primary, messages, breaker=self.primary_breaker)
         except AIProviderError as exc:
             fallback_model = (settings.AI_FALLBACK_MODEL or "").strip()
             if not fallback_model or fallback_model == primary or self.fallback_client is None:
@@ -82,12 +114,35 @@ class AIRouter:
                     fallback_model,
                     messages,
                     reasoning_effort=(settings.AI_FALLBACK_REASONING_EFFORT or "").strip() or None,
+                    breaker=self.fallback_breaker,
                 )
             except AIProviderError as fallback_exc:
                 raise AIProviderError(
                     fallback_exc.status_code,
                     f"{exc.message}; fallback {fallback_model}: {fallback_exc.message}",
                 ) from fallback_exc
+
+    async def transcribe(self, audio, language: str = "ru", prompt: str = "") -> str:
+        """STT через circuit breaker и общий bulkhead; возвращает текст."""
+        async with self._semaphore:
+            try:
+                transcription = await self.stt_breaker.call(
+                    partial(
+                        self.whisper_client.audio.transcriptions.create,
+                        model=settings.WHISPER_MODEL,
+                        file=audio,
+                        language=language,
+                        prompt=prompt,
+                    ),
+                    count_error=self._count_error,
+                )
+                return transcription.text
+            except CircuitOpenError as exc:
+                raise AIProviderError(503, "STT временно отключён") from exc
+            except openai.APIStatusError as exc:
+                raise AIProviderError(exc.status_code, str(exc)) from exc
+            except openai.OpenAIError as exc:
+                raise AIProviderError(502, str(exc)) from exc
 
     async def _call(
         self,
