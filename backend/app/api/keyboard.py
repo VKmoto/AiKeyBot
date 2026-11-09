@@ -35,7 +35,7 @@ from app.models.database import (
     User,
     utcnow,
 )
-from app.services import billing, builtins, crypto, ratelimit, subscription, templates as template_service
+from app.services import ai_features, billing, builtins, crypto, ratelimit, subscription, templates as template_service
 from app.services.devices import (
     active_device_proof,
     bearer_token,
@@ -284,51 +284,29 @@ async def _ai_complete(prompt: str, system_prompt: str, model: str | None = None
 @router.post("/fix-spelling", response_model=SpellCheckResponse)
 async def fix_spelling(payload: SpellCheckRequest):
     """Проверка орфографии и пунктуации (доступно на тарифе Start)."""
-    system = (
-        "Ты — модуль проверки текста клавиатуры. Исправь только орфографические, "
-        "грамматические и пунктуационные ошибки в тексте. Сохраняй исходный тон, регистр и смысл. "
-        "Верни ТОЛЬКО исправленный текст без вступительных фраз и пояснений."
-    )
-    result = await _ai_complete(prompt=payload.text, system_prompt=system)
-    return SpellCheckResponse(original=payload.text, corrected=result.strip())
+    corrected = await ai_features.fix_spelling(payload.text, _ai_complete)
+    return SpellCheckResponse(original=payload.text, corrected=corrected)
 
 
 @router.post("/translate", response_model=TranslateResponse)
 async def translate_text(payload: TranslateRequest):
     """Базовый перевод (доступен на тарифе Start)."""
-    system = (
-        f"Ты — профессиональный переводчик. Переведи входящий текст на язык "
-        f"'{payload.target_language}'. Сохраняй смысл и эмоциональную окраску. "
-        f"Верни ТОЛЬКО перевод без лишних слов."
-    )
-    result = await _ai_complete(prompt=payload.text, system_prompt=system)
-    return TranslateResponse(original=payload.text, translated=result.strip())
+    translated = await ai_features.translate(payload.text, payload.target_language, _ai_complete)
+    return TranslateResponse(original=payload.text, translated=translated)
 
 
 @router.post("/stylize", response_model=StylizeResponse, dependencies=[Depends(require_pro)])
 async def stylize_text(payload: StylizeRequest):
     """Стилизация под Tone of Voice (тариф Pro)."""
-    system = (
-        f"Перепиши входящий текст строго в следующем стиле: '{payload.style}'. "
-        f"Сохраняй ключевые факты и смысл исходного сообщения. Верни ТОЛЬКО итоговый текст."
-    )
-    result = await _ai_complete(prompt=payload.text, system_prompt=system)
-    return StylizeResponse(original=payload.text, stylized=result.strip(), style_used=payload.style)
+    stylized = await ai_features.stylize(payload.text, payload.style, _ai_complete)
+    return StylizeResponse(original=payload.text, stylized=stylized, style_used=payload.style)
 
 
 @router.post("/smart-reply", response_model=SmartReplyResponse)
 async def smart_reply(payload: SmartReplyRequest):
     """Генерация 3 быстрых вариантов ответа нейросетью (доступно на любом тарифе)."""
-    system = (
-        "На основе входящего сообщения собеседника предложи ровно 3 кратких, естественных и вежливых варианта ответа:\n"
-        "1. Позитивный (согласие/подтверждение)\n"
-        "2. Нейтральный/уточняющий\n"
-        "3. Вежливый перенос/отказ\n"
-        "Верни каждый вариант с новой строки, без цифр и маркировки."
-    )
-    raw = await _ai_complete(prompt=payload.context_text, system_prompt=system)
-    lines = [line.strip().lstrip("-•123. ") for line in raw.strip().split("\n") if line.strip()]
-    return SmartReplyResponse(suggestions=lines[:3])
+    suggestions = await ai_features.smart_reply(payload.context_text, _ai_complete)
+    return SmartReplyResponse(suggestions=suggestions)
 
 
 @router.post("/template", response_model=TemplateResponse)
@@ -384,14 +362,8 @@ async def run_template(
         x_api_key=x_api_key, x_device_id=x_device_id, authorization=authorization
     )
 
-    answer = await _ai_complete(
-        prompt=payload.prompt.strip(),
-        system_prompt=(
-            "Ты — помощник владельца в переписке. Выполни инструкцию пользователя "
-            "и верни ТОЛЬКО готовый текст ответа: без пояснений, без кавычек и без вступлений."
-        ),
-    )
-    return TemplateResponse(command=command, text=answer.strip(), source="ai")
+    answer = await ai_features.run_prompt(payload.prompt, _ai_complete)
+    return TemplateResponse(command=command, text=answer, source="ai")
 
 
 @router.post("/templates/sync", response_model=SyncTemplatesResponse)
