@@ -97,7 +97,8 @@ AiKeyBot/
 │   │   └── versions/                 ← 0001_baseline, 0002_sprint2
 │   ├── scripts/                      ← backup/restore/verify/audit
 │   ├── tests/                        ← pytest: API, деньги, воркер, метрики
-│   ├── requirements.txt              ← production-зависимости
+│   ├── requirements.txt              ← production-зависимости (диапазоны версий)
+│   ├── requirements.lock             ← точные версии и хэши (генерирует CI)
 │   ├── requirements-dev.txt          ← тесты, Hypothesis, Testcontainers, pip-audit
 │   └── Dockerfile                    ← образ; перед стартом делает alembic upgrade
 │
@@ -116,6 +117,7 @@ AiKeyBot/
 │   ├── ci.yml                        ← backend + Android тесты, pip check, аудит
 │   ├── build-apk.yml                 ← сборка APK и GitHub Release по тегу
 │   ├── deploy.yml                    ← выкладка backend+worker на VPS
+│   ├── lockfile.yml                  ← генерирует и коммитит requirements.lock
 │   └── dependency-audit.yml          ← weekly pip-audit
 │
 ├── docker-compose.yml                ← backend + worker, сети internal/proxy
@@ -343,11 +345,37 @@ Outbox — это **транзакционная очередь**: событи�
   `contextvar`, возвращает в ответе.
 * **`/metrics`**: счётчики `aikeybot_http_requests_total{method,path,status}` и
   гистограмма `aikeybot_http_request_duration_seconds`.
+* **Очереди**: `aikeybot_queue_pending{queue,status}` и
+  `aikeybot_queue_oldest_seconds{queue}` для `telegram_updates` и
+  `outbox_messages` — видно, если worker встал или события копятся.
 * **p50/p95/p99** считаются в Prometheus через `histogram_quantile` по бакетам.
 * **Circuit breaker**: состояния Closed → Open → Half-open; после N ошибок
   быстрый отказ, затем одна пробная попытка.
 
-### 5.8. Безопасность
+### 5.8. Зависимости и lockfile
+
+Проекту нужны сторонние библиотеки (FastAPI, aiogram, SQLAlchemy…). Они описаны
+в `backend/requirements.txt` **диапазонами** («любая версия от и до»), чтобы не
+обновлять их вручную каждый день.
+
+Проблема: если завтра выйдет новая версия библиотеки, на вашей машине и на VPS
+могут оказаться **разные** версии. Поэтому есть `requirements.lock` — файл с
+**точными** версиями и хэшами всех зависимостей.
+
+* `Lockfile` workflow запускается при изменении `requirements.txt` и вручную:
+  `pip-compile --generate-hashes` обновляет lock и коммитит его.
+* CI и Docker используют lock, если в нём есть пакеты; иначе — обычный
+  `requirements.txt` (это «bootstrap», пока lock не сгенерирован).
+* `requirements-dev.txt` — только для тестов и CI, в production-образ не попадает.
+* Обновление делается в таком порядке: сначала `requirements.txt`, затем workflow
+  пересобирает lock. Руками lock не редактируют.
+* `pydantic` и `aiogram` — связанная пара: `aiogram 3.31` требует
+  `pydantic < 2.14`, поэтому Dependabot не поднимает pydantic выше.
+
+`pip-audit` ищет известные уязвимости, `pip check` — конфликты установленных
+пакетов.
+
+### 5.9. Безопасность
 
 * **Security-заголовки** на всех ответах: `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, CSP
@@ -364,7 +392,7 @@ Outbox — это **транзакционная очередь**: событи�
 * Лимиты считаются в Redis (общие для воркеров), при недоступном Redis — в памяти
   процесса; при превышении — `429` и `Retry-After`.
 
-### 5.9. Сайт и APK
+### 5.10. Сайт и APK
 
 
 Лендинг (`services/landing.py`) — HTML/CSS, собранные в Python, без CDN.
@@ -376,6 +404,22 @@ APK сервер **скачивает** из GitHub Releases (ничего не 
 Кнопка «Скачать» показывается только когда файл уже лежит на сервере.
 
 ---
+
+### 5.11. Бэкапы и эксплуатация
+
+База данных — самое ценное, что есть на сервере. `pg_dump` делает снимок базы в
+файл, из которого потом можно восстановиться.
+
+* `backend/scripts/backup_db.sh` — делает дамп `pg_dump -Fc` и хранит 14 последних.
+* `backend/scripts/verify_backup.sh` — восстанавливает дамп в **временную** базу и
+  считает ключевые таблицы. Прод при этом не трогается.
+* `backend/scripts/install_backup_timer.sh` — ставит systemd-таймер: каждый день
+  в 03:30 бэкап запускается сам.
+* `docs/runbook.md` — пошаговые действия при деплое, аварии, восстановлении и
+  откате релиза.
+
+Правило: бэкап, который ни разу не восстанавливали, нельзя считать рабочим.
+Раз в месяц прогоняйте `verify_backup.sh` по чек-листу из runbook.
 
 ## 6. Клавиатура подробно (Android, Kotlin)
 
@@ -480,7 +524,7 @@ APK сервер **скачивает** из GitHub Releases (ничего не 
 cd backend
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # или requirements.lock, если он уже сгенерирован
 cp .env.example .env             # заполнить BOT_TOKEN и AI_* при необходимости
 alembic upgrade head             # схема БД
 python -m uvicorn app.main:app --reload
@@ -510,6 +554,7 @@ docker compose up -d --build
 | `ci.yml` | pytest, flake8, `pip check`, информационный `pip-audit`, Android unit-тесты |
 | `build-apk.yml` | собирает подписанный APK и публикует GitHub Release по тегу `v*` |
 | `deploy.yml` | выкладывает backend+worker на VPS по SSH, ждёт healthy и проверяет worker |
+| `lockfile.yml` | `pip-compile --generate-hashes` → коммит `requirements.lock` |
 | `dependency-audit.yml` | weekly `pip-audit` (блокирующий) |
 
 Тесты backend:
@@ -527,6 +572,8 @@ docker compose up -d --build
 * **Эндпоинт** — конкретный адрес + метод (`POST /keyboard/stt`).
 * **DTO / Pydantic-схема** — описание полей JSON и их ограничений.
 * **Миграция** — версионированное изменение схемы БД (Alembic).
+* **Lockfile** — файл с точными версиями и хэшами зависимостей, чтобы у всех
+  были одинаковые библиотеки.
 * **Outbox** — таблица событий, которые пишутся вместе с бизнес-изменением и
   доставляются фоновым воркером.
 * **Worker** — отдельный процесс, который разбирает очереди.
@@ -535,6 +582,10 @@ docker compose up -d --build
 * **Circuit breaker** — «предохранитель»: после серии ошибок временно не ходит
   к сломанному провайдеру.
 * **Rate limit** — ограничение числа запросов за время.
+* **CORS** — правило браузера, каким сайтам разрешено читать ответы API.
+* **CSP** — Content-Security-Policy: какие скрипты/стили/картинки разрешены
+  на странице.
+* **HSTS** — требование браузеру ходить на сайт только по HTTPS.
 * **Метрика / p95** — число; p95 — значение, ниже которого укладываются 95%
   запросов.
 * **Dependency Injection (DI)** — передача зависимости снаружи (например,
@@ -558,6 +609,8 @@ docker compose up -d --build
 | схема БД | `migrations/versions/`, затем `alembic upgrade head` |
 | метрики/логи | `core/metrics.py`, `core/logging.py` |
 | провайдер AI | `.env` (`AI_*`, `WHISPER_*`) |
+| зависимости | `requirements.txt` → workflow Lockfile → `requirements.lock` |
+| бэкап/восстановление | `backend/scripts/backup_db.sh`, `verify_backup.sh`, runbook |
 | бот | `bot/bot.py` |
 | клавиатура | `keyboard/app/src/main/java/...` |
 | эксплуатация | `docs/runbook.md` |
