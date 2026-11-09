@@ -89,7 +89,7 @@ jobs:
           fi
 
       - name: Upload APK to Actions Artifacts (Скачивание из Actions)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: AiKeyBot-Keyboard-APK
           path: release-artifacts/AiKeyBot-Keyboard.apk
