@@ -4,8 +4,8 @@ from fastapi import APIRouter, Form, Response
 from sqlalchemy import select
 
 from app.core.db import async_session
-from app.models.database import Device, DeviceOrder, Payment, utcnow
-from app.services import subscription
+from app.models.database import DeviceOrder, Payment, utcnow
+from app.services import billing
 from app.services.payments import robokassa
 
 logger = logging.getLogger("aikeybot.payments")
@@ -41,13 +41,19 @@ async def robokassa_result(
         return Response(content="Bad Signature", status_code=400)
 
     async with async_session() as session:
-        result = await session.execute(select(Payment).where(Payment.invoice_id == InvId))
+        # Блокируем строку платежа/заказа: повторное уведомление не должно
+        # продлить подписку второй раз, пока первая транзакция ещё идёт.
+        result = await session.execute(
+            select(Payment).where(Payment.invoice_id == InvId).with_for_update()
+        )
         payment = result.scalar_one_or_none()
 
         if payment is None:
             # Не платёж за услугу — возможно, это подписка PRO на устройство.
             order_res = await session.execute(
-                select(DeviceOrder).where(DeviceOrder.invoice_id == InvId)
+                select(DeviceOrder)
+                .where(DeviceOrder.invoice_id == InvId)
+                .with_for_update()
             )
             order = order_res.scalar_one_or_none()
             if order is None:
@@ -67,27 +73,16 @@ async def robokassa_result(
                 order.status = "paid"
                 order.paid_at = now
                 # Подписка принадлежит устройству: продлеваем её на оплаченный срок.
-                device_res = await session.execute(
-                    select(Device).where(Device.device_id == order.device_id)
-                )
-                device = device_res.scalar_one_or_none()
-                if device is None:
-                    session.add(
-                        Device(
-                            device_id=order.device_id,
-                            pro_until=subscription.extend_until(None, order.days, now),
-                        )
-                    )
-                else:
-                    device.pro_until = subscription.extend_until(
-                        device.pro_until, order.days, now
-                    )
-                await session.commit()
+                await billing.extend_device_pro(session, order.device_id, order.days, now)
                 logger.info(
                     "Robokassa: подписка InvId=%s оплачена (+%s дней, устройство %s)",
                     InvId, order.days, order.device_id,
                 )
 
+            await billing.record_payment_event(
+                session, InvId, "robokassa_result", {"out_sum": OutSum}
+            )
+            await session.commit()
             return Response(content=f"OK{InvId}", media_type="text/plain")
 
         if not robokassa.amounts_match(OutSum, payment.amount):
@@ -99,8 +94,12 @@ async def robokassa_result(
 
         if payment.status != "paid":
             payment.status = "paid"
-            await session.commit()
             logger.info("Robokassa: платёж InvId=%s помечен как paid", InvId)
+
+        await billing.record_payment_event(
+            session, InvId, "robokassa_result", {"out_sum": OutSum}
+        )
+        await session.commit()
 
     return Response(content=f"OK{InvId}", media_type="text/plain")
 

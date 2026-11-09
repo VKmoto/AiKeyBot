@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     AI_FALLBACK_MODEL: str = "deepseek-chat"
     # Уровень рассуждений для резервной модели (low/medium/high); пусто — не передавать.
     AI_FALLBACK_REASONING_EFFORT: str = "low"
+    #: Жёсткие таймауты AI/STT: зависший провайдер не должен держать воркер.
+    AI_CONNECT_TIMEOUT_SECONDS: float = 5.0
+    AI_TIMEOUT_SECONDS: float = 30.0
+    AI_STT_TIMEOUT_SECONDS: float = 60.0
+    #: Сколько AI-запросов одновременно пускаем к провайдеру (bulkhead).
+    AI_MAX_CONCURRENCY: int = 8
 
     # STT Whisper (OpenAI-совместимый эндпоинт, например OpenAI или Groq).
     # Если WHISPER_BASE_URL не задан — используется AI_BASE_URL (можно держать одного провайдера).

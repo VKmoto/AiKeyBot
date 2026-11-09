@@ -3,11 +3,11 @@ from decimal import Decimal
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.db import async_session
 from app.main import app
-from app.models.database import Payment, User
+from app.models.database import Device, DeviceOrder, Payment, PaymentEvent, User, utcnow
 from app.services.payments import robokassa
 from tests.helpers import reset_db
 
@@ -122,3 +122,58 @@ async def test_success_and_fail_pages():
         fail = await client.get("/api/v1/payments/robokassa/fail", params={"InvId": "42"})
     assert success.status_code == 200 and "42" in success.text
     assert fail.status_code == 200 and "42" in fail.text
+
+
+async def _add_device_order(inv_id: str, days: int = 30) -> None:
+    async with async_session() as session:
+        session.add(
+            DeviceOrder(
+                invoice_id=inv_id,
+                device_id="dev-pay",
+                plan="month",
+                days=days,
+                amount=Decimal("100.00"),
+                currency="RUB",
+                status="pending",
+                claim_hash="claim-hash",
+                created_at=utcnow(),
+            )
+        )
+        await session.commit()
+
+
+async def _device_pro_until(device_id: str):
+    async with async_session() as session:
+        device = (
+            await session.execute(select(Device).where(Device.device_id == device_id))
+        ).scalar_one()
+        return device.pro_until
+
+
+@pytest.mark.asyncio
+async def test_device_order_result_extends_pro_only_once():
+    await reset_db()
+    await _add_device_order("2001")
+    out_sum = "100.00"
+    payload = {
+        "OutSum": out_sum,
+        "InvId": "2001",
+        "SignatureValue": _valid_signature("2001", out_sum),
+    }
+    async with _client() as client:
+        first = await client.post("/api/v1/payments/robokassa/result", data=payload)
+        extended_at = await _device_pro_until("dev-pay")
+        second = await client.post("/api/v1/payments/robokassa/result", data=payload)
+        after_second = await _device_pro_until("dev-pay")
+
+    assert first.status_code == second.status_code == 200
+    assert first.text == second.text == "OK2001"
+    assert extended_at is not None
+    # Повторное уведомление не должно продлить подписку второй раз.
+    assert after_second == extended_at
+
+    async with async_session() as session:
+        events = await session.scalar(
+            select(func.count()).select_from(PaymentEvent).where(PaymentEvent.invoice_id == "2001")
+        )
+    assert events == 1

@@ -32,6 +32,9 @@
    * `AI_REASONING_SUFFIX` — суффикс модели «без reasoning» (по умолчанию
      `-noreason`). Если `content` пришёл пустым, клиент один раз повторит запрос
      с этим суффиксом.
+   * `AI_TIMEOUT_SECONDS`, `AI_CONNECT_TIMEOUT_SECONDS`, `AI_STT_TIMEOUT_SECONDS` —
+     жёсткие таймауты AI и распознавания речи (по умолчанию 30/5/60 секунд).
+   * `AI_MAX_CONCURRENCY` — сколько AI-запросов одновременно пускаем (по умолчанию 8).
    * `MASTER_TELEGRAM_ID` — ваш цифровой Telegram ID (узнать можно в боте `@userinfobot`). Нужен для админ-функций бота: выдача промокодов `/promo`, переключатель `/tier`, привязка шаблонов.
    * `ROBOKASSA_*` — логин, пароли и алгоритм подписи, если проверяете оплату подписки PRO.
    * `GITHUB_REPO` — репозиторий, из последнего релиза которого сервер берёт APK для страницы
@@ -52,7 +55,13 @@
    `max_tokens` и при пустом `content` повторяет запрос с `-noreason`. Если хотите
    сразу ходить в неразмышляющую модель, задайте в `.env`:
    `AI_DEFAULT_MODEL=qwen3.6-35b-a3b-noreason` и `AI_FAST_MODEL=qwen3.6-35b-a3b-noreason`.
-5. Запустите сервер:
+5. **Миграции.** В production схему создаёт и обновляет Alembic:
+   ```bash
+   alembic upgrade head
+   ```
+   В Docker это выполняется автоматически перед стартом (`CMD` в `Dockerfile`).
+   Локально (`APP_ENV=development`) таблицы создаются сами, DROP TABLE на старте больше нет.
+6. Запустите сервер:
    ```bash
    python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```

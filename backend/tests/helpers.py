@@ -21,6 +21,7 @@ from app.models.database import (
     KeyboardTemplate,
     PairingCode,
     Payment,
+    PaymentEvent,
     PromoCode,
     User,
 )
@@ -40,6 +41,7 @@ async def reset_db() -> None:
             BotSetting,
             PromoCode,
             Payment,
+            PaymentEvent,
             Booking,
             DeviceApiKey,
             OwnerClaimCode,

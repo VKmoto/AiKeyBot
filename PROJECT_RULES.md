@@ -34,6 +34,11 @@
   * Все эндпоинты `/api/v1/keyboard/*` защищены заголовком `X-API-Key` — это **персональный ключ устройства**, который выдаётся на `POST /keyboard/register` при первом запуске. Общих ключей в сборке и на сервере нет; `POST /keyboard/register` работает без ключа и ограничен лимитом по IP.
   * **Адрес сервера зашит в приложение** (`SettingsManager.DEFAULT_SERVER_URL`) и не настраивается пользователем — смена адреса только правкой кода.
   * **Общие ключи (`SECRET_KEY`, `MASTER_DEV_KEY`) не возвращать.** Проверка тарифа идёт только по подписке устройства; `MASTER_TELEGRAM_ID` используется исключительно для админ-функций бота.
+  * **`X-Device-Id` не доверяем на слово.** Если эндпоинт принимает его отдельно от `X-API-Key`,
+    устройство из ключа обязано совпадать с переданным (иначе IDOR).
+* **Схема БД меняется только Alembic-миграцией** (`backend/migrations/`).
+  `create_all` допустим лишь в `APP_ENV=development/testing`; в production
+  `alembic upgrade head` выполняется перед стартом контейнера.
 * **Хостинг:**  
   Бэкенд деплоится на **VPS в Docker**: образ из `backend/Dockerfile`, запуск через корневой `docker-compose.yml` (Docker Compose v2, контейнер `aikeybot-backend`, сети `internal` и `proxy`). Автоматическая выкладка — воркфлоу `.github/workflows/deploy.yml` по пушу в `main` (или вручную через Actions → **Deploy to VPS**). Инфраструктура: Postgres + Redis в `~/apps/infra`, Nginx Proxy Manager в `~/apps/proxy`, приложение в `~/apps/aikeybot` с файлом `.env` (в git не хранится). Подробности — [MANUAL.md](MANUAL.md), раздел 1.2.
 

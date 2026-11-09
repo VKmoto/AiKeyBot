@@ -1,6 +1,16 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from sqlalchemy import String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, Numeric
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -261,6 +271,27 @@ class Device(Base):
     device_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     pro_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PaymentEvent(Base):
+    """Журнал уведомлений платёжного провайдера (идемпотентность и аудит).
+
+    Каждое валидное уведомление Робокассы сохраняется один раз: уникальная пара
+    ``invoice_id + event_type`` не даёт обработать повтор и оставляет след для
+    разбора спорных оплат.
+    """
+
+    __tablename__ = "payment_events"
+    __table_args__ = (
+        UniqueConstraint("invoice_id", "event_type", name="uq_payment_events_invoice_type"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[str] = mapped_column(String(128), index=True)
+    event_type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class PromoCode(Base):

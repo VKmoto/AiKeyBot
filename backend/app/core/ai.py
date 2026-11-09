@@ -1,5 +1,9 @@
+import asyncio
+
+import httpx
 import openai
 from openai import AsyncOpenAI
+
 from app.core.config import settings
 
 
@@ -14,16 +18,30 @@ class AIProviderError(RuntimeError):
 
 class AIRouter:
     def __init__(self):
+        chat_timeout = httpx.Timeout(
+            settings.AI_TIMEOUT_SECONDS,
+            connect=settings.AI_CONNECT_TIMEOUT_SECONDS,
+        )
+        stt_timeout = httpx.Timeout(
+            settings.AI_STT_TIMEOUT_SECONDS,
+            connect=settings.AI_CONNECT_TIMEOUT_SECONDS,
+        )
+        # max_retries=0: повторы делает наш код (с fallback и circuit breaker),
+        # иначе один зависший провайдер незаметно держит воркер минутами.
         self.client = AsyncOpenAI(
             api_key=settings.AI_API_KEY or "dummy-key",
-            base_url=settings.AI_BASE_URL
+            base_url=settings.AI_BASE_URL,
+            timeout=chat_timeout,
+            max_retries=0,
         )
         # STT-клиент: если отдельный WHISPER_BASE_URL не задан, используется тот же
         # провайдер/адрес, что и для чата (AI_BASE_URL), иначе ключ уходил бы на
         # OpenAI, а URL — на другого провайдера. Ключ также откатывается на AI_API_KEY.
         self.whisper_client = AsyncOpenAI(
             api_key=settings.WHISPER_API_KEY or settings.AI_API_KEY or "dummy-key",
-            base_url=settings.WHISPER_BASE_URL or settings.AI_BASE_URL
+            base_url=settings.WHISPER_BASE_URL or settings.AI_BASE_URL,
+            timeout=stt_timeout,
+            max_retries=0,
         )
         # Резервный клиент — отдельный провайдер (напрямую DeepSeek): свой URL и ключ.
         # Если ключ не задан, fallback отключён, чтобы не отправить чужой ключ.
@@ -31,10 +49,18 @@ class AIRouter:
             AsyncOpenAI(
                 api_key=settings.AI_FALLBACK_API_KEY,
                 base_url=settings.AI_FALLBACK_BASE_URL,
+                timeout=chat_timeout,
+                max_retries=0,
             )
             if settings.AI_FALLBACK_API_KEY
             else None
         )
+        self._semaphore = asyncio.Semaphore(max(1, settings.AI_MAX_CONCURRENCY))
+
+    async def _guarded(self, client, model, messages, reasoning_effort=None) -> str:
+        """Ограничивает число одновременных запросов к провайдеру (bulkhead)."""
+        async with self._semaphore:
+            return await self._call(client, model, messages, reasoning_effort)
 
     async def complete(self, prompt: str, system_prompt: str = "", model: str = None) -> str:
         """Вызов LLM с резервной моделью при 401/403/429/5xx у основной."""
@@ -45,13 +71,13 @@ class AIRouter:
 
         primary = model or settings.AI_DEFAULT_MODEL
         try:
-            return await self._call(self.client, primary, messages)
+            return await self._guarded(self.client, primary, messages)
         except AIProviderError as exc:
             fallback_model = (settings.AI_FALLBACK_MODEL or "").strip()
             if not fallback_model or fallback_model == primary or self.fallback_client is None:
                 raise
             try:
-                return await self._call(
+                return await self._guarded(
                     self.fallback_client,
                     fallback_model,
                     messages,

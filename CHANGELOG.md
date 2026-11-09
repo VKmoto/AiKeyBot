@@ -5,6 +5,35 @@
 Формат версионирования: [SemVer](https://semver.org/lang/ru/).
 
 ---
+## [0.22.0] — 2026-11-09
+
+### 🛡 Sprint 1: деньги, IDOR, миграции, таймауты, готовность
+
+Первый этап плана `docs/engineering-hardening.md`.
+
+* **Платежи.** ResultURL Робокассы блокирует строку заказа (`SELECT … FOR UPDATE`),
+  продление PRO идёт через `services/billing.py`; повтор уведомления не продлевает
+  подписку второй раз. Новый журнал `payment_events` с уникальной парой
+  `invoice_id + event_type`.
+* **Промокоды и владелец.** `promo/redeem` и `owner/claim` работают под блокировками;
+  advisory lock в Postgres не даёт двум claim создать двух владельцев.
+* **Шаблоны.** `/templates/sync` сверяет `X-Device-Id` с устройством из `X-API-Key`
+  (закрыт IDOR), замена набора — в одной транзакции, дубли команд отбрасываются.
+* **Alembic.** Baseline-миграция `0001_baseline`, `alembic upgrade head` выполняется
+  в Docker перед стартом; `create_all` остался только для development/testing,
+  `DROP TABLE` из startup убран.
+* **AI/STT.** Жёсткие таймауты (`AI_TIMEOUT_SECONDS`, `AI_STT_TIMEOUT_SECONDS`),
+  `max_retries=0`, семафор `AI_MAX_CONCURRENCY` против перегрузки провайдера.
+* **Готовность.** `/health` — liveness, `/ready` — БД + Redis + конфиг AI;
+  healthcheck compose переведён на `/ready`.
+* **Rate limit.** Redis fixed-window через Lua с fallback в память процесса;
+  лимит общий для нескольких воркеров, переживает рестарт.
+* Тесты: 144 (добавлены идемпотентность заказа, журнал событий, чужой device
+  для sync, `/ready`, fallback rate limit, таймауты и семафор AI).
+* APK — **0.18.1** (versionCode 46).
+
+---
+
 ## [0.18.1] — 2026-11-09
 
 ### ⌨️ Caps Lock, язык после символов и URL/e-mail

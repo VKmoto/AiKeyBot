@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 
 from app.core.ai import AIProviderError, ai_router
 from app.core.config import settings
@@ -35,7 +35,7 @@ from app.models.database import (
     User,
     utcnow,
 )
-from app.services import builtins, crypto, subscription
+from app.services import billing, builtins, crypto, ratelimit, subscription
 from app.services.payments import robokassa
 
 
@@ -123,7 +123,10 @@ async def owner_device_id() -> str | None:
         return devices[0] if len(devices) == 1 else None
 
 
-async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-API-Key")):
+async def verify_keyboard_access(
+    request: Request,
+    x_api_key: str | None = Header(None, alias="X-API-Key"),
+):
     """
     Авторизация запросов клавиатуры + защита от расходования AI-токенов.
 
@@ -131,17 +134,22 @@ async def verify_keyboard_access(x_api_key: str | None = Header(None, alias="X-A
     при первом запуске: он постоянный и привязан к устройству. Никаких общих ключей
     сборка больше не носит и сервер их не принимает.
     В development/testing проверки отключены для локальной отладки.
+
+    Устройство из ключа кладём в ``request.state``: эндпоинты, принимающие
+    ``X-Device-Id`` отдельно, обязаны сверить его с ключом, иначе возможен IDOR.
     """
     if settings.APP_ENV in ("development", "testing"):
         return True
 
-    if await device_id_from_key(x_api_key) is None:
+    device_id = await device_id_from_key(x_api_key)
+    if device_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверный или отсутствующий ключ устройства (X-API-Key).",
         )
+    request.state.device_id = device_id
 
-    if settings.RATE_LIMIT_ENABLED and not _rate_limit_allow(f"kb:{x_api_key}"):
+    if settings.RATE_LIMIT_ENABLED and not await ratelimit.allow(f"kb:{x_api_key}"):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Слишком много запросов. Попробуйте позже.",
@@ -548,12 +556,18 @@ async def run_template(
 
 @router.post("/templates/sync", response_model=SyncTemplatesResponse)
 async def sync_templates(
+    request: Request,
     payload: SyncTemplatesRequest,
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+    x_api_key: str | None = Header(default="", alias="X-API-Key"),
 ):
     """
     Клавиатура присылает свои шаблоны (раз в час), чтобы автоответчик мог
     использовать их в ответах ИИ. Набор устройства заменяется целиком.
+
+    Авторизация: X-API-Key обязателен (проверяет роутер), а ``X-Device-Id``
+    обязан совпадать с устройством из ключа. Иначе любой владелец ключа мог бы
+    перезаписать шаблоны чужого устройства.
     """
     device_id = (x_device_id or "").strip()
     if not device_id:
@@ -561,6 +575,19 @@ async def sync_templates(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Не передан X-Device-Id: по нему шаблоны привязываются к устройству.",
         )
+
+    caller_device = getattr(request.state, "device_id", None)
+    if settings.APP_ENV not in ("development", "testing"):
+        if caller_device is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Нужен ключ устройства (X-API-Key).",
+            )
+        if caller_device != device_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Ключ принадлежит другому устройству.",
+            )
 
     # Шаблоны принадлежат владельцу, от имени которого отвечает бот: сначала
     # смотрим связь устройства (код из бота), затем — MASTER_TELEGRAM_ID.
@@ -580,13 +607,27 @@ async def sync_templates(
 
     saved = 0
     async with async_session() as session:
+        # Блокируем ключ устройства: два параллельных sync одного устройства
+        # не должны перемешать наборы (побеждает последний, но без дублей).
+        await session.execute(
+            select(DeviceApiKey.id)
+            .where(
+                DeviceApiKey.device_id == device_id,
+                DeviceApiKey.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
         await session.execute(
             delete(KeyboardTemplate).where(KeyboardTemplate.device_id == device_id)
         )
+        seen: set[str] = set()
         for item in payload.templates:
             command = item.command.strip().lower()
             if not command.startswith("/") or len(command) > 32:
                 continue
+            if command in seen:
+                continue
+            seen.add(command)
             session.add(
                 KeyboardTemplate(
                     user_id=owner.id if owner else None,
@@ -905,7 +946,9 @@ async def redeem_promo(payload: PromoRedeemRequest):
         raise HTTPException(status_code=400, detail="Пустой промокод или device_id")
 
     async with async_session() as session:
-        result = await session.execute(select(PromoCode).where(PromoCode.code == code))
+        result = await session.execute(
+            select(PromoCode).where(PromoCode.code == code).with_for_update()
+        )
         promo = result.scalar_one_or_none()
         if promo is None:
             raise HTTPException(status_code=404, detail="Промокод не найден")
@@ -918,14 +961,7 @@ async def redeem_promo(payload: PromoRedeemRequest):
         promo.redeemed_by_device = device_id
         promo.pro_until = pro_until
 
-        device_result = await session.execute(
-            select(Device).where(Device.device_id == device_id)
-        )
-        device = device_result.scalar_one_or_none()
-        if device is None:
-            session.add(Device(device_id=device_id, pro_until=pro_until))
-        else:
-            device.pro_until = pro_until
+        await billing.set_device_pro_until(session, device_id, pro_until)
 
         token = await _issue_device_token(session, device_id)
         recovery_code = await _issue_recovery_code(session, device_id)
@@ -978,7 +1014,9 @@ async def claim_owner_device(
     now = utcnow()
     async with async_session() as session:
         res = await session.execute(
-            select(OwnerClaimCode).where(OwnerClaimCode.code_hash == subscription.hash_secret(code))
+            select(OwnerClaimCode)
+            .where(OwnerClaimCode.code_hash == subscription.hash_secret(code))
+            .with_for_update()
         )
         claim = res.scalar_one_or_none()
         if claim is None:
@@ -988,8 +1026,12 @@ async def claim_owner_device(
         if claim.expires_at < now:
             raise HTTPException(status_code=status.HTTP_410_GONE, detail="Код истёк.")
 
-        # Владелец один: заменяем прежнюю запись, чтобы не было гонки.
-        existing = await session.execute(select(OwnerDevice))
+        # Владелец один: сериализуем замену advisory-локом (Postgres) и
+        # блокировкой строк, чтобы два одновременных claim не создали двух владельцев.
+        bind = session.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            await session.execute(text("SELECT pg_advisory_xact_lock(918273645)"))
+        existing = await session.execute(select(OwnerDevice).with_for_update())
         for row in existing.scalars().all():
             await session.delete(row)
         session.add(OwnerDevice(device_id=caller_device))

@@ -6,7 +6,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from aiogram.types import Update
 from app.core.config import settings
-from app.core.db import init_db
+from sqlalchemy import text
+
+from app.core.db import engine, init_db
 from app.bot.bot import bot, dp
 from app.api.keyboard import public_router as keyboard_public_router
 from app.api.keyboard import router as keyboard_router
@@ -78,7 +80,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.21.1",
+    version="0.22.0",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )
@@ -118,4 +120,47 @@ async def telegram_webhook(request: Request):
 
 @app.get("/health")
 async def health_check():
+    """Liveness: процесс жив. Не проверяет зависимости — для этого /ready."""
     return {"status": "ok", "env": settings.APP_ENV}
+
+
+@app.get("/ready")
+async def readiness_check():
+    """Readiness: БД отвечает, Redis (если настроен) доступен, AI сконфигурирован."""
+    checks: dict[str, str] = {}
+    healthy = True
+
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception:  # noqa: BLE001 — readiness должна вернуть 503, а не 500
+        logger.exception("Readiness: база данных недоступна")
+        checks["database"] = "error"
+        healthy = False
+
+    if settings.redis_url.strip():
+        try:
+            from redis.asyncio import Redis
+
+            client = Redis.from_url(
+                settings.redis_url,
+                socket_connect_timeout=0.5,
+                socket_timeout=0.5,
+            )
+            try:
+                await client.ping()
+                checks["redis"] = "ok"
+            finally:
+                await client.aclose()
+        except Exception:  # noqa: BLE001
+            logger.exception("Readiness: Redis недоступен")
+            checks["redis"] = "error"
+            healthy = False
+    else:
+        checks["redis"] = "disabled"
+
+    checks["ai"] = "ok" if settings.AI_API_KEY else "not_configured"
+
+    payload = {"status": "ok" if healthy else "error", "checks": checks}
+    return JSONResponse(status_code=200 if healthy else 503, content=payload)

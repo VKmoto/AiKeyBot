@@ -537,3 +537,28 @@ async def test_prompt_template_with_cyrillic_command(monkeypatch):
     assert response.json()["command"] == "/погода"
     assert response.json()["source"] == "ai"
     assert captured["prompt"] == "Опиши погоду"
+
+
+@pytest.mark.asyncio
+async def test_templates_sync_rejects_foreign_device_with_valid_key(monkeypatch):
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    await reset_db()
+    kb.clear_auth_caches()
+    key = await issue_device_key("device-a")
+
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers={"X-API-Key": key, "X-Device-Id": "device-b"},
+            json={"templates": [{"command": "/x", "text": "x", "is_prompt": False}]},
+        )
+        own = await client.post(
+            "/api/v1/keyboard/templates/sync",
+            headers={"X-API-Key": key, "X-Device-Id": "device-a"},
+            json={"templates": [{"command": "/x", "text": "x", "is_prompt": False}]},
+        )
+
+    assert response.status_code == 403
+    assert "другому устройству" in response.json()["detail"]
+    assert own.status_code == 200
