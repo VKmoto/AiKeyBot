@@ -82,6 +82,12 @@ h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.14; margin: 0 0 16px; let
 .guide-link { font-size: 15px; color: var(--accent); align-self: center; font-weight: 600; }
 .legal-index { columns: 2; gap: 24px; padding-left: 20px; }
 .legal-index li { margin-bottom: 8px; break-inside: avoid; }
+.data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.data-list { padding-left: 20px; margin: 14px 0; }
+.data-list li { margin-bottom: 6px; }
+.data-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+.data-table th, .data-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.data-table th { color: var(--muted); font-weight: 600; }
 @media (max-width: 700px) { .legal-index { columns: 1; } }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
 .device {
@@ -437,8 +443,8 @@ def render_legal(title: str, body_html: str) -> str:
     )
 
 
-def render_legal_index(items: list[tuple[str, str]]) -> str:
-    """Индекс документов: список ссылок «название → URL»."""
+def render_legal_index(items: list[tuple[str, str]], extra_body: str = "") -> str:
+    """Индекс документов: список ссылок и дополнительный блок (словари)."""
     rows = "".join(
         f'<li><a href="/legal/{html.escape(slug, quote=True)}">{html.escape(title)}</a></li>'
         for slug, title in items
@@ -447,6 +453,7 @@ def render_legal_index(items: list[tuple[str, str]]) -> str:
         "<h1>Правовая информация</h1>"
         "<p>Документы, которые действуют для приложения AiKeyBot, сайта и Telegram-бота.</p>"
         f'<ul class="legal-index">{rows}</ul>'
+        f"{extra_body}"
     )
     return render_legal("Правовая информация AiKeyBot", body)
 

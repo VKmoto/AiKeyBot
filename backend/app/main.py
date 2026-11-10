@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AiKeyBot Gateway",
-    version="0.28.0",
+    version="0.28.1",
     description="Unified API Gateway for Android Keyboard and Telegram Business Secretary Bot",
     lifespan=lifespan
 )

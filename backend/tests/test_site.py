@@ -171,6 +171,36 @@ async def test_legal_index_lists_documents():
     assert "Правовая информация" in response.text
     assert "privacy-policy" in response.text
     assert "terms-of-use" in response.text
+    assert "Языковые данные и лицензии" in response.text
+    assert "/legal/dictionaries" in response.text
+
+
+@pytest.mark.asyncio
+async def test_dictionary_file_is_public():
+    async with _client() as client:
+        response = await client.get("/legal/dictionaries/dictionary_forms.txt")
+
+    assert response.status_code == 200
+    assert "правки" in response.text
+
+
+@pytest.mark.asyncio
+async def test_unknown_dictionary_file_returns_404():
+    async with _client() as client:
+        response = await client.get("/legal/dictionaries/passwd")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_dictionary_page_lists_files_and_licenses():
+    async with _client() as client:
+        response = await client.get("/legal/dictionaries")
+
+    assert response.status_code == 200
+    assert "Словари и лицензии" in response.text
+    assert "dictionary_forms.txt" in response.text
+    assert "third-party-notices" in response.text
 
 
 @pytest.mark.asyncio
@@ -181,6 +211,16 @@ async def test_privacy_policy_is_served():
     assert response.status_code == 200
     assert "Политика конфиденциальности" in response.text
     assert "152-ФЗ" in response.text
+
+
+@pytest.mark.asyncio
+async def test_third_party_notices_is_served():
+    async with _client() as client:
+        response = await client.get("/legal/third-party-notices")
+
+    assert response.status_code == 200
+    assert "CC BY-SA" in response.text
+    assert "OpenCorpora" in response.text
 
 
 @pytest.mark.asyncio

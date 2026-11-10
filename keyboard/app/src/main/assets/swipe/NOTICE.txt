@@ -10,5 +10,6 @@ https://opencorpora.org / https://github.com/no-plagiarism/pymorphy3
 Word bigrams: Leipzig Corpora Collection, rus_news_2020_10K, CC BY 4.0
 https://wortschatz.uni-leipzig.de/en/download/Russian
 
-Derived dictionary and n-grams are distributed under CC BY-SA; see
-THIRD_PARTY_NOTICES.md in the repository. No Gboard data is used.
+Derived dictionary and n-grams are distributed under CC BY-SA; public copy:
+https://aikeybot.ru/legal/dictionaries
+See THIRD_PARTY_NOTICES.md in the repository. No Gboard data is used.

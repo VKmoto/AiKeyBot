@@ -1,6 +1,7 @@
 """Страница продукта, инструкция и раздача APK с нашего сервера."""
 from __future__ import annotations
 
+import html
 import logging
 from pathlib import Path
 
@@ -71,6 +72,18 @@ LEGAL_DOCS: dict[str, tuple[str, str]] = {
     "consent-personal-data": ("consent-personal-data.md", "Согласие на обработку персональных данных"),
     "payment-refund": ("payment-refund.md", "Оплата, подписка и возврат"),
     "ai-notice": ("ai-notice.md", "Использование искусственного интеллекта"),
+    "third-party-notices": ("third-party-notices.md", "Языковые данные и лицензии"),
+}
+
+#: Файлы словарей, которые можно скачать с /legal/dictionaries.
+DICTIONARY_FILES: dict[str, str] = {
+    "dictionary.txt": "Частотный словарь (FrequencyWords, CC BY-SA 4.0)",
+    "dictionary_forms.txt": "Словоформы OpenCorpora (CC BY-SA 3.0)",
+    "char_3grams.txt": "Символьные 3-граммы",
+    "char_4grams.txt": "Символьные 4-граммы",
+    "char_5grams.txt": "Символьные 5-граммы",
+    "bigrams.txt": "Биграммы Leipzig (CC BY 4.0)",
+    "NOTICE.txt": "Краткие уведомления об источниках",
 }
 
 
@@ -92,11 +105,116 @@ def legal_dir() -> Path | None:
     return None
 
 
+def dictionary_dir() -> Path | None:
+    """Ищем каталог языковых данных: настройка, volume, репозиторий."""
+    candidates: list[Path] = []
+    if settings.DICTIONARY_DIR.strip():
+        candidates.append(Path(settings.DICTIONARY_DIR.strip()))
+    candidates.extend(
+        [
+            Path("/app/keyboard_assets/swipe"),
+            Path(__file__).resolve().parents[3] / "keyboard" / "app" / "src" / "main" / "assets" / "swipe",
+            Path.cwd() / "keyboard" / "app" / "src" / "main" / "assets" / "swipe",
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _dictionary_rows() -> list[tuple[str, str, int, str]]:
+    directory = dictionary_dir()
+    rows: list[tuple[str, str, int, str]] = []
+    for filename, description in DICTIONARY_FILES.items():
+        path = (directory / filename) if directory is not None else None
+        if path is not None and path.is_file():
+            rows.append((filename, description, path.stat().st_size, f"/legal/dictionaries/{filename}"))
+    return rows
+
+
+def _human_size(size: int) -> str:
+    if size >= 1024 * 1024:
+        return f"{size / (1024 * 1024):.1f} МБ"
+    if size >= 1024:
+        return f"{size / 1024:.0f} КБ"
+    return f"{size} Б"
+
+
+def _dictionary_block() -> str:
+    rows = _dictionary_rows()
+    if rows:
+        cards = "".join(
+            f'<li><a href="{html.escape(url, quote=True)}" download>{html.escape(filename)}</a>'
+            f' — {html.escape(description)} <span class="meta">({_human_size(size)})</span></li>'
+            for filename, description, size, url in rows
+        )
+        files = f'<ul class="data-list">{cards}</ul>'
+    else:
+        files = '<p class="meta">Файлы словарей временно недоступны.</p>'
+    return (
+        '<h2>Языковые данные и лицензии</h2>'
+        '<p class="sub">Русский словарь, словоформы и n-граммы собраны из открытых '
+        'источников. Gboard-данные не используются.</p>'
+        '<div class="data-grid">'
+        '<div class="card"><h3>Словарь и словоформы</h3>'
+        '<p>68 624 частотных слова FrequencyWords и 255 083 словоформы OpenCorpora. '
+        'Лицензии: CC BY-SA 4.0 и CC BY-SA 3.0.</p></div>'
+        '<div class="card"><h3>N-граммы</h3>'
+        '<p>Символьные 3–5-граммы для ранжирования исправлений и биграммы Leipzig '
+        'для подсказки следующего слова. Лицензия корпуса: CC BY 4.0.</p></div>'
+        '<div class="card"><h3>Атрибуция</h3>'
+        '<p><a href="/legal/third-party-notices">Полные уведомления и ссылки на источники</a>. '
+        'Производные данные распространяются под CC BY-SA.</p></div>'
+        '</div>'
+        f'{files}'
+    )
+
+
+@router.get("/legal/dictionaries", response_class=HTMLResponse, include_in_schema=False)
+async def legal_dictionaries() -> HTMLResponse:
+    """Страница со словарями и лицензиями для публичного доступа."""
+    rows = _dictionary_rows()
+    table_rows = "".join(
+        f'<tr><td><a href="{html.escape(url, quote=True)}" download>{html.escape(filename)}</a></td>'
+        f'<td>{html.escape(description)}</td><td>{_human_size(size)}</td></tr>'
+        for filename, description, size, url in rows
+    )
+    if not table_rows:
+        body = "<p>Файлы словарей временно недоступны.</p>"
+    else:
+        body = (
+            '<h1>Словари и лицензии</h1>'
+            '<p>Эти файлы используются клавиатурой AiKeyBot. Производные данные '
+            'доступны по лицензиям CC BY-SA; тексты и ссылки — в '
+            '<a href="/legal/third-party-notices">уведомлениях</a>.</p>'
+            '<table class="data-table"><thead><tr><th>Файл</th><th>Описание</th>'
+            f'<th>Размер</th></tr></thead><tbody>{table_rows}</tbody></table>'
+        )
+    return HTMLResponse(landing.render_legal("Словари и лицензии AiKeyBot", body))
+
+
+@router.get(
+    "/legal/dictionaries/{filename}",
+    include_in_schema=False,
+    dependencies=[Depends(security.rate_limit("legal_dictionary", 30))],
+)
+async def legal_dictionary_file(filename: str):
+    """Отдаёт только файлы из allowlist; защита от path traversal."""
+    if filename not in DICTIONARY_FILES:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Файл не найден")
+    directory = dictionary_dir()
+    path = (directory / filename) if directory is not None else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Файл не найден")
+    return FileResponse(path, media_type="text/plain; charset=utf-8", filename=filename)
+
+
 @router.get("/legal", response_class=HTMLResponse, include_in_schema=False)
 async def legal_index() -> HTMLResponse:
     """Индекс юридических документов."""
     items = [(slug, title) for slug, (_, title) in LEGAL_DOCS.items()]
-    return HTMLResponse(landing.render_legal_index(items))
+    return HTMLResponse(landing.render_legal_index(items, extra_body=_dictionary_block()))
 
 
 @router.get("/legal/{slug}", response_class=HTMLResponse, include_in_schema=False)

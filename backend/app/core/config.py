@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     GUIDE_PATH: str = ""
     #: Каталог юридических документов; пусто — /app/legal или legal/ рядом с репозиторием.
     LEGAL_DIR: str = ""
+    #: Каталог языковых данных для /legal/dictionaries; пусто — volume или репозиторий.
+    DICTIONARY_DIR: str = ""
     #: Ссылка на страницу приложения в RuStore (основной канал). Пусто — «скоро в RuStore».
     RU_STORE_URL: str = ""
     #: Как часто сервер сам перепроверяет и обновляет APK (часы).
