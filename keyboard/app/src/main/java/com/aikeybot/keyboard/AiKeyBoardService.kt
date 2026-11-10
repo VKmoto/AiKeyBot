@@ -134,9 +134,6 @@ class AiKeyBoardService : InputMethodService(),
     // Мягкая автозамена: слово с опечаткой и его исправление для ленты подсказок.
     private data class TypoFix(val original: String, val corrected: String, val boundary: Char)
     private var pendingTypo: TypoFix? = null
-    //: Предложение «исправить через AI», когда словарь не дал кандидата.
-    private var pendingAiFix: TypoFix? = null
-    private val aiFixChip = "✨ AI"
     // Ввод в собственные настройки: подсказки и выбор источников не нужны.
     private var isOwnAppInput = false
     // Приложение, в котором сейчас идёт ввод: для памяти «приложение -> язык».
@@ -1090,7 +1087,6 @@ class AiKeyBoardService : InputMethodService(),
             // Язык без словаря: подсказок и автозамены нет, пока пакет не скачан.
             lastSuggestionPrefix = prefix
             pendingTypo = null
-            pendingAiFix = null
             suggestions.value = emptyList()
             return
         }
@@ -1099,30 +1095,15 @@ class AiKeyBoardService : InputMethodService(),
         if (prefix.isEmpty()) {
             lastSuggestionPrefix = prefix
             pendingTypo = null
-            pendingAiFix = null
             val typo = correctionCandidate(predictor)
-            if (typo != null) {
-                pendingTypo = typo
-                suggestions.value = listOf(typo.corrected)
-                return
-            }
-            // Словарь ничего не предложил — даём кнопку AI-исправления
-            // (только если автозамена включена).
-            val boundaryWord = if (settingsManager.isAutocorrectEnabled) lastBoundaryWord() else null
-            val needsAiFix = boundaryWord != null && !predictor.isKnown(boundaryWord.first)
-            if (boundaryWord != null && needsAiFix) {
-                pendingAiFix = TypoFix(boundaryWord.first, aiFixChip, boundaryWord.second)
-                suggestions.value = listOf(aiFixChip)
-            } else {
-                suggestions.value = emptyList()
-            }
+            pendingTypo = typo
+            suggestions.value = listOfNotNull(typo?.corrected)
             return
         }
         // Не пересчитываем подсказки, если слово не изменилось (курсор внутри слова).
         if (prefix == lastSuggestionPrefix) return
         lastSuggestionPrefix = prefix
         pendingTypo = null
-        pendingAiFix = null
 
         val suggestionsNow = predictor.suggest(prefix, 4).toMutableList()
 
@@ -1133,25 +1114,9 @@ class AiKeyBoardService : InputMethodService(),
                 pendingTypo = TypoFix(prefix, corrected, '\u0000')
                 suggestionsNow.removeAll { it.equals(corrected, ignoreCase = true) }
                 suggestionsNow.add(0, corrected)
-            } else if (suggestionsNow.isEmpty() && settingsManager.isAutocorrectEnabled &&
-                !predictor.isKnown(prefix)
-            ) {
-                // Словарь не знает слово и не дал подсказок — предлагаем AI.
-                pendingAiFix = TypoFix(prefix, aiFixChip, '\u0000')
-                suggestionsNow.add(aiFixChip)
             }
         }
         suggestions.value = suggestionsNow
-    }
-
-    /** Последнее слово перед пробелом/пунктуацией (если оно достаточно длинное). */
-    private fun lastBoundaryWord(): Pair<String, Char>? {
-        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return null
-        if (before.length < 2) return null
-        val boundary = before.last()
-        if (!boundary.isWhitespace() && boundary !in ".!?,;:") return null
-        val word = before.dropLast(1).takeLastWhile { it.isLetter() }
-        return if (word.length >= 3) word to boundary else null
     }
 
     /**
@@ -1243,13 +1208,6 @@ class AiKeyBoardService : InputMethodService(),
     /** Подставляет слово-подсказку вместо набранного префикса. */
     private fun applySuggestion(word: String) {
         val ic = currentInputConnection ?: return
-        if (word == aiFixChip) {
-            pendingAiFix?.let { applyAiFix(it) }
-            pendingAiFix = null
-            pendingTypo = null
-            suggestions.value = emptyList()
-            return
-        }
         // Нажали предложенное исправление опечатки — меняем слово целиком.
         val typo = pendingTypo
         if (typo != null && typo.corrected == word) {
@@ -1269,30 +1227,6 @@ class AiKeyBoardService : InputMethodService(),
         ic.commitText("$word ", 1)
         suggestions.value = emptyList()
         updateInputSnippet()
-    }
-
-    /** AI-исправление слова, когда локальный словарь не дал кандидата. */
-    private fun applyAiFix(fix: TypoFix) {
-        val target = fix.original.trim()
-        if (target.length < 2) return
-        serviceScope.launch {
-            ApiClient.fixSpelling(target)
-                .onSuccess { corrected ->
-                    val ic = currentInputConnection ?: return@onSuccess
-                    val boundaryLength = if (fix.boundary == '\u0000') 0 else 1
-                    ic.deleteSurroundingText(target.length + boundaryLength, 0)
-                    val suffix = if (fix.boundary == '\u0000') " " else fix.boundary.toString()
-                    ic.commitText("${corrected.trim()}$suffix", 1)
-                    updateInputSnippet()
-                }
-                .onFailure { error ->
-                    Toast.makeText(
-                        this@AiKeyBoardService,
-                        UiStrings.aiError(error.message),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-        }
     }
 
     private fun checkClipboard() {
