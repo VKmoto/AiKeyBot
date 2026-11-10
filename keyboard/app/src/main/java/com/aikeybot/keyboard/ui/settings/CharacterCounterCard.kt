@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aikeybot.keyboard.data.SettingsManager
+import com.aikeybot.keyboard.ui.LiteraryMilestone
+import com.aikeybot.keyboard.ui.UiStrings
 import com.aikeybot.keyboard.ui.theme.*
 
 /**
@@ -22,24 +24,11 @@ import com.aikeybot.keyboard.ui.theme.*
  * количеству знаков в книге (с пробелами). Точные издания отличаются, поэтому
  * в подписи стоит «≈».
  */
-private data class Milestone(val at: Long, val title: String)
+private fun milestoneFor(total: Long, milestones: List<LiteraryMilestone>): LiteraryMilestone =
+    milestones.last { total >= it.at }
 
-private val MILESTONES = listOf(
-    Milestone(0, "Чистый лист"),
-    Milestone(10_000, "Сказка о рыбаке и рыбке"),
-    Milestone(50_000, "Муму"),
-    Milestone(165_000, "Евгений Онегин"),
-    Milestone(210_000, "Капитанская дочка"),
-    Milestone(749_000, "Мастер и Маргарита"),
-    Milestone(1_070_000, "Преступление и наказание"),
-    Milestone(2_967_000, "Война и мир"),
-)
-
-private fun milestoneFor(total: Long): Milestone =
-    MILESTONES.last { total >= it.at }
-
-private fun nextMilestone(total: Long): Milestone? =
-    MILESTONES.firstOrNull { it.at > total }
+private fun nextMilestone(total: Long, milestones: List<LiteraryMilestone>): LiteraryMilestone? =
+    milestones.firstOrNull { it.at > total }
 
 private fun formatted(total: Long): String =
     total.toString().reversed().chunked(3).joinToString(" ").reversed()
@@ -49,12 +38,13 @@ fun CharacterCounterCard(settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText
     var total by remember { mutableStateOf(settingsManager.typedChars) }
+    val milestones = remember { UiStrings.literaryMilestones }
 
     // Экран настроек открывается поверх клавиатуры — обновляем число при входе.
     LaunchedEffect(Unit) { total = settingsManager.typedChars }
 
-    val current = milestoneFor(total)
-    val next = nextMilestone(total)
+    val current = milestoneFor(total, milestones)
+    val next = nextMilestone(total, milestones)
     val progress = if (next == null || next.at == current.at) 1f else
         ((total - current.at).toFloat() / (next.at - current.at).toFloat()).coerceIn(0f, 1f)
 
@@ -69,7 +59,7 @@ fun CharacterCounterCard(settingsManager: SettingsManager, isDark: Boolean) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🖨 Пишущая машинка", fontSize = 12.sp, color = textColor.copy(alpha = 0.65f))
+                Text(UiStrings.counterTitle, fontSize = 12.sp, color = textColor.copy(alpha = 0.65f))
                 Text("📖", fontSize = 20.sp)
             }
 
@@ -82,7 +72,7 @@ fun CharacterCounterCard(settingsManager: SettingsManager, isDark: Boolean) {
             )
 
             Text(
-                text = "${formatted(total)} символов. Это ~${total / 1800} страниц книги; машинка не устала.",
+                text = UiStrings.counterSummary(formatted(total), total / 1800),
                 fontSize = 12.sp,
                 color = textColor.copy(alpha = 0.8f)
             )
@@ -104,17 +94,19 @@ fun CharacterCounterCard(settingsManager: SettingsManager, isDark: Boolean) {
 
             Text(
                 text = if (next == null) {
-                    "Вы перепечатали «Войну и мир». Дальше — только бессмертие."
+                    UiStrings.counterMax
                 } else {
-                    "До «${next.title}» осталось ${formatted(next.at - total)} символов"
+                    UiStrings.counterNext(next.title, formatted(next.at - total))
                 },
                 fontSize = 10.sp,
                 color = textColor.copy(alpha = 0.55f)
             )
 
             Text(
-                text = "Ступень: «${current.title}»" +
-                    if (current.at > 0) " · ≈${formatted(current.at)}" else "",
+                text = UiStrings.counterStep(
+                    current.title,
+                    if (current.at > 0) formatted(current.at) else null
+                ),
                 fontSize = 10.sp,
                 color = textColor.copy(alpha = 0.5f)
             )

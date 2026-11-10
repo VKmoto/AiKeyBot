@@ -4,6 +4,9 @@ import com.aikeybot.keyboard.data.CustomStyles
 import com.aikeybot.keyboard.data.Templates
 import java.util.Locale
 
+/** Ступень литературного счётчика: порог и название книги. */
+data class LiteraryMilestone(val at: Long, val title: String)
+
 /**
  * Все строки интерфейса в одном месте.
  * Пока два языка: русский (по умолчанию) и английский — выбор по системной локали.
@@ -107,6 +110,46 @@ object UiStrings {
     val messageCaptureHint get() = tr(
         "Читать входящие в Telegram, VK и других мессенджерах, чтобы предлагать ответы. Выключите — клавиатура не будет читать переписку.",
         "Read incoming messages in Telegram, VK and other messengers to suggest replies. Turn off and the keyboard will not read your chats."
+    )
+
+    // ---------- Счётчик символов и литературные ступени ----------
+    val counterTitle get() = tr("🖨 Пишущая машинка", "🖨 Typewriter")
+
+    /** Книги по возрастанию объёма (примерно, с пробелами/иероглифами). */
+    val literaryMilestones: List<LiteraryMilestone>
+        get() = listOf(
+            LiteraryMilestone(0, tr("Чистый лист", "Blank page")),
+            LiteraryMilestone(5_000, tr("Дао дэ цзин", "Tao Te Ching")),
+            LiteraryMilestone(10_000, tr("Сказка о рыбаке и рыбке", "The Tale of the Fisherman and the Fish")),
+            LiteraryMilestone(30_000, tr("Маленький принц", "The Little Prince")),
+            LiteraryMilestone(50_000, tr("Муму", "Mumu")),
+            LiteraryMilestone(165_000, tr("Евгений Онегин", "Eugene Onegin")),
+            LiteraryMilestone(210_000, tr("Капитанская дочка", "The Captain's Daughter")),
+            LiteraryMilestone(730_000, tr("Сон в красном тереме", "Dream of the Red Chamber")),
+            LiteraryMilestone(749_000, tr("Мастер и Маргарита", "The Master and Margarita")),
+            LiteraryMilestone(1_070_000, tr("Преступление и наказание", "Crime and Punishment")),
+            LiteraryMilestone(1_200_000, tr("Дон Кихот", "Don Quixote")),
+            LiteraryMilestone(2_967_000, tr("Война и мир", "War and Peace")),
+        )
+
+    fun counterSummary(total: String, pages: Long): String = tr(
+        "$total символов. Это ~$pages страниц книги; машинка не устала.",
+        "$total characters. That's ~$pages book pages; the typewriter isn't tired."
+    )
+
+    fun counterNext(title: String, remaining: String): String = tr(
+        "До «$title» осталось $remaining символов",
+        "$remaining characters to go until “$title”"
+    )
+
+    val counterMax get() = tr(
+        "Вы перепечатали «Войну и мир». Дальше — только бессмертие.",
+        "You have retyped War and Peace. Only immortality remains."
+    )
+
+    fun counterStep(title: String, count: String?): String = tr(
+        if (count == null) "Ступень: «$title»" else "Ступень: «$title» · ≈$count",
+        if (count == null) "Level: “$title”" else "Level: “$title” · ≈$count"
     )
 
     // ---------- Верхняя лента ----------
