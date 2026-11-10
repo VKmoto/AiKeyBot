@@ -255,6 +255,9 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
             )
             }
 
+            // Счётчик набранных символов: шутливая игра сразу под тарифом.
+            CharacterCounterCard(settingsManager = settingsManager, isDark = isDark)
+
             // БЛОК 2: СИСТЕМНАЯ ИНТЕГРАЦИЯ
             // Показываем только то, что ещё не включено: включённое — не шумит.
             // Если пользователь отозвал разрешение, шаг возвращается с предупреждением.

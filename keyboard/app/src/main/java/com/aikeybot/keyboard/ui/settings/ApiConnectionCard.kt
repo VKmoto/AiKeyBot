@@ -43,6 +43,7 @@ fun ApiConnectionCard(
 
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
     var statusText by remember { mutableStateOf(UiStrings.checking) }
+    var isCheckingConnection by remember { mutableStateOf(false) }
     var aiMessage by remember { mutableStateOf<String?>(null) }
     var isCheckingAi by remember { mutableStateOf(false) }
     var promoCode by remember { mutableStateOf("") }
@@ -72,37 +73,53 @@ fun ApiConnectionCard(
         }
     }
 
-    suspend fun runStatusCheck() {
-        // Первый запуск или ключ отвергнут сервером — получаем персональный ключ.
-        if (settingsManager.apiKey.isBlank() || ApiClient.apiKeyInvalid) {
-            ApiClient.apiKeyInvalid = false
-            registerFreshKey()
+    suspend fun runStatusCheck(showToast: Boolean = false) {
+        if (isCheckingConnection) return
+        isCheckingConnection = true
+        statusText = UiStrings.checking
+        if (showToast) {
+            Toast.makeText(context, UiStrings.checking, Toast.LENGTH_SHORT).show()
         }
-        configureApi()
-
-        val first = ApiClient.checkStatus()
-        val status = first.getOrNull()
-        if (status != null) {
-            applyStatus(status)
-            return
-        }
-
-        val error = first.exceptionOrNull()
-        if (error is ApiException && error.code == 401) {
-            // Ключ не принят (например, после смены схемы авторизации): берём новый.
-            registerFreshKey()
+        try {
+            // Первый запуск или ключ отвергнут сервером — получаем персональный ключ.
+            if (settingsManager.apiKey.isBlank() || ApiClient.apiKeyInvalid) {
+                ApiClient.apiKeyInvalid = false
+                registerFreshKey()
+            }
             configureApi()
-            ApiClient.checkStatus()
-                .onSuccess { applyStatus(it) }
-                .onFailure { failure ->
-                    statusOk = false
-                    statusText = describeConnectionError(failure)
-                }
-            return
-        }
 
-        statusOk = false
-        statusText = describeConnectionError(error ?: IllegalStateException())
+            val first = ApiClient.checkStatus()
+            val status = first.getOrNull()
+            if (status != null) {
+                applyStatus(status)
+                if (showToast) Toast.makeText(context, statusText, Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val error = first.exceptionOrNull()
+            if (error is ApiException && error.code == 401) {
+                // Ключ не принят (например, после смены схемы авторизации): берём новый.
+                registerFreshKey()
+                configureApi()
+                ApiClient.checkStatus()
+                    .onSuccess {
+                        applyStatus(it)
+                        if (showToast) Toast.makeText(context, statusText, Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure { failure ->
+                        statusOk = false
+                        statusText = describeConnectionError(failure)
+                        if (showToast) Toast.makeText(context, statusText, Toast.LENGTH_LONG).show()
+                    }
+                return
+            }
+
+            statusOk = false
+            statusText = describeConnectionError(error ?: IllegalStateException())
+            if (showToast) Toast.makeText(context, statusText, Toast.LENGTH_LONG).show()
+        } finally {
+            isCheckingConnection = false
+        }
     }
 
     LaunchedEffect(Unit) { runStatusCheck() }
@@ -146,10 +163,14 @@ fun ApiConnectionCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
-                    onClick = { scope.launch { runStatusCheck() } },
+                    onClick = { scope.launch { runStatusCheck(showToast = true) } },
+                    enabled = !isCheckingConnection,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) {
-                    Text(UiStrings.checkConnection, fontSize = 12.sp)
+                    Text(
+                        if (isCheckingConnection) UiStrings.checking else UiStrings.checkConnection,
+                        fontSize = 12.sp
+                    )
                 }
                 TextButton(
                     onClick = {

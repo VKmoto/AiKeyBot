@@ -34,6 +34,7 @@ class SettingsManager(context: Context) {
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
+        private const val KEY_COUNTER_STYLE = "counter_style"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
         private const val KEY_APP_LANGUAGES = "app_languages"
@@ -387,4 +388,25 @@ class SettingsManager(context: Context) {
             val safe = value.takeIf { it.isNotEmpty() } ?: DEFAULT_LANGUAGES
             prefs.edit().putStringSet(KEY_ENABLED_LANGUAGES, safe).apply()
         }
+
+    /** Сколько символов набрано на этом устройстве (счётчик в настройках). */
+    val typedChars: Long
+        get() = TypedCharacterStore.read(appContext)
+
+    fun addTypedChars(count: Int) {
+        if (count > 0) TypedCharacterStore.add(appContext, count)
+    }
+
+    fun resetTypedChars() {
+        TypedCharacterStore.reset(appContext)
+    }
+
+    fun flushTypedChars() {
+        TypedCharacterStore.flush(appContext)
+    }
+
+    /** Оформление счётчика: typewriter | pet | space. */
+    var counterStyle: String
+        get() = prefs.getString(KEY_COUNTER_STYLE, "typewriter") ?: "typewriter"
+        set(value) = prefs.edit().putString(KEY_COUNTER_STYLE, value).apply()
 }
