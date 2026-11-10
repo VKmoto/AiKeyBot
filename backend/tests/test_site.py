@@ -1,5 +1,6 @@
 """Тесты страницы продукта, инструкции и раздачи APK."""
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -160,6 +161,94 @@ async def test_manual_page_is_rendered(monkeypatch):
     assert "Содержание" in response.text
     # На странице инструкции тоже не должно быть ссылок на GitHub.
     assert "github.com" not in response.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_landing_has_canonical_and_jsonld():
+    async with _client() as client:
+        response = await client.get("/")
+
+    assert response.status_code == 200
+    assert 'rel="canonical" href="https://aikeybot.ru/"' in response.text
+    assert "application/ld+json" in response.text
+    assert "SoftwareApplication" in response.text
+    assert 'href="/llms.txt"' in response.text
+    assert 'href="/bots.md"' in response.text
+
+
+@pytest.mark.asyncio
+async def test_robots_allows_search_and_ai_crawlers():
+    async with _client() as client:
+        response = await client.get("/robots.txt")
+
+    assert response.status_code == 200
+    assert "Sitemap: https://aikeybot.ru/sitemap.xml" in response.text
+    assert "User-agent: GPTBot" in response.text
+    assert "User-agent: PerplexityBot" in response.text
+    assert "Disallow: /api/" in response.text
+
+
+@pytest.mark.asyncio
+async def test_sitemap_is_valid_and_lists_bot_page():
+    async with _client() as client:
+        response = await client.get("/sitemap.xml")
+
+    assert response.status_code == 200
+    root = ET.fromstring(response.text)
+    assert root.tag.endswith("urlset")
+    locations = [node.text for node in root.iter() if node.tag.endswith("loc")]
+    assert "https://aikeybot.ru/" in locations
+    assert "https://aikeybot.ru/bots" in locations
+    assert "https://aikeybot.ru/llms.txt" in locations
+
+
+@pytest.mark.asyncio
+async def test_llms_txt_is_available():
+    async with _client() as client:
+        response = await client.get("/llms.txt")
+
+    assert response.status_code == 200
+    assert "# AiKeyBot" in response.text
+    assert "https://aikeybot.ru/bots.md" in response.text
+    assert "PRO 100 RUB/month" in response.text
+
+
+@pytest.mark.asyncio
+async def test_bot_page_html_for_browsers_and_search_bots():
+    async with _client() as client:
+        browser = await client.get("/bots")
+        googlebot = await client.get("/bots", headers={"User-Agent": "Googlebot/2.1"})
+
+    assert browser.status_code == 200
+    assert browser.headers["content-type"].startswith("text/html")
+    assert "AiKeyBot" in browser.text
+    assert 'rel="canonical" href="https://aikeybot.ru/bots"' in browser.text
+    assert googlebot.headers["content-type"].startswith("text/html")
+    assert "<h1" in googlebot.text
+
+
+@pytest.mark.asyncio
+async def test_bot_page_markdown_for_ai_agents():
+    async with _client() as client:
+        by_accept = await client.get("/bots", headers={"Accept": "text/markdown"})
+        by_agent = await client.get("/bots", headers={"User-Agent": "GPTBot/1.0"})
+        explicit = await client.get("/bots.md")
+
+    for response in (by_accept, by_agent, explicit):
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/markdown")
+        assert response.text.startswith("# AiKeyBot")
+    assert "Accept" in by_agent.headers["vary"]
+    assert "User-Agent" in by_agent.headers["vary"]
+
+
+@pytest.mark.asyncio
+async def test_bot_legacy_url_redirects():
+    async with _client() as client:
+        response = await client.get("/bot", follow_redirects=False)
+
+    assert response.status_code == 308
+    assert response.headers["location"] == "/bots"
 
 
 @pytest.mark.asyncio

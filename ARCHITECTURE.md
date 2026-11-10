@@ -396,6 +396,10 @@ Outbox — это **транзакционная очередь**: событи�
 
 
 Лендинг (`services/landing.py`) — HTML/CSS, собранные в Python, без CDN.
+
+Для поисковых и AI-краулеров есть `/bots` (HTML или Markdown), `/llms.txt`,
+`/llms-full.txt`, `/robots.txt` и `/sitemap.xml`; JSON-LD и canonical
+собираются в `services/geo.py`.
 `/manual` рендерит `USER_GUIDE.md` через `services/markdown_lite.py` и строит
 оглавление. `/legal` отдаёт документы из `legal/`.
 

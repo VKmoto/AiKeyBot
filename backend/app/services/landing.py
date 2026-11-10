@@ -201,6 +201,8 @@ def render_landing(
     release: ApkRelease | None,
     available: bool,
     manual_url: str = "/manual",
+    canonical: str = "",
+    jsonld: str = "",
 ) -> str:
     """Лендинг: единственная кнопка — «Скачать», и только если APK уже на сервере."""
     version = html.escape(release.version) if release else ""
@@ -229,10 +231,16 @@ def render_landing(
         .replace("__DOWNLOAD_NOTE__", note)
         .replace("__VERSION__", version or "—")
         .replace("__YEAR__", str(datetime.now().year))
+        .replace("__CANONICAL__", html.escape(canonical, quote=True))
+        .replace("__JSONLD__", jsonld)
     )
 
 
-def render_user_guide(body_html: str, toc_items: list[tuple[str, str]]) -> str:
+def render_user_guide(
+    body_html: str,
+    toc_items: list[tuple[str, str]],
+    canonical: str = "",
+) -> str:
     """Страница инструкции пользователя с оглавлением слева."""
     toc_html = "".join(
         f'<a href="#{html.escape(name, quote=True)}">{html.escape(title)}</a>'
@@ -243,15 +251,16 @@ def render_user_guide(body_html: str, toc_items: list[tuple[str, str]]) -> str:
         .replace("__TOC__", toc_html)
         .replace("__BODY__", body_html)
         .replace("__YEAR__", str(datetime.now().year))
+        .replace("__CANONICAL__", html.escape(canonical, quote=True))
     )
 
 
-def render_missing_guide() -> str:
+def render_missing_guide(canonical: str = "") -> str:
     body = (
         '<div class="alert">Инструкция временно недоступна. '
         "Попробуйте обновить страницу через минуту.</div>"
     )
-    return render_user_guide(body, [])
+    return render_user_guide(body, [], canonical=canonical)
 
 
 _LANDING = """<!doctype html>
@@ -261,9 +270,18 @@ _LANDING = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AiKeyBot — AI-клавиатура для Android</title>
 <meta name="description" content="AiKeyBot — умная клавиатура для Android: автозамена опечаток, подсказки, свайп, 10 языков, встроенные команды и AI-ответы. Скачать APK." />
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
+<link rel="canonical" href="__CANONICAL__" />
 <meta property="og:title" content="AiKeyBot — AI-клавиатура для Android" />
 <meta property="og:description" content="Автозамена, подсказки, свайп, 10 раскладок, шаблоны и AI. Скачать APK." />
 <meta property="og:type" content="website" />
+<meta property="og:url" content="__CANONICAL__" />
+<meta property="og:site_name" content="AiKeyBot" />
+<meta property="og:locale" content="ru_RU" />
+<meta name="twitter:card" content="summary" />
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM brief" />
+<link rel="alternate" type="text/markdown" href="/bots.md" title="Bot brief" />
+<script type="application/ld+json">__JSONLD__</script>
 <style>__CSS__</style>
 </head>
 <body>
@@ -433,17 +451,22 @@ _LANDING = """<!doctype html>
 </html>
 """
 
-def render_legal(title: str, body_html: str) -> str:
+def render_legal(title: str, body_html: str, canonical: str = "") -> str:
     """Страница юридического документа (без оглавления, со ссылкой на индекс)."""
     return (
         _LEGAL_PAGE.replace("__CSS__", _CSS)
         .replace("__TITLE__", html.escape(title))
         .replace("__BODY__", body_html)
         .replace("__YEAR__", str(datetime.now().year))
+        .replace("__CANONICAL__", html.escape(canonical, quote=True))
     )
 
 
-def render_legal_index(items: list[tuple[str, str]], extra_body: str = "") -> str:
+def render_legal_index(
+    items: list[tuple[str, str]],
+    extra_body: str = "",
+    canonical: str = "",
+) -> str:
     """Индекс документов: список ссылок и дополнительный блок (словари)."""
     rows = "".join(
         f'<li><a href="/legal/{html.escape(slug, quote=True)}">{html.escape(title)}</a></li>'
@@ -455,7 +478,60 @@ def render_legal_index(items: list[tuple[str, str]], extra_body: str = "") -> st
         f'<ul class="legal-index">{rows}</ul>'
         f"{extra_body}"
     )
-    return render_legal("Правовая информация AiKeyBot", body)
+    return render_legal("Правовая информация AiKeyBot", body, canonical=canonical)
+
+
+_BOT_PAGE = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AiKeyBot — машиночитаемое описание</title>
+<meta name="description" content="Факты об AiKeyBot для поисковых систем и AI-ассистентов: функции, тарифы, установка, официальные ссылки." />
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large" />
+<link rel="canonical" href="__CANONICAL__" />
+<link rel="alternate" type="text/markdown" href="/bots.md" title="Markdown version" />
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM brief" />
+<script type="application/ld+json">__JSONLD__</script>
+<style>__CSS__</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="logo">⌨</span> AiKeyBot</a>
+    <nav class="top">
+      <a href="/">На главную</a>
+      <a href="/manual">Инструкция</a>
+      <a href="/legal">Документы</a>
+      <a href="/bots.md">Markdown</a>
+    </nav>
+  </div>
+</header>
+<main class="doc">
+  <div class="wrap">
+    <article class="card">__BODY__</article>
+  </div>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© __YEAR__ AiKeyBot</span>
+    <span><a href="/">На главную</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">sitemap</a></span>
+  </div>
+</footer>
+</body>
+</html>
+"""
+
+
+def render_bot_page(body_html: str, canonical: str, jsonld: str) -> str:
+    """Human/robot-readable HTML page; same facts as /bots.md."""
+    return (
+        _BOT_PAGE.replace("__CSS__", _CSS)
+        .replace("__BODY__", body_html)
+        .replace("__CANONICAL__", html.escape(canonical, quote=True))
+        .replace("__JSONLD__", jsonld)
+        .replace("__YEAR__", str(datetime.now().year))
+    )
 
 
 _LEGAL_PAGE = """<!doctype html>
@@ -464,6 +540,8 @@ _LEGAL_PAGE = """<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>__TITLE__ — AiKeyBot</title>
+<link rel="canonical" href="__CANONICAL__" />
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM brief" />
 <style>__CSS__</style>
 </head>
 <body>
@@ -499,6 +577,8 @@ _GUIDE_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Инструкция AiKeyBot</title>
 <meta name="description" content="Пошаговая инструкция AiKeyBot: установка APK, включение клавиатуры, подсказки, языки, шаблоны, оплата PRO." />
+<link rel="canonical" href="__CANONICAL__" />
+<link rel="alternate" type="text/plain" href="/llms.txt" title="LLM brief" />
 <style>__CSS__</style>
 </head>
 <body>

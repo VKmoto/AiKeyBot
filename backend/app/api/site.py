@@ -3,19 +3,57 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from app.api import security
 from app.core.config import settings
-from app.services import app_release, landing, markdown_lite
+from app.services import app_release, geo, landing, markdown_lite
 
 logger = logging.getLogger("aikeybot.site")
 
 #: Страницы сайта (без префикса /api).
 router = APIRouter(tags=["Site"])
+
+#: AI-агенты, которым удобнее Markdown, чем HTML. Поисковые боты (Googlebot,
+#: Bingbot, YandexBot) сюда не входят — им отдаём обычный HTML для индексации.
+_AI_USER_AGENT = re.compile(
+    r"(gptbot|chatgpt-user|oai-searchbot|perplexitybot|perplexity-user|"
+    r"claudebot|claude-web|claude-user|claude-searchbot|anthropic-ai|"
+    r"ccbot|bytespider|amazonbot|applebot-extended|meta-externalagent|"
+    r"cohere-ai|youbot)",
+    re.IGNORECASE,
+)
+
+
+def _site_url() -> str:
+    return (settings.SITE_URL or "https://aikeybot.ru").rstrip("/")
+
+
+def _canonical(path: str) -> str:
+    return _site_url() + path
+
+
+def _cached_version() -> str | None:
+    release = app_release.cached_release()
+    return release.version if release is not None else None
+
+
+def _wants_markdown(request: Request) -> bool:
+    accept = request.headers.get("accept", "").lower()
+    user_agent = request.headers.get("user-agent", "")
+    return "text/markdown" in accept or bool(_AI_USER_AGENT.search(user_agent))
+
+
+def _bot_headers() -> dict[str, str]:
+    return {
+        "Vary": "Accept, User-Agent",
+        "Link": '</bots.md>; rel="alternate"; type="text/markdown", </llms.txt>; rel="alternate"; type="text/plain"',
+        "X-Robots-Tag": "all",
+    }
 
 
 def guide_path() -> Path | None:
@@ -42,7 +80,15 @@ async def landing_page() -> HTMLResponse:
     # Единственная кнопка «Скачать» появляется только если файл уже лежит на сервере.
     available = app_release.has_cached_apk()
     release = app_release.cached_release() if available else None
-    return HTMLResponse(landing.render_landing(release, available=available))
+    version = release.version if release else None
+    return HTMLResponse(
+        landing.render_landing(
+            release,
+            available=available,
+            canonical=_canonical("/"),
+            jsonld=geo.landing_schema(_site_url(), version),
+        )
+    )
 
 
 @router.get("/manual", response_class=HTMLResponse, include_in_schema=False)
@@ -51,18 +97,84 @@ async def manual_page() -> HTMLResponse:
     path = guide_path()
     if path is None:
         logger.warning("USER_GUIDE.md не найден — отдаём заглушку")
-        return HTMLResponse(landing.render_missing_guide(), status_code=404)
+        return HTMLResponse(landing.render_missing_guide(_canonical("/manual")), status_code=404)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         logger.warning("Не удалось прочитать %s: %s", path, exc)
-        return HTMLResponse(landing.render_missing_guide(), status_code=500)
+        return HTMLResponse(landing.render_missing_guide(_canonical("/manual")), status_code=500)
     return HTMLResponse(
         landing.render_user_guide(
             markdown_lite.render(text),
             markdown_lite.toc(text, level=2),
+            canonical=_canonical("/manual"),
         )
     )
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def robots_txt() -> PlainTextResponse:
+    """Правила для поисковых и AI-краулеров."""
+    return PlainTextResponse(geo.robots_txt(_site_url()))
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_xml() -> Response:
+    """Карта сайта для поисковых систем."""
+    return Response(geo.sitemap_xml(_site_url()), media_type="application/xml; charset=utf-8")
+
+
+@router.get("/llms.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def llms_txt() -> PlainTextResponse:
+    """Краткий AI-бриф в формате llms.txt."""
+    return PlainTextResponse(geo.llms_txt(_site_url(), _cached_version()))
+
+
+@router.get("/llms-full.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def llms_full_txt() -> PlainTextResponse:
+    """Полный AI-бриф: те же факты, что на /bots.md."""
+    return PlainTextResponse(geo.bot_markdown(_site_url(), _cached_version()))
+
+
+@router.get("/.well-known/ai.txt", response_class=PlainTextResponse, include_in_schema=False)
+async def well_known_ai_txt() -> PlainTextResponse:
+    """Совместимый alias для AI-краулеров, которые ищут /.well-known/ai.txt."""
+    return PlainTextResponse(geo.llms_txt(_site_url(), _cached_version()))
+
+
+@router.get("/bots", include_in_schema=False)
+async def bots_page(request: Request) -> Response:
+    """Машиночитаемая страница: HTML для людей/поиска, Markdown для AI."""
+    markdown = geo.bot_markdown(_site_url(), _cached_version())
+    if _wants_markdown(request):
+        return Response(
+            markdown,
+            media_type="text/markdown; charset=utf-8",
+            headers=_bot_headers(),
+        )
+    body = markdown_lite.render(markdown)
+    html_page = landing.render_bot_page(
+        body,
+        canonical=_canonical("/bots"),
+        jsonld=geo.landing_schema(_site_url(), _cached_version()),
+    )
+    return HTMLResponse(html_page, headers=_bot_headers())
+
+
+@router.get("/bots.md", response_class=PlainTextResponse, include_in_schema=False)
+async def bots_markdown() -> PlainTextResponse:
+    """Markdown-версия страницы для ботов; доступна всем клиентам."""
+    return PlainTextResponse(
+        geo.bot_markdown(_site_url(), _cached_version()),
+        media_type="text/markdown; charset=utf-8",
+        headers=_bot_headers(),
+    )
+
+
+@router.get("/bot", include_in_schema=False)
+async def old_bot_page() -> RedirectResponse:
+    """Старый адрес страницы для ботов."""
+    return RedirectResponse(url="/bots", status_code=status.HTTP_308_PERMANENT_REDIRECT)
 
 
 #: Slug -> (файл, заголовок). Только эти документы отдаём на сайте.
@@ -191,7 +303,13 @@ async def legal_dictionaries() -> HTMLResponse:
             '<table class="data-table"><thead><tr><th>Файл</th><th>Описание</th>'
             f'<th>Размер</th></tr></thead><tbody>{table_rows}</tbody></table>'
         )
-    return HTMLResponse(landing.render_legal("Словари и лицензии AiKeyBot", body))
+    return HTMLResponse(
+        landing.render_legal(
+            "Словари и лицензии AiKeyBot",
+            body,
+            canonical=_canonical("/legal/dictionaries"),
+        )
+    )
 
 
 @router.get(
@@ -214,7 +332,13 @@ async def legal_dictionary_file(filename: str):
 async def legal_index() -> HTMLResponse:
     """Индекс юридических документов."""
     items = [(slug, title) for slug, (_, title) in LEGAL_DOCS.items()]
-    return HTMLResponse(landing.render_legal_index(items, extra_body=_dictionary_block()))
+    return HTMLResponse(
+        landing.render_legal_index(
+            items,
+            extra_body=_dictionary_block(),
+            canonical=_canonical("/legal"),
+        )
+    )
 
 
 @router.get("/legal/{slug}", response_class=HTMLResponse, include_in_schema=False)
@@ -229,7 +353,13 @@ async def legal_document(slug: str) -> HTMLResponse:
     if path is None or not path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Документ не найден")
     text = path.read_text(encoding="utf-8")
-    return HTMLResponse(landing.render_legal(title, markdown_lite.render(text)))
+    return HTMLResponse(
+        landing.render_legal(
+            title,
+            markdown_lite.render(text),
+            canonical=_canonical(f"/legal/{slug}"),
+        )
+    )
 
 
 @router.get(

@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     GUIDE_PATH: str = ""
     #: Каталог юридических документов; пусто — /app/legal или legal/ рядом с репозиторием.
     LEGAL_DIR: str = ""
+    #: Публичный адрес сайта для canonical/sitemap/llms.txt.
+    SITE_URL: str = "https://aikeybot.ru"
     #: Каталог языковых данных для /legal/dictionaries; пусто — volume или репозиторий.
     DICTIONARY_DIR: str = ""
     #: Ссылка на страницу приложения в RuStore (основной канал). Пусто — «скоро в RuStore».

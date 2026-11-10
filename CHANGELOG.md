@@ -72,6 +72,23 @@
 
 ---
 
+## [0.29.0] — 2026-11-10
+
+### 🤖 GEO: страница для ботов и AI-поисковиков
+
+* `/bots` — машиночитаемое описание AiKeyBot: HTML для браузеров и поисковых
+  роботов, Markdown для AI-агентов (по `Accept: text/markdown` или User-Agent).
+* `/bots.md`, `/llms.txt`, `/llms-full.txt`, `/.well-known/ai.txt` — удобные
+  форматы для LLM и AI-ассистентов; старый `/bot` редиректит на `/bots`.
+* `/robots.txt` явно приветствует GPTBot, OAI-SearchBot, PerplexityBot,
+  ClaudeBot, Google-Extended и другие, но закрывает `/api/`, `/metrics`, `/docs`.
+* `/sitemap.xml`, canonical-ссылки, Open Graph и JSON-LD
+  (`Organization`, `SoftwareApplication`, `FAQPage`) на лендинге и `/bots`.
+* `SITE_URL` — настройка публичного адреса для canonical/sitemap/llms.
+* Backend — **0.29.0**; APK не менялся (0.19.1).
+
+---
+
 ## [0.28.1] — 2026-11-10
 
 ### 📚 Словари и лицензии на /legal
