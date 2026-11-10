@@ -1,7 +1,7 @@
 package com.aikeybot.keyboard.swipe
 
 import android.content.res.AssetManager
-import kotlin.math.log
+import kotlin.math.ln
 
 /**
  * Компактная модель символьных 3–5-грамм.
@@ -39,7 +39,7 @@ class CharNgramModel private constructor(
                 if (counts.isEmpty() || total <= 0) continue
                 val vocab = counts.size.toDouble()
                 tables[n] = counts.mapValues { (_, value) ->
-                    log((value.toDouble() + 1.0) / (total.toDouble() + vocab))
+                    ln((value.toDouble() + 1.0) / (total.toDouble() + vocab))
                 }
             }
             return if (tables.isEmpty()) null else CharNgramModel(tables)
