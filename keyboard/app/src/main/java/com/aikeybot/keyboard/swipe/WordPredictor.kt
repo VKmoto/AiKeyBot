@@ -30,7 +30,11 @@ internal fun capitalizeFirst(word: String): String =
  * Словарь один раз группируется по первой букве и сортируется по частоте,
  * поэтому на каждое нажатие фильтруется только небольшой бакет, а не все ~70k слов.
  */
-class WordPredictor(entries: List<WordEntry>) {
+class WordPredictor(
+    entries: List<WordEntry>,
+    private val charModel: CharNgramModel? = null,
+    private val bigramModel: BigramModel? = null,
+) {
 
     private companion object {
         /** Для двойного исправления (расстояние 2) нужен частый кандидат. */
@@ -67,7 +71,8 @@ class WordPredictor(entries: List<WordEntry>) {
      *
      * * известные слова не трогаем;
      * * слова короче 3 букв не трогаем (слишком много ложных срабатываний);
-     * * расстояние — 1, для слов от 6 букв допускаем 2 (две перестановки подряд);
+     * * расстояние — 1; для слов от 5 букв допускаем 2, но только для частых
+     *   и естественных по n-граммам кандидатов;
      * * редкие слова-кандидаты отбрасываем, но порог низкий: во встроенном словаре
      *   частоты сжаты в шкалу 1..1000, и почти все слова имеют частоту меньше 40;
      * * при расстоянии 2 требуем частоту выше — двойное исправление рискованное;
@@ -78,11 +83,14 @@ class WordPredictor(entries: List<WordEntry>) {
         if (isKnown(word)) return null
 
         val lower = word.lowercase()
-        val maxDistance = if (lower.length >= 6) 2 else 1
+        // С 5 букв допускаем расстояние 2, но только для частых и «естественных»
+        // кандидатов — иначе появляется слишком много ложных исправлений.
+        val maxDistance = if (lower.length >= 5) 2 else 1
         val bucket = byFirstChar[lower.first()] ?: return null
 
         var best: WordEntry? = null
         var bestDistance = maxDistance + 1
+        var bestNatural = Double.NEGATIVE_INFINITY
         for (entry in bucket) {
             if (entry.frequency < minFrequency) continue
             if (abs(entry.text.length - lower.length) > maxDistance) continue
@@ -90,17 +98,26 @@ class WordPredictor(entries: List<WordEntry>) {
             if (distance > maxDistance) continue
             // Два исправления подряд — принимаем только уверенного кандидата.
             if (distance == 2 && entry.frequency < DISTANCE_TWO_MIN_FREQUENCY) continue
+            val natural = charModel?.score(entry.text) ?: 0.0
+            if (distance == 2 && charModel != null && natural < -5.0) continue
             if (distance < bestDistance ||
-                (distance == bestDistance && entry.frequency > (best?.frequency ?: -1))
+                (distance == bestDistance && natural > bestNatural) ||
+                (distance == bestDistance && natural == bestNatural &&
+                    entry.frequency > (best?.frequency ?: -1))
             ) {
                 best = entry
                 bestDistance = distance
+                bestNatural = natural
             }
         }
 
         val candidate = best ?: return null
         return if (word.first().isUpperCase()) capitalizeFirst(candidate.text) else candidate.text
     }
+
+    /** Следующие слова по биграммам; пусто, если модели/контекста нет. */
+    fun nextWords(previous: String, limit: Int = 3): List<String> =
+        bigramModel?.nextWords(previous, limit).orEmpty()
 
     fun suggest(prefix: String, limit: Int = 4): List<String> {
         val normalized = prefix.trim().lowercase()

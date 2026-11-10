@@ -48,6 +48,8 @@ import com.aikeybot.keyboard.swipe.SwipeEngineType
 import com.aikeybot.keyboard.swipe.SwipeGestureController
 import com.aikeybot.keyboard.swipe.SwipeKey
 import com.aikeybot.keyboard.swipe.SwipeTypingProvider
+import com.aikeybot.keyboard.swipe.BigramModel
+import com.aikeybot.keyboard.swipe.CharNgramModel
 import com.aikeybot.keyboard.swipe.SwipeWordCache
 import com.aikeybot.keyboard.swipe.WordEntry
 import com.aikeybot.keyboard.swipe.WordPredictor
@@ -214,7 +216,12 @@ class AiKeyBoardService : InputMethodService(),
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             delay(700)
             val words = SwipeWordCache.words ?: loadSwipeWords().also { SwipeWordCache.words = it }
-            val predictor = SwipeWordCache.predictor ?: WordPredictor(words).also { SwipeWordCache.predictor = it }
+            val charModel = SwipeWordCache.charModel
+                ?: CharNgramModel.load(assets)?.also { SwipeWordCache.charModel = it }
+            val bigramModel = SwipeWordCache.bigramModel
+                ?: BigramModel.load(assets)?.also { SwipeWordCache.bigramModel = it }
+            val predictor = SwipeWordCache.predictor
+                ?: WordPredictor(words, charModel, bigramModel).also { SwipeWordCache.predictor = it }
             withContext(Dispatchers.Main) {
                 bundledWords = words
                 bundledWordsLoaded = true
@@ -1097,7 +1104,14 @@ class AiKeyBoardService : InputMethodService(),
             pendingTypo = null
             val typo = correctionCandidate(predictor)
             pendingTypo = typo
-            suggestions.value = listOfNotNull(typo?.corrected)
+            if (typo != null) {
+                suggestions.value = listOf(typo.corrected)
+                return
+            }
+            // После пробела подсказываем следующее слово по биграммам корпуса.
+            val previous = previousWordBeforeCursor()
+            val next = if (previous != null) predictor.nextWords(previous, 3) else emptyList()
+            suggestions.value = next
             return
         }
         // Не пересчитываем подсказки, если слово не изменилось (курсор внутри слова).
@@ -1117,6 +1131,14 @@ class AiKeyBoardService : InputMethodService(),
             }
         }
         suggestions.value = suggestionsNow
+    }
+
+    /** Последнее слово перед курсором (для биграмм), без пунктуации. */
+    private fun previousWordBeforeCursor(): String? {
+        val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString() ?: return null
+        val trimmed = before.trimEnd().trimEnd { !it.isLetter() }
+        val word = trimmed.takeLastWhile { it.isLetter() }
+        return word.lowercase().takeIf { it.length >= 2 }
     }
 
     /**
@@ -1221,10 +1243,14 @@ class AiKeyBoardService : InputMethodService(),
             return
         }
         val prefix = currentWordPrefix()
+        // Решаем про заглавную до удаления префикса: иначе курсор окажется
+        // в начале слова, и любая подсказка станет «Заглавной».
+        val autoCap = isAutoCapContext(ic)
         if (prefix.isNotEmpty()) {
             ic.deleteSurroundingText(prefix.length, 0)
         }
-        ic.commitText("$word ", 1)
+        val text = if (autoCap) capitalizeFirst(word) else word
+        ic.commitText("$text ", 1)
         suggestions.value = emptyList()
         updateInputSnippet()
     }
@@ -1313,9 +1339,13 @@ class AiKeyBoardService : InputMethodService(),
     }
 
     private fun loadSwipeWords(): List<WordEntry> = try {
-        assets.open("swipe/dictionary.txt").bufferedReader().useLines { lines ->
+        val base = assets.open("swipe/dictionary.txt").bufferedReader().useLines { lines ->
             SwipeDictionary.parse(lines)
         }
+        val forms = assets.open("swipe/dictionary_forms.txt").bufferedReader().useLines { lines ->
+            SwipeDictionary.parse(lines)
+        }
+        base + forms
     } catch (e: Exception) {
         emptyList()
     }

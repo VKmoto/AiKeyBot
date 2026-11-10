@@ -1,6 +1,8 @@
 package com.aikeybot.keyboard.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,12 +89,20 @@ fun CharacterCounterCard(settingsManager: SettingsManager, isDark: Boolean) {
                 color = textColor.copy(alpha = 0.8f)
             )
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
-                color = if (isDark) AiAccentLight else AiAccent,
-                trackColor = textColor.copy(alpha = 0.12f)
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(textColor.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(if (isDark) AiAccentLight else AiAccent)
+                )
+            }
 
             Text(
                 text = if (next == null) "Максимальный уровень. Пора писать мемуары."

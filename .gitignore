@@ -66,3 +66,8 @@ keyboard/*/*.iml
 *~
 .DS_Store
 Thumbs.db
+# Local build-time data for dictionary generation (downloaded, not shipped)
+backend/tools/_data/
+backend/tools/_wheels/
+
+__pycache__/

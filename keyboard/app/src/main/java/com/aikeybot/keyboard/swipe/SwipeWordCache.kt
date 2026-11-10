@@ -10,4 +10,10 @@ object SwipeWordCache {
 
     @Volatile
     var predictor: WordPredictor? = null
+
+    @Volatile
+    var charModel: CharNgramModel? = null
+
+    @Volatile
+    var bigramModel: BigramModel? = null
 }

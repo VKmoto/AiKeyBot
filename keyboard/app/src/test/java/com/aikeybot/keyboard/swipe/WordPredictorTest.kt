@@ -87,6 +87,14 @@ class WordPredictorTest {
     }
 
     @Test
+    fun correction_finds_generated_plural_form() {
+        val predictor = WordPredictor(
+            listOf(WordEntry("правка", 2), WordEntry("правки", 2))
+        )
+        assertEquals("правки", predictor.correctionFor("првки"))
+    }
+
+    @Test
     fun correction_ignores_known_words() {
         assertNull(predictor.correctionFor("привет"))
         assertNull(predictor.correctionFor("пока"))

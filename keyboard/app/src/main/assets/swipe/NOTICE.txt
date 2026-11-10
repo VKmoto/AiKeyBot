@@ -1,0 +1,14 @@
+AiKeyBot Russian language data
+==============================
+
+Frequency list: FrequencyWords / OpenSubtitles, CC BY-SA 4.0
+https://github.com/hermitdave/FrequencyWords
+
+Word forms: OpenCorpora via pymorphy3-dicts-ru, CC BY-SA 3.0
+https://opencorpora.org / https://github.com/no-plagiarism/pymorphy3
+
+Word bigrams: Leipzig Corpora Collection, rus_news_2020_10K, CC BY 4.0
+https://wortschatz.uni-leipzig.de/en/download/Russian
+
+Derived dictionary and n-grams are distributed under CC BY-SA; see
+THIRD_PARTY_NOTICES.md in the repository. No Gboard data is used.
