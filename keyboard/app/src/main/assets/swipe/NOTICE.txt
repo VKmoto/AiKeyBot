@@ -4,7 +4,8 @@ AiKeyBot Russian language data
 Frequency list: FrequencyWords / OpenSubtitles, CC BY-SA 4.0
 https://github.com/hermitdave/FrequencyWords
 
-Word forms: OpenCorpora via pymorphy3-dicts-ru, CC BY-SA 3.0
+Word forms: OpenCorpora via pymorphy3-dicts-ru, CC BY-SA 3.0;
+filtered to corpus-attested forms with frequency >= 2.
 https://opencorpora.org / https://github.com/no-plagiarism/pymorphy3
 
 Word bigrams: Leipzig Corpora Collection, rus_news_2020_10K, CC BY 4.0

@@ -11,9 +11,11 @@ AiKeyBot использует открытые языковые данные. Н
 * **Морфология:** OpenCorpora через `pymorphy3-dicts-ru`;
   код `pymorphy3` — MIT, данные — **CC BY-SA 3.0**.
 * **Изменения:** из исходного частотного списка (68 624 слова) сгенерированы
-  словоформы по словарю OpenCorpora; частоты словоформ унаследованы от леммы и
-  подняты до 2 для прохождения порога автозамены. Новые слова «по правилам»
-  не придумывались: только формы, которые вернул словарь OpenCorpora.
+  словоформы по словарю OpenCorpora, затем оставлены только формы, которые
+  встречаются в полном частотном списке FrequencyWords/OpenSubtitles (частота
+  ≥ 2). Итог — 108 963 формы. Новые слова «по правилам» не придумывались:
+  только формы из OpenCorpora, подтверждённые корпусом. Частота формы взята
+  из корпуса (2…1000).
 * **Лицензия производного словаря:** CC BY-SA (3.0/4.0); при распространении
   приложения укажите атрибуцию и предоставьте доступ к производному словарю.
 * Генератор: `keyboard/tools/generate_ru_assets.py`.
@@ -36,7 +38,9 @@ AiKeyBot использует открытые языковые данные. Н
 ## Файлы в APK
 
 * `keyboard/app/src/main/assets/swipe/dictionary.txt` — FrequencyWords.
-* `keyboard/app/src/main/assets/swipe/dictionary_forms.txt` — OpenCorpora.
+* `keyboard/app/src/main/assets/swipe/dictionary_forms.txt` — OpenCorpora,
+  отфильтровано по полному FrequencyWords (freq ≥ 2).
+* `keyboard/app/src/main/assets/swipe/dictionary_lemmas.txt` — основные формы.
 * `keyboard/app/src/main/assets/swipe/char_*grams.txt` — производные.
 * `keyboard/app/src/main/assets/swipe/bigrams.txt` — Leipzig.
 * `keyboard/app/src/main/assets/swipe/NOTICE.txt` — краткая версия этого файла.

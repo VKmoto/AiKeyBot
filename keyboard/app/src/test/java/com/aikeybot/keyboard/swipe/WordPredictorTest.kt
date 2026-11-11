@@ -95,6 +95,24 @@ class WordPredictorTest {
     }
 
     @Test
+    fun low_frequency_lemma_can_fix_a_rare_typo() {
+        val predictor = WordPredictor(
+            listOf(WordEntry("прок", 1)),
+            lemmaWords = setOf("прок")
+        )
+        assertEquals("прок", predictor.correctionFor("проки"))
+    }
+
+    @Test
+    fun lemma_is_offered_before_word_forms() {
+        val predictor = WordPredictor(
+            listOf(WordEntry("правка", 100), WordEntry("правки", 200)),
+            lemmaWords = setOf("правка")
+        )
+        assertEquals(listOf("правка", "правки"), predictor.suggest("прав", 4))
+    }
+
+    @Test
     fun correction_ignores_known_words() {
         assertNull(predictor.correctionFor("привет"))
         assertNull(predictor.correctionFor("пока"))

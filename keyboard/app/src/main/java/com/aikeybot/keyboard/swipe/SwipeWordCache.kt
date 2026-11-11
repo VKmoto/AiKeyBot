@@ -16,4 +16,7 @@ object SwipeWordCache {
 
     @Volatile
     var bigramModel: BigramModel? = null
+
+    @Volatile
+    var lemmas: Set<String>? = null
 }

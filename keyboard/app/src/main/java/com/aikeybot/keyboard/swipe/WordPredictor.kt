@@ -34,6 +34,7 @@ class WordPredictor(
     entries: List<WordEntry>,
     private val charModel: CharNgramModel? = null,
     private val bigramModel: BigramModel? = null,
+    lemmaWords: Set<String> = emptySet(),
 ) {
 
     private companion object {
@@ -41,11 +42,18 @@ class WordPredictor(
         const val DISTANCE_TWO_MIN_FREQUENCY = 10
     }
 
+    private val lemmas: Set<String> = lemmaWords.map { it.lowercase() }.toSet()
+
     private val byFirstChar: Map<Char, List<WordEntry>> = entries
         .asSequence()
         .filter { it.text.length >= 2 && it.text.all { ch -> ch.isLetter() } }
         .groupBy { it.text.first().lowercaseChar() }
-        .mapValues { (_, words) -> words.sortedByDescending { it.frequency } }
+        .mapValues { (_, words) ->
+            words.sortedWith(
+                compareByDescending<WordEntry> { isLemma(it.text) }
+                    .thenByDescending { it.frequency }
+            )
+        }
 
     /** Все известные слова в нижнем регистре, отсортированы для бинарного поиска. */
     private val knownWords: Array<String> = entries
@@ -56,6 +64,16 @@ class WordPredictor(
         .sorted()
         .toList()
         .toTypedArray()
+
+    /** Основная форма (лемма) — она должна идти раньше словоформ. */
+    fun isLemma(word: String): Boolean = lemmas.contains(word.lowercase())
+
+    /** Стабильно поднимает леммы выше вариаций, сохраняя исходный порядок. */
+    fun orderSuggestions(words: List<String>): List<String> = words
+        .withIndex()
+        .sortedWith(compareByDescending<IndexedValue<String>> { isLemma(it.value) }
+            .thenBy { it.index })
+        .map { it.value }
 
     /** Есть ли такое слово в словаре (регистр не важен). */
     fun isKnown(word: String): Boolean {
@@ -92,17 +110,23 @@ class WordPredictor(
         var bestDistance = maxDistance + 1
         var bestNatural = Double.NEGATIVE_INFINITY
         for (entry in bucket) {
-            if (entry.frequency < minFrequency) continue
             if (abs(entry.text.length - lower.length) > maxDistance) continue
             val distance = editDistanceAtMost(lower, entry.text.lowercase(), maxDistance)
             if (distance > maxDistance) continue
+            // Обычные слова ниже порога не берём, но редкую лемму при одной
+            // правке можно: «проки» → «прок» (лемма есть, частота 1).
+            val lowFrequencyLemma = distance == 1 && entry.frequency >= 1 && isLemma(entry.text)
+            if (entry.frequency < minFrequency && !lowFrequencyLemma) continue
             // Два исправления подряд — принимаем только уверенного кандидата.
             if (distance == 2 && entry.frequency < DISTANCE_TWO_MIN_FREQUENCY) continue
             val natural = charModel?.score(entry.text) ?: 0.0
             if (distance == 2 && charModel != null && natural < -5.0) continue
+            val entryIsLemma = isLemma(entry.text)
+            val bestIsLemma = best?.let { isLemma(it.text) } ?: false
             if (distance < bestDistance ||
-                (distance == bestDistance && natural > bestNatural) ||
-                (distance == bestDistance && natural == bestNatural &&
+                (distance == bestDistance && entryIsLemma && !bestIsLemma) ||
+                (distance == bestDistance && entryIsLemma == bestIsLemma && natural > bestNatural) ||
+                (distance == bestDistance && entryIsLemma == bestIsLemma && natural == bestNatural &&
                     entry.frequency > (best?.frequency ?: -1))
             ) {
                 best = entry

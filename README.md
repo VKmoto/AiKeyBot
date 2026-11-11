@@ -188,7 +188,7 @@ AiKeyBot/
 * APK кэшируется на диске (том `apk-cache` в `docker-compose.yml`). Сервер забирает
   сборку сам: при старте и каждые `APK_REFRESH_HOURS` часов (по умолчанию 6), плюс
   проверяет версию при скачивании; если GitHub недоступен — отдаётся последний кэш.
-* Текущие версии: **APK 0.19.1**, **backend 0.29.0**.
+* Текущие версии: **APK 0.19.2**, **backend 0.29.0**.
 * Языковые данные (FrequencyWords, OpenCorpora, Leipzig) и их лицензии —
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Gboard-данные не используются.
 

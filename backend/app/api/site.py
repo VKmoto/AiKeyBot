@@ -270,7 +270,7 @@ def _dictionary_block() -> str:
         'источников. Gboard-данные не используются.</p>'
         '<div class="data-grid">'
         '<div class="card"><h3>Словарь и словоформы</h3>'
-        '<p>68 624 частотных слова FrequencyWords и 255 083 словоформы OpenCorpora. '
+        '<p>68 624 частотных слова FrequencyWords и 108 963 словоформы OpenCorpora. '
         'Лицензии: CC BY-SA 4.0 и CC BY-SA 3.0.</p></div>'
         '<div class="card"><h3>N-граммы</h3>'
         '<p>Символьные 3–5-граммы для ранжирования исправлений и биграммы Leipzig '

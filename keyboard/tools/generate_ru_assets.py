@@ -1,15 +1,21 @@
 """Генерация русских assets клавиатуры.
 
-Запуск (нужен Python 3.10+, pymorphy3, pymorphy3-dicts-ru):
-    python keyboard/tools/generate_ru_assets.py         --corpus path/to/rus_news_2020_10K-sentences.txt
+Запуск (Python 3.10+, pymorphy3, pymorphy3-dicts-ru):
+    python keyboard/tools/generate_ru_assets.py \
+        --frequency-list path/to/ru_full.txt \
+        --corpus path/to/rus_news_2020_10K-sentences.txt
 
 Данные:
   * dictionary.txt — исходный частотный список (FrequencyWords, CC BY-SA 4.0);
-  * dictionary_forms.txt — формы OpenCorpora (CC BY-SA 3.0);
+  * dictionary_forms.txt — формы OpenCorpora, **только встретившиеся** в полном
+    частотном списке FrequencyWords (CC BY-SA 4.0) с частотой >= 2;
+  * dictionary_lemmas.txt — основные формы для приоритета в подсказках;
   * char_*grams.txt — символьные n-граммы;
   * bigrams.txt — биграммы Leipzig (CC BY 4.0).
 
-Никаких суффиксных правил: формы берутся только из lexeme OpenCorpora.
+Никаких суффиксных правил: формы берутся только из lexeme OpenCorpora,
+а затем отбрасываются те, которых нет в корпусе. Это убирает формы вроде
+«проки», которые морфология теоретически допускает, но язык не использует.
 """
 from __future__ import annotations
 
@@ -34,7 +40,7 @@ def read_words(path: Path) -> dict[str, int]:
     return result
 
 
-def generate_forms(base: dict[str, int]) -> dict[str, int]:
+def generate_forms(base: dict[str, int], full: dict[str, int]) -> dict[str, int]:
     morph = pymorphy3.MorphAnalyzer(lang="ru")
     forms: dict[str, int] = {}
     for word, freq in base.items():
@@ -47,10 +53,25 @@ def generate_forms(base: dict[str, int]) -> dict[str, int]:
                     continue
                 if not CYRILLIC.match(text):
                     continue
-                # Форма из словаря, не суффиксная догадка. Частота — от леммы,
-                # но не ниже 2: иначе порог автозамены её отбросит.
-                forms[text] = max(forms.get(text, 0), max(2, min(freq, 1000)))
+                # Только реально встречавшаяся форма. Частота — из полного
+                # частотного списка, чтобы редкие/сомнительные формы не лезли
+                # вперёд; минимум 2 — порог автозамены.
+                corpus_freq = full.get(text, 0)
+                if corpus_freq < 2:
+                    continue
+                forms[text] = max(2, min(1000, corpus_freq))
     return forms
+
+
+def generate_lemmas(base: dict[str, int]) -> set[str]:
+    morph = pymorphy3.MorphAnalyzer(lang="ru")
+    lemmas: set[str] = set()
+    for word in base:
+        for parse in morph.parse(word):
+            if parse.is_known and parse.normal_form.lower() == word and CYRILLIC.match(word):
+                lemmas.add(word)
+                break
+    return lemmas
 
 
 def write_ngrams(words: dict[str, int], out_dir: Path) -> None:
@@ -90,6 +111,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dictionary", type=Path,
                         default=Path("keyboard/app/src/main/assets/swipe/dictionary.txt"))
+    parser.add_argument("--frequency-list", type=Path, required=True,
+                        help="ru_full.txt из FrequencyWords")
     parser.add_argument("--corpus", type=Path, required=True,
                         help="*-sentences.txt из Leipzig rus_news_2020_10K")
     parser.add_argument("--out", type=Path,
@@ -97,18 +120,24 @@ def main() -> None:
     args = parser.parse_args()
 
     base = read_words(args.dictionary)
-    forms = generate_forms(base)
+    full = read_words(args.frequency_list)
+    forms = generate_forms(base, full)
+    lemmas = generate_lemmas(base)
     with (args.out / "dictionary_forms.txt").open("w", encoding="utf-8", newline="\n") as f:
-        f.write("# Word forms generated from OpenCorpora via pymorphy3-dicts-ru.\n")
-        f.write("# Data license: CC BY-SA 3.0; see THIRD_PARTY_NOTICES.md.\n")
-        f.write("# Only lexeme forms from the dictionary, no suffix guessing.\n")
+        f.write("# Word forms from OpenCorpora via pymorphy3-dicts-ru (CC BY-SA 3.0).\n")
+        f.write("# Only forms attested in FrequencyWords/OpenSubtitles full list with freq >= 2.\n")
+        f.write("# No suffix guessing; see THIRD_PARTY_NOTICES.md.\n")
         for word in sorted(forms):
             f.write(f"{word} {forms[word]}\n")
+    with (args.out / "dictionary_lemmas.txt").open("w", encoding="utf-8", newline="\n") as f:
+        f.write("# Lemma/base forms from OpenCorpora; used only for suggestion ordering.\n")
+        for word in sorted(lemmas):
+            f.write(f"{word}\n")
     combined = dict(base)
     combined.update(forms)
     write_ngrams(combined, args.out)
     write_bigrams(args.corpus, args.out)
-    print(f"words: {len(base)}, forms: {len(forms)}, total: {len(combined)}")
+    print(f"base: {len(base)}, forms: {len(forms)}, lemmas: {len(lemmas)}, total: {len(combined)}")
 
 
 if __name__ == "__main__":

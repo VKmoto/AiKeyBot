@@ -220,8 +220,9 @@ class AiKeyBoardService : InputMethodService(),
                 ?: CharNgramModel.load(assets)?.also { SwipeWordCache.charModel = it }
             val bigramModel = SwipeWordCache.bigramModel
                 ?: BigramModel.load(assets)?.also { SwipeWordCache.bigramModel = it }
+            val lemmas = SwipeWordCache.lemmas ?: loadLemmaWords().also { SwipeWordCache.lemmas = it }
             val predictor = SwipeWordCache.predictor
-                ?: WordPredictor(words, charModel, bigramModel).also { SwipeWordCache.predictor = it }
+                ?: WordPredictor(words, charModel, bigramModel, lemmas).also { SwipeWordCache.predictor = it }
             withContext(Dispatchers.Main) {
                 bundledWords = words
                 bundledWordsLoaded = true
@@ -1130,7 +1131,7 @@ class AiKeyBoardService : InputMethodService(),
                 suggestionsNow.add(0, corrected)
             }
         }
-        suggestions.value = suggestionsNow
+        suggestions.value = predictor.orderSuggestions(suggestionsNow)
     }
 
     /** Последнее слово перед курсором (для биграмм), без пунктуации. */
@@ -1348,6 +1349,17 @@ class AiKeyBoardService : InputMethodService(),
         base + forms
     } catch (e: Exception) {
         emptyList()
+    }
+
+    private fun loadLemmaWords(): Set<String> = try {
+        assets.open("swipe/dictionary_lemmas.txt").bufferedReader().useLines { lines ->
+            lines.map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .map { it.lowercase() }
+                .toSet()
+        }
+    } catch (_: Exception) {
+        emptySet()
     }
 
     private fun insertTopSwipeCandidate(candidates: List<String>) {
