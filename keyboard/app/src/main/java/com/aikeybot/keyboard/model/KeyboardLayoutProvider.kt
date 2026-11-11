@@ -64,7 +64,7 @@ object KeyboardLayoutProvider {
     }
 
     private fun lettersBottomRow() = listOf(
-        KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
+        KeyModel(primaryText = "123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f),
         KeyModel(primaryText = "🌐", action = KeyAction.SWITCH_LANGUAGE, weight = 0.8f),
         KeyModel(primaryText = ",", weight = 1.0f),
         KeyModel(primaryText = " ", action = KeyAction.SPACE, weight = 3.6f),
@@ -103,7 +103,7 @@ object KeyboardLayoutProvider {
         listOf("£", "€", "$", "¢", "^", "°", "=", "{", "}", "\\").map { KeyModel(primaryText = it) },
         // Ряд 3
         listOf(
-            KeyModel(primaryText = "?123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f)
+            KeyModel(primaryText = "123", action = KeyAction.SWITCH_TO_SYMBOLS, weight = 1.2f)
         ) + listOf("%", "©", "®", "™", "✓", "[", "]").map { KeyModel(primaryText = it) } + listOf(
             KeyModel(action = KeyAction.DELETE, weight = 1.4f)
         ),

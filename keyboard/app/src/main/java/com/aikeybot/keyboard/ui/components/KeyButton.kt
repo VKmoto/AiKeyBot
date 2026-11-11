@@ -167,8 +167,13 @@ fun KeyButton(
             Text(
                 text = label,
                 color = textColor,
-                // Enter — заметно крупнее: по нему чаще всего попадают, а «↵» мелкий.
-                fontSize = if (key.action == KeyAction.ENTER) 28.sp else letterFontSize,
+                // Enter крупнее, а «123» — компактнее: иначе подпись выходит
+                // за пределы невысокой кнопки. Глобус и остальные не трогаем.
+                fontSize = when (key.action) {
+                    KeyAction.ENTER -> 28.sp
+                    KeyAction.SWITCH_TO_SYMBOLS -> 16.sp
+                    else -> letterFontSize
+                },
                 fontWeight = if (isSpecial || (key.action == KeyAction.SHIFT && capsLock)) {
                     FontWeight.Bold
                 } else {
