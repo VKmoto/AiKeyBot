@@ -172,6 +172,8 @@ fun KeyButton(
                 fontSize = when (key.action) {
                     KeyAction.ENTER -> 28.sp
                     KeyAction.SWITCH_TO_SYMBOLS, KeyAction.SWITCH_TO_LETTERS -> 16.sp
+                    // Стрелка Shift чуть крупнее букв, чтобы её было видно на компактной кнопке.
+                    KeyAction.SHIFT -> 25.sp
                     else -> letterFontSize
                 },
                 fontWeight = if (isSpecial || (key.action == KeyAction.SHIFT && capsLock)) {
