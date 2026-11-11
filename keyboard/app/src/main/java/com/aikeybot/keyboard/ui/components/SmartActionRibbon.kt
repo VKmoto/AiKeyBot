@@ -146,10 +146,10 @@ fun ActionChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(text = icon, fontSize = 14.sp)
+        Text(text = icon, fontSize = 16.sp)
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = accentColor
         )
@@ -185,7 +185,7 @@ fun IncomingSourcesStrip(
         // 1. Буфер обмена — всегда первый.
         SourceChip(
             icon = "📋",
-            text = clipboardSnippet?.takeIf { it.isNotBlank() } ?: UiStrings.bufferEmpty,
+            text = UiStrings.bufferShort,
             selected = selectedSource?.type == SourceType.CLIPBOARD,
             enabled = !clipboardSnippet.isNullOrBlank(),
             isDark = isDark,
@@ -257,8 +257,8 @@ fun SuggestionStrip(
         suggestions.forEach { word ->
             Row(
                 modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(if (isDark) DarkKeyBackground else LightKeyBackground)
                     .clickable { onSuggestion(word) }
                     .padding(horizontal = 12.dp),
@@ -266,7 +266,7 @@ fun SuggestionStrip(
             ) {
                 Text(
                     text = word,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     color = SuccessGreen,
                     fontWeight = FontWeight.Medium
                 )
@@ -291,7 +291,7 @@ private fun SourceChip(
     }
     Row(
         modifier = Modifier
-            .height(30.dp)
+            .height(32.dp)
             .widthIn(max = 190.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(
@@ -302,10 +302,10 @@ private fun SourceChip(
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = "$icon ", fontSize = 12.sp)
+        Text(text = "$icon ", fontSize = 14.sp)
         Text(
             text = if (text.length > 24) text.take(24) + "…" else text,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = contentColor,
