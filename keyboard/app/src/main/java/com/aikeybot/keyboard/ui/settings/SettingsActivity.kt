@@ -20,6 +20,7 @@ import com.aikeybot.keyboard.data.IntegrationStatus
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.LocaleList
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -62,6 +63,12 @@ import com.aikeybot.keyboard.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Языки из системных настроек Android (для первого импорта). */
+private fun systemLanguageCodes(): List<String> {
+    val locales = LocaleList.getDefault()
+    return (0 until locales.size()).map { locales.get(it).language }
+}
+
 /**
  * Полноценный экран настроек приложения клавиатуры
  */
@@ -87,6 +94,10 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsManager = SettingsManager(this)
+        settingsManager.importSystemLanguagesOnce(
+            systemLanguageCodes(),
+            LanguageLayouts.all.map { it.id }.toSet()
+        )
         onboardingStep = if (settingsManager.isOnboardingShown) 2 else 0
 
         setContent {

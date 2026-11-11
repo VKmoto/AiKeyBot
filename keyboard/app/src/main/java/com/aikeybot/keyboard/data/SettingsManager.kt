@@ -35,6 +35,7 @@ class SettingsManager(context: Context) {
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_SYSTEM_LANGUAGES_IMPORTED = "system_languages_imported"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
         private const val KEY_APP_LANGUAGES = "app_languages"
@@ -365,6 +366,7 @@ class SettingsManager(context: Context) {
         prefs.edit()
             .remove(KEY_ENABLED_LANGUAGES)
             .remove(KEY_LAST_LANGUAGE)
+            .putBoolean(KEY_SYSTEM_LANGUAGES_IMPORTED, true)
             .apply()
     }
 
@@ -379,6 +381,30 @@ class SettingsManager(context: Context) {
     var lastLanguage: String
         get() = prefs.getString(KEY_LAST_LANGUAGE, "ru") ?: "ru"
         set(value) = prefs.edit().putString(KEY_LAST_LANGUAGE, value).apply()
+
+    /**
+     * Один раз при первом запуске переносит поддерживаемые языки из системных
+     * настроек Android. На существующих установках с уже выбранными языками
+     * ничего не меняет.
+     */
+    fun importSystemLanguagesOnce(
+        systemLanguageCodes: List<String>,
+        supported: Set<String>
+    ): Boolean {
+        if (prefs.getBoolean(KEY_SYSTEM_LANGUAGES_IMPORTED, false)) return false
+        // Старые установки: языки уже выбирались или онбординг пройден.
+        if (prefs.contains(KEY_ENABLED_LANGUAGES) || prefs.getBoolean(KEY_ONBOARDING_SHOWN, false)) {
+            prefs.edit().putBoolean(KEY_SYSTEM_LANGUAGES_IMPORTED, true).apply()
+            return false
+        }
+        enabledLanguages = SystemLanguageImport.select(
+            systemLanguageCodes,
+            supported,
+            DEFAULT_LANGUAGES
+        )
+        prefs.edit().putBoolean(KEY_SYSTEM_LANGUAGES_IMPORTED, true).apply()
+        return true
+    }
 
     var enabledLanguages: Set<String>
         get() = prefs.getStringSet(KEY_ENABLED_LANGUAGES, null)?.toSet()

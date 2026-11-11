@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
+import android.os.LocaleList
 import android.os.Process
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -188,6 +189,10 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
+        settingsManager.importSystemLanguagesOnce(
+            systemLanguageCodes(),
+            LanguageLayouts.all.map { it.id }.toSet()
+        )
         themeModeState.value = settingsManager.themeMode
         // Возвращаем язык, выбранный в прошлый раз (если он всё ещё включён).
         currentLayout.value = LayoutCycle.restore(
@@ -235,6 +240,12 @@ class AiKeyBoardService : InputMethodService(),
                 updateSuggestions()
             }
         }
+    }
+
+    /** Языки из системных настроек Android в порядке приоритета. */
+    private fun systemLanguageCodes(): List<String> {
+        val locales = LocaleList.getDefault()
+        return (0 until locales.size()).map { locales.get(it).language }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
