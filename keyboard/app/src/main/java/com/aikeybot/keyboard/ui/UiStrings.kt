@@ -179,7 +179,6 @@ object UiStrings {
 
     // ---------- Нижняя лента ----------
     val bufferEmpty get() = tr("Буфер пуст", "Clipboard empty")
-    val bufferShort get() = tr("Буфер", "Clipboard")
     val inputField get() = tr("Поле ввода", "Input field")
     val voice get() = tr("Голос", "Voice")
     val recordingShort get() = tr("Запись…", "Recording…")

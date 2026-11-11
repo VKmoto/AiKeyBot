@@ -156,6 +156,14 @@ fun ActionChip(
     }
 }
 
+/** Текст буфера в кнопке: не длиннее 10 символов, пробелы схлопнуты. */
+private fun clipboardLabel(text: String?): String {
+    val normalized = text?.takeIf { it.isNotBlank() }
+        ?.replace(Regex("\\s+"), " ")
+        ?: return UiStrings.bufferEmpty
+    return if (normalized.length > 10) normalized.take(10).trimEnd() + "…" else normalized
+}
+
 /**
  * Нижняя лента источников. Всегда видна. Порядок:
  * [📋 буфер] → [✏️ поле ввода] → [💬 захваченные сообщения] → [🎙 голос] (самый правый).
@@ -185,7 +193,7 @@ fun IncomingSourcesStrip(
         // 1. Буфер обмена — всегда первый.
         SourceChip(
             icon = "📋",
-            text = UiStrings.bufferShort,
+            text = clipboardLabel(clipboardSnippet),
             selected = selectedSource?.type == SourceType.CLIPBOARD,
             enabled = !clipboardSnippet.isNullOrBlank(),
             isDark = isDark,
