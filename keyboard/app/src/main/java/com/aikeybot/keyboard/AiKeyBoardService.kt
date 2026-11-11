@@ -14,6 +14,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
@@ -98,6 +99,8 @@ class AiKeyBoardService : InputMethodService(),
     }
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var settingsManager: SettingsManager
+    // Compose-состояние темы: смена в настройках подхватывается при следующем показе клавиатуры.
+    private val themeModeState = mutableStateOf("system")
     private var accessibilityHintShown = false
 
     // Состояния клавиатуры
@@ -185,6 +188,7 @@ class AiKeyBoardService : InputMethodService(),
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         voiceRecorder = VoiceRecorder(this)
         settingsManager = SettingsManager(this)
+        themeModeState.value = settingsManager.themeMode
         // Возвращаем язык, выбранный в прошлый раз (если он всё ещё включён).
         currentLayout.value = LayoutCycle.restore(
             settingsManager.lastLanguage,
@@ -236,6 +240,7 @@ class AiKeyBoardService : InputMethodService(),
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Обновляем настройки перед показом клавиатуры
+        themeModeState.value = settingsManager.themeMode
         ensureApiKey()
         syncApiClient()
         // Перехват выключен — старые сообщения не должны всплывать в ленте.
@@ -336,6 +341,11 @@ class AiKeyBoardService : InputMethodService(),
 
         return ComposeView(this).apply {
             setContent {
+                val isDark = when (themeModeState.value) {
+                    "dark" -> true
+                    "light" -> false
+                    else -> isSystemInDarkTheme()
+                }
                 // Захваченные входящие сообщения (из Accessibility-сервиса) для выбора ответа.
                 val incomingTexts = IncomingContextRepository.messages
                     .collectAsState().value
@@ -386,6 +396,7 @@ class AiKeyBoardService : InputMethodService(),
                     onPlaceSelected = { place -> handlePlaceSelected(place) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength,
+                    isDark = isDark,
                     customStyles = customStylesState.value,
                     toneUsage = toneUsageState.value,
                     languageUsage = languageUsageState.value,

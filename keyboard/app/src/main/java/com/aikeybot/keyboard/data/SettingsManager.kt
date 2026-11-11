@@ -34,6 +34,7 @@ class SettingsManager(context: Context) {
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
+        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
         private const val KEY_APP_LANGUAGES = "app_languages"
@@ -387,6 +388,18 @@ class SettingsManager(context: Context) {
             val safe = value.takeIf { it.isNotEmpty() } ?: DEFAULT_LANGUAGES
             prefs.edit().putStringSet(KEY_ENABLED_LANGUAGES, safe).apply()
         }
+
+    /** Тема: system | light | dark. */
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
+    /** Применяет пользовательский выбор к системной теме. */
+    fun isDarkTheme(systemDark: Boolean): Boolean = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
 
     /** Сколько символов набрано на этом устройстве (счётчик в настройках). */
     val typedChars: Long

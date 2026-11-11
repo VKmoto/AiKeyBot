@@ -51,6 +51,55 @@ class SettingsUiState(settingsManager: SettingsManager) {
 }
 
 @Composable
+fun ThemeCard(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+    isDark: Boolean
+) {
+    val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
+    val textColor = if (isDark) DarkKeyText else LightKeyText
+    val options = listOf(
+        "system" to UiStrings.themeSystem,
+        "light" to UiStrings.themeLight,
+        "dark" to UiStrings.themeDark
+    )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(UiStrings.themeTitle, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    TextButton(
+                        onClick = { onThemeModeChange(value) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 11.sp,
+                            fontWeight = if (themeMode == value) FontWeight.Bold else FontWeight.Normal,
+                            color = if (themeMode == value) {
+                                if (isDark) AiAccentLight else AiAccent
+                            } else {
+                                textColor.copy(alpha = 0.55f)
+                            }
+                        )
+                    }
+                }
+            }
+            Text(UiStrings.themeHint, color = textColor.copy(alpha = 0.55f), fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
 fun TogglesCard(state: SettingsUiState, settingsManager: SettingsManager, isDark: Boolean) {
     val cardBg = if (isDark) DarkKeyBackground else LightKeyBackground
     val textColor = if (isDark) DarkKeyText else LightKeyText

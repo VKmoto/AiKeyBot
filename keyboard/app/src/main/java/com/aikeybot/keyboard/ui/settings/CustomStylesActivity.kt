@@ -58,7 +58,8 @@ class CustomStylesActivity : ComponentActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val settingsManager = SettingsManager(this)
         setContent {
-            val isDark = isSystemInDarkTheme()
+            val isDark = settingsManager.isDarkTheme(isSystemInDarkTheme())
+            ApplySystemBars(isDark)
             MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
                 CustomStylesScreen(settingsManager, isDark)
             }

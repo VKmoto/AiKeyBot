@@ -90,7 +90,13 @@ class SettingsActivity : ComponentActivity() {
         onboardingStep = if (settingsManager.isOnboardingShown) 2 else 0
 
         setContent {
-            val isDark = isSystemInDarkTheme()
+            var themeMode by remember { mutableStateOf(settingsManager.themeMode) }
+            val isDark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            ApplySystemBars(isDark)
 
             // Разрешения запрашиваются по очереди: по одному на шаг.
             if (onboardingStep < 2) {
@@ -118,14 +124,27 @@ class SettingsActivity : ComponentActivity() {
                 )
             }
 
-            AiKeySettingsScreen(settingsManager = settingsManager, isDark = isDark)
+            AiKeySettingsScreen(
+                settingsManager = settingsManager,
+                isDark = isDark,
+                themeMode = themeMode,
+                onThemeModeChange = { mode ->
+                    themeMode = mode
+                    settingsManager.themeMode = mode
+                }
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
+fun AiKeySettingsScreen(
+    settingsManager: SettingsManager,
+    isDark: Boolean,
+    themeMode: String = "system",
+    onThemeModeChange: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
@@ -293,6 +312,7 @@ fun AiKeySettingsScreen(settingsManager: SettingsManager, isDark: Boolean) {
 
             // БЛОК 2.0: ПЕРЕКЛЮЧАТЕЛИ
             SettingsCategoryTitle(UiStrings.togglesCategory)
+            ThemeCard(themeMode, onThemeModeChange, isDark)
             TogglesCard(uiState, settingsManager, isDark)
 
             // Языки ввода: крупный блок, по умолчанию свёрнут.

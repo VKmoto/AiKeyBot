@@ -165,7 +165,7 @@ fun KeyButton(
                 text = label,
                 color = textColor,
                 // Enter — заметно крупнее: по нему чаще всего попадают, а «↵» мелкий.
-                fontSize = if (key.action == KeyAction.ENTER) 24.sp else letterFontSize,
+                fontSize = if (key.action == KeyAction.ENTER) 26.sp else letterFontSize,
                 fontWeight = if (isSpecial || (key.action == KeyAction.SHIFT && capsLock)) {
                     FontWeight.Bold
                 } else {
@@ -179,7 +179,7 @@ fun KeyButton(
                 val isGlobe = key.action == KeyAction.SWITCH_LANGUAGE
                 Text(
                     text = secondValue,
-                    fontSize = if (isGlobe) 11.sp else 8.sp,
+                    fontSize = if (isGlobe) 12.sp else 9.sp,
                     color = if (isGlobe) {
                         (if (isDark) DarkKeyText else LightKeyText).copy(alpha = 0.9f)
                     } else {

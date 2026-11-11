@@ -45,7 +45,8 @@ class SubscriptionActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settingsManager = SettingsManager(this)
         setContent {
-            val isDark = isSystemInDarkTheme()
+            val isDark = settingsManager.isDarkTheme(isSystemInDarkTheme())
+            ApplySystemBars(isDark)
             MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
                 SubscriptionScreen(settingsManager, isDark)
             }

@@ -112,6 +112,16 @@ object UiStrings {
         "Read incoming messages in Telegram, VK and other messengers to suggest replies. Turn off and the keyboard will not read your chats."
     )
 
+    // ---------- Тема ----------
+    val themeTitle get() = tr("Тема оформления", "Appearance")
+    val themeSystem get() = tr("Как в системе", "System")
+    val themeLight get() = tr("Светлая", "Light")
+    val themeDark get() = tr("Тёмная", "Dark")
+    val themeHint get() = tr(
+        "По умолчанию — как в системе. Выбор применяется к клавиатуре и настройкам.",
+        "Defaults to the system setting. Applies to the keyboard and settings."
+    )
+
     // ---------- Счётчик символов и литературные ступени ----------
     val counterTitle get() = tr("🖨 Пишущая машинка", "🖨 Typewriter")
 
