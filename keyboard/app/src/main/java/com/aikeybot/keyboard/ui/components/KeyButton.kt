@@ -72,8 +72,10 @@ fun KeyButton(
 
     Box(
         modifier = modifier
+            // Кнопка должна занимать высоту ряда, иначе растут только промежутки.
+            .fillMaxHeight()
             // Пробел выше остальных клавиш: на нём смайлик-подсказка долгого нажатия.
-            .padding(horizontal = 1.5.dp, vertical = if (key.action == KeyAction.SPACE) 1.5.dp else 5.dp)
+            .padding(horizontal = 1.5.dp, vertical = if (key.action == KeyAction.SPACE) 2.dp else 4.dp)
             .scale(scale)
             .shadow(
                 elevation = if (isPressed) 0.5.dp else 2.dp,

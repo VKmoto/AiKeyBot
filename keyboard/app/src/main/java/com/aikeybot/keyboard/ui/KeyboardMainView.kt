@@ -33,8 +33,8 @@ import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
 import com.aikeybot.keyboard.ui.theme.SearchBlue
 
-/** Высота ряда: поле клавиши ~72dp вместо 52dp (+38% по вертикали). */
-private val KEY_ROW_HEIGHT = 82.dp
+/** Высота ряда: видимая кнопка ~60dp, промежуток между рядами ~8dp. */
+private val KEY_ROW_HEIGHT = 68.dp
 
 @Composable
 fun KeyboardMainView(
