@@ -1,49 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Языки для системного списка: «Настройки → Языки и ввод → Экранная клавиатура →
-  AiKeyBot». Глобус в навигационной панели тоже листает эти подтипы, а раскладка
-  при этом переключается в приложении (AiKeyBoardService.onCurrentInputMethodSubtypeChanged).
-  Внутри приложения остаётся свой выбор языков — он и определяет, что листает наш 🌐.
+  Один нейтральный подтип: система показывает одну клавиатуру AiKeyBot.
+  Язык RU/EN/... переключается нашей клавишей 🌐 внутри клавиатуры.
+  Не добавляйте сюда imeSubtypeLocale для каждого языка: Android покажет
+  отдельную строку в системном выборе, и пользователь снова увидит
+  «две клавиатуры».
 -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android">
     <subtype
-        android:label="Русский"
-        android:imeSubtypeLocale="ru"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="English"
-        android:imeSubtypeLocale="en"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Deutsch"
-        android:imeSubtypeLocale="de"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Français"
-        android:imeSubtypeLocale="fr"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Español"
-        android:imeSubtypeLocale="es"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Italiano"
-        android:imeSubtypeLocale="it"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Português"
-        android:imeSubtypeLocale="pt"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Polski"
-        android:imeSubtypeLocale="pl"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Türkçe"
-        android:imeSubtypeLocale="tr"
-        android:imeSubtypeMode="keyboard" />
-    <subtype
-        android:label="Українська"
-        android:imeSubtypeLocale="uk"
+        android:label="@string/keyboard_label"
         android:imeSubtypeMode="keyboard" />
 </input-method>
