@@ -33,8 +33,8 @@ import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
 import com.aikeybot.keyboard.ui.theme.SearchBlue
 
-/** Высота ряда: видимая кнопка ~60dp, промежуток между рядами ~8dp. */
-private val KEY_ROW_HEIGHT = 68.dp
+/** Высота ряда: видимая кнопка ~60dp, промежуток между рядами ~4dp. */
+private val KEY_ROW_HEIGHT = 64.dp
 
 @Composable
 fun KeyboardMainView(
@@ -180,11 +180,13 @@ fun KeyboardMainView(
             ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 rows.forEach { rowKeys ->
+                    val compactBottomRow = rowKeys.any { it.action == KeyAction.SPACE }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(KEY_ROW_HEIGHT),
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         rowKeys.forEach { key ->
                             val letter = if (shiftState != ShiftState.OFF && key.primaryText.length == 1) {
@@ -203,7 +205,8 @@ fun KeyboardMainView(
                                 modifier = Modifier.weight(key.weight),
                                 isDark = isDark,
                                 letterFontSize = if (layoutType == KeyboardLayoutType.RU) 23.sp else 22.sp,
-                                capsLock = shiftState == ShiftState.CAPS_LOCK
+                                capsLock = shiftState == ShiftState.CAPS_LOCK,
+                                fillHeight = !compactBottomRow
                             )
                         }
                     }
