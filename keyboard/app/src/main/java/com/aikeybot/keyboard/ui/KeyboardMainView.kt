@@ -33,8 +33,8 @@ import com.aikeybot.keyboard.ui.theme.DarkBackground
 import com.aikeybot.keyboard.ui.theme.LightBackground
 import com.aikeybot.keyboard.ui.theme.SearchBlue
 
-/** Высота ряда: поле клавиши ~52dp вместо 40dp (+30% по вертикали). */
-private val KEY_ROW_HEIGHT = 62.dp
+/** Высота ряда: поле клавиши ~72dp вместо 52dp (+38% по вертикали). */
+private val KEY_ROW_HEIGHT = 82.dp
 
 @Composable
 fun KeyboardMainView(
@@ -202,7 +202,7 @@ fun KeyboardMainView(
                                 hapticStrength = hapticStrength,
                                 modifier = Modifier.weight(key.weight),
                                 isDark = isDark,
-                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 22.sp else 21.sp,
+                                letterFontSize = if (layoutType == KeyboardLayoutType.RU) 23.sp else 22.sp,
                                 capsLock = shiftState == ShiftState.CAPS_LOCK
                             )
                         }
