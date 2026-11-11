@@ -103,6 +103,12 @@ object UiStrings {
         "Глобус 🌐 переключает только включённые языки. Хотя бы один должен остаться.",
         "The 🌐 globe cycles only enabled languages. At least one must stay enabled."
     )
+    val textAutomation get() = tr("Автозаглавная и пробелы", "Auto caps and spaces")
+    val textAutomationHint get() = tr(
+        "Автоматически делать заглавную после точки и вставлять пробел после подсказки. Выключено — только вручную.",
+        "Automatically capitalize after a period and add a space after a suggestion. Off — manual only."
+    )
+
     val autocorrectHint get() = tr(
         "Показывать исправление слова в ленте подсказок; замена — по нажатию.",
         "Offer a fix for a mistyped word in the suggestion strip; tap to replace."

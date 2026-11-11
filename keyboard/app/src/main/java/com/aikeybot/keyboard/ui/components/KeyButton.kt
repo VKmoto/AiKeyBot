@@ -2,7 +2,6 @@ package com.aikeybot.keyboard.ui.components
 
 import com.aikeybot.keyboard.ui.UiStrings
 
-import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -88,14 +87,7 @@ fun KeyButton(
                 detectTapGestures(
                     onPress = {
                         isPressed = true
-                        if (isHapticEnabled) {
-                            val feedback = if (hapticStrength >= 2) {
-                                HapticFeedbackConstants.KEYBOARD_TAP
-                            } else {
-                                HapticFeedbackConstants.VIRTUAL_KEY
-                            }
-                            view.performHapticFeedback(feedback)
-                        }
+                        if (isHapticEnabled) KeyboardHaptics.tap(view.context, hapticStrength)
 
                         // Для Backspace поддерживаем непрерывное удаление при зажатии
                         if (key.action == KeyAction.DELETE) {
@@ -104,8 +96,8 @@ fun KeyButton(
                                 delay(400)
                                 while (isActive) {
                                     onKeyPress(key)
-                                    if (isHapticEnabled && hapticStrength >= 2) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    if (isHapticEnabled) {
+                                        KeyboardHaptics.tap(view.context, hapticStrength)
                                     }
                                     delay(50)
                                 }
@@ -125,7 +117,7 @@ fun KeyButton(
                     onLongPress = {
                         if (key.action != KeyAction.DELETE) {
                             if (isHapticEnabled) {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                KeyboardHaptics.tap(view.context, hapticStrength)
                             }
                             onKeyLongPress?.invoke(key)
                         }

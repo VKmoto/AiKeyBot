@@ -508,7 +508,9 @@ class AiKeyBoardService : InputMethodService(),
                 var charToCommit = key.primaryText
 
                 // Закрывающая пунктуация — вплотную к предыдущему слову.
-                if (charToCommit.length == 1 && charToCommit[0] in KeyboardTextRules.attachedPunctuation) {
+                if (settingsManager.isTextAutomationEnabled &&
+                    charToCommit.length == 1 && charToCommit[0] in KeyboardTextRules.attachedPunctuation
+                ) {
                     var removed = 0
                     while (removed < 3 && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
                         ic.deleteSurroundingText(1, 0)
@@ -554,7 +556,9 @@ class AiKeyBoardService : InputMethodService(),
      * и её стоимость растёт вместе с длиной текста.
      */
     private fun updateShiftVisual() {
-        val autoCap = if (isOwnAppInput) {
+        val autoCap = if (!settingsManager.isTextAutomationEnabled) {
+            false
+        } else if (isOwnAppInput) {
             ownAppAutoCap ?: run {
                 val ic = currentInputConnection ?: return
                 isAutoCapContext(ic).also { ownAppAutoCap = it }
@@ -573,6 +577,7 @@ class AiKeyBoardService : InputMethodService(),
 
     /** Нужна ли заглавная «сейчас»: в своих формах — из локального состояния. */
     private fun autoCapNow(ic: InputConnection): Boolean {
+        if (!settingsManager.isTextAutomationEnabled) return false
         if (!isOwnAppInput) return isAutoCapContext(ic)
         return ownAppAutoCap ?: isAutoCapContext(ic).also { ownAppAutoCap = it }
     }
@@ -582,6 +587,7 @@ class AiKeyBoardService : InputMethodService(),
      * «.», «!», «?» включают её, буква или цифра выключают, пробел не меняет.
      */
     private fun autoCapAfter(committed: CharSequence): Boolean? {
+        if (!settingsManager.isTextAutomationEnabled) return false
         val last = committed.lastOrNull() ?: return ownAppAutoCap
         return when {
             last in ".!?" -> true
@@ -1258,7 +1264,11 @@ class AiKeyBoardService : InputMethodService(),
         if (typo != null && typo.corrected == word) {
             val boundaryLength = if (typo.boundary == '\u0000') 0 else 1
             ic.deleteSurroundingText(typo.original.length + boundaryLength, 0)
-            val suffix = if (typo.boundary == '\u0000') " " else typo.boundary.toString()
+            val suffix = if (typo.boundary == '\u0000') {
+                if (settingsManager.isTextAutomationEnabled) " " else ""
+            } else {
+                typo.boundary.toString()
+            }
             ic.commitText("${typo.corrected}$suffix", 1)
             pendingTypo = null
             suggestions.value = emptyList()
@@ -1268,12 +1278,13 @@ class AiKeyBoardService : InputMethodService(),
         val prefix = currentWordPrefix()
         // Решаем про заглавную до удаления префикса: иначе курсор окажется
         // в начале слова, и любая подсказка станет «Заглавной».
-        val autoCap = isAutoCapContext(ic)
+        val autoCap = settingsManager.isTextAutomationEnabled && isAutoCapContext(ic)
         if (prefix.isNotEmpty()) {
             ic.deleteSurroundingText(prefix.length, 0)
         }
         val text = if (autoCap) capitalizeFirst(word) else word
-        ic.commitText("$text ", 1)
+        val suffix = if (settingsManager.isTextAutomationEnabled) " " else ""
+        ic.commitText("$text$suffix", 1)
         suggestions.value = emptyList()
         updateInputSnippet()
     }
@@ -1388,8 +1399,13 @@ class AiKeyBoardService : InputMethodService(),
         val word = candidates.firstOrNull() ?: return
         val ic = currentInputConnection ?: return
         // В начале предложения свайп-слово тоже пишем с заглавной.
-        val text = if (isAutoCapContext(ic)) capitalizeFirst(word) else word
-        commitTypedText("$text ")
+        val text = if (settingsManager.isTextAutomationEnabled && isAutoCapContext(ic)) {
+            capitalizeFirst(word)
+        } else {
+            word
+        }
+        val suffix = if (settingsManager.isTextAutomationEnabled) " " else ""
+        commitTypedText("$text$suffix")
     }
 
     /**

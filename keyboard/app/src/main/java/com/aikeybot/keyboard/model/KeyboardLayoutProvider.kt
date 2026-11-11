@@ -78,7 +78,7 @@ object KeyboardLayoutProvider {
         // Ряд 1: Цифры
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").map { KeyModel(primaryText = it) },
         // Ряд 2: Символы
-        listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/").map { KeyModel(primaryText = it) },
+        listOf("@", "#", "₽", "_", "&", "-", "+", "(", ")", "/").map { KeyModel(primaryText = it) },
         // Ряд 3
         listOf(
             KeyModel(primaryText = "=/<", action = KeyAction.SWITCH_TO_MORE_SYMBOLS, weight = 1.2f)

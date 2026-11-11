@@ -35,6 +35,7 @@ class SettingsManager(context: Context) {
         private const val KEY_MESSAGE_CAPTURE = "message_capture_enabled"
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_TEXT_AUTOMATION = "text_automation_enabled"
         private const val KEY_SYSTEM_LANGUAGES_IMPORTED = "system_languages_imported"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
@@ -117,6 +118,11 @@ class SettingsManager(context: Context) {
     var isHapticEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, value).apply()
+
+    /** Автозаглавная и автоматические пробелы; выключено — только вручную. */
+    var isTextAutomationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TEXT_AUTOMATION, true)
+        set(value) = prefs.edit().putBoolean(KEY_TEXT_AUTOMATION, value).apply()
 
     var hapticStrength: Int
         get() = prefs.getInt(KEY_HAPTIC_STRENGTH, 2)
@@ -345,6 +351,7 @@ class SettingsManager(context: Context) {
     fun resetToggles() {
         prefs.edit()
             .remove(KEY_HAPTIC_ENABLED)
+            .remove(KEY_TEXT_AUTOMATION)
             .remove(KEY_AUTO_EMOJI)
             .remove(KEY_SWIPE_TYPING)
             .remove(KEY_MESSAGE_CAPTURE)
