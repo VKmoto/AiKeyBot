@@ -27,8 +27,10 @@ class SymbolsLayoutTest {
     }
 
     @Test
-    fun only_comma_and_hard_sign_may_repeat() {
-        val duplicated = first.intersect(second.toSet()) - setOf(",", "ъ")
+    fun only_bottom_row_punctuation_may_repeat() {
+        // Точка и запятая — служебные клавиши нижнего ряда на обеих страницах;
+        // твёрдый знак живёт в буквенной раскладке и тоже разрешён.
+        val duplicated = first.intersect(second.toSet()) - setOf(",", ".", "ъ")
         assertTrue("unexpected duplicate symbols: $duplicated", duplicated.isEmpty())
     }
 }
