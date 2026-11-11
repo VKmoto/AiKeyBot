@@ -18,13 +18,19 @@ import javax.xml.parsers.DocumentBuilderFactory
 class ImeSubtypeConfigTest {
 
     private fun methodXml(): File {
-        val candidates = listOf(
-            File("src/main/res/xml/method.xml"),
-            File("app/src/main/res/xml/method.xml"),
-            File("keyboard/app/src/main/res/xml/method.xml")
+        val relatives = listOf(
+            "src/main/res/xml/method.xml",
+            "app/src/main/res/xml/method.xml",
+            "keyboard/app/src/main/res/xml/method.xml"
         )
-        return candidates.firstOrNull { it.isFile }
-            ?: error("method.xml not found; cwd=" + System.getProperty("user.dir"))
+        val roots = generateSequence(File(".").absoluteFile) { it.parentFile }.toList()
+        for (root in roots) {
+            for (relative in relatives) {
+                val candidate = File(root, relative)
+                if (candidate.isFile) return candidate
+            }
+        }
+        error("method.xml not found; cwd=" + System.getProperty("user.dir"))
     }
 
     @Test
@@ -33,7 +39,7 @@ class ImeSubtypeConfigTest {
             .newDocumentBuilder()
             .parse(methodXml())
         val subtypes = document.getElementsByTagName("subtype")
-        assertEquals("system IME picker must show one AiKeyBot entry", 1, subtypes.length)
+        assertEquals("system IME picker must show one AiKeyBot entry", 1L, subtypes.length.toLong())
         val subtype = subtypes.item(0) as org.w3c.dom.Element
         assertFalse(
             "locale-specific subtype creates duplicate keyboard entries",
