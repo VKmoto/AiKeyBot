@@ -2,7 +2,6 @@ package com.aikeybot.keyboard.ui.components
 
 import com.aikeybot.keyboard.ui.UiStrings
 
-import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -78,20 +77,20 @@ fun KeyButton(
     val spaceSwipeModifier = if (key.action == KeyAction.SPACE && onSpaceSwipe != null) {
         Modifier.pointerInput(key, onSpaceSwipe) {
             var accumulated = 0f
-            var lastMoveAt = 0L
-            val stepPx = 30.dp.toPx()
+            var moves = 0
+            // Полный проход по пробелу — около одного среднего слова (10 символов).
+            val stepPx = (size.width.toFloat() / 10f).coerceAtLeast(1f)
             detectHorizontalDragGestures(
                 onDragStart = {
                     accumulated = 0f
-                    lastMoveAt = 0L
+                    moves = 0
                 },
                 onHorizontalDrag = { _, dragAmount ->
                     accumulated += dragAmount
-                    val now = SystemClock.uptimeMillis()
-                    if (abs(accumulated) >= stepPx && now - lastMoveAt >= 80L) {
+                    if (abs(accumulated) >= stepPx && moves < 10) {
                         onSpaceSwipe?.invoke(if (accumulated > 0) 1 else -1)
                         accumulated = 0f
-                        lastMoveAt = now
+                        moves++
                     }
                 },
                 onDragEnd = { accumulated = 0f },
