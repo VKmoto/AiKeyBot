@@ -407,6 +407,7 @@ class AiKeyBoardService : InputMethodService(),
                     onPlaceSelected = { place -> handlePlaceSelected(place) },
                     isHapticEnabled = settingsManager.isHapticEnabled,
                     hapticStrength = settingsManager.hapticStrength,
+                    onCursorMove = { direction -> moveCursor(direction) },
                     isDark = isDark,
                     customStyles = customStylesState.value,
                     toneUsage = toneUsageState.value,
@@ -1393,6 +1394,21 @@ class AiKeyBoardService : InputMethodService(),
         }
     } catch (_: Exception) {
         emptySet()
+    }
+
+    /** Двигает курсор по строке, не вставляя символы. */
+    private fun moveCursor(direction: Int) {
+        val ic = currentInputConnection ?: return
+        val keyCode = if (direction < 0) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        } else {
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        }
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode))
+        ownAppAutoCap = null
+        updateShiftVisual()
+        updateInputSnippet()
     }
 
     private fun insertTopSwipeCandidate(candidates: List<String>) {

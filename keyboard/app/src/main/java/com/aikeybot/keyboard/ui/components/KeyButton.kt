@@ -2,10 +2,12 @@ package com.aikeybot.keyboard.ui.components
 
 import com.aikeybot.keyboard.ui.UiStrings
 
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -34,6 +36,7 @@ import com.aikeybot.keyboard.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun KeyButton(
@@ -47,7 +50,8 @@ fun KeyButton(
     isDark: Boolean = isSystemInDarkTheme(),
     letterFontSize: TextUnit = 18.sp,
     capsLock: Boolean = false,
-    fillHeight: Boolean = true
+    fillHeight: Boolean = true,
+    onSpaceSwipe: ((Int) -> Unit)? = null
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
@@ -70,6 +74,34 @@ fun KeyButton(
         else -> if (isDark) DarkKeyText else LightKeyText
     }
 
+    // Свайп по пробелу двигает курсор. Порог и пауза не дают «улететь».
+    val spaceSwipeModifier = if (key.action == KeyAction.SPACE && onSpaceSwipe != null) {
+        Modifier.pointerInput(key, onSpaceSwipe) {
+            var accumulated = 0f
+            var lastMoveAt = 0L
+            val stepPx = 30.dp.toPx()
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    accumulated = 0f
+                    lastMoveAt = 0L
+                },
+                onHorizontalDrag = { _, dragAmount ->
+                    accumulated += dragAmount
+                    val now = SystemClock.uptimeMillis()
+                    if (abs(accumulated) >= stepPx && now - lastMoveAt >= 80L) {
+                        onSpaceSwipe?.invoke(if (accumulated > 0) 1 else -1)
+                        accumulated = 0f
+                        lastMoveAt = now
+                    }
+                },
+                onDragEnd = { accumulated = 0f },
+                onDragCancel = { accumulated = 0f }
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             // Обычные ряды заполняют высоту, нижний ряд с пробелом остаётся компактным.
@@ -83,6 +115,7 @@ fun KeyButton(
                 spotColor = if (isDark) DarkKeyShadow else LightKeyShadow
             )
             .background(color = keyBg, shape = RoundedCornerShape(8.dp))
+            .then(spaceSwipeModifier)
             .pointerInput(key) {
                 detectTapGestures(
                     onPress = {

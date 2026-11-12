@@ -71,3 +71,6 @@ backend/tools/_data/
 backend/tools/_wheels/
 
 __pycache__/
+# Local GitHub token used for maintenance scripts
+token.txt
+delete-stuck-runs.ps1

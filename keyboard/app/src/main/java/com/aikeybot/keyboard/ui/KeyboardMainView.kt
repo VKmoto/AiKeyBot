@@ -77,7 +77,8 @@ fun KeyboardMainView(
     toneUsage: Map<String, Int> = emptyMap(),
     languageUsage: Map<String, Int> = emptyMap(),
     symbolVariants: List<String> = emptyList(),
-    onSymbolVariant: (String) -> Unit = {}
+    onSymbolVariant: (String) -> Unit = {},
+    onCursorMove: (Int) -> Unit = {}
 ) {
     val rows = remember(layoutType) { KeyboardLayoutProvider.layoutFor(layoutType) }
     // След пальца во время свайпа: цвет как у подсказки-глобуса на пробеле.
@@ -206,7 +207,8 @@ fun KeyboardMainView(
                                 isDark = isDark,
                                 letterFontSize = if (layoutType == KeyboardLayoutType.RU) 23.sp else 22.sp,
                                 capsLock = shiftState == ShiftState.CAPS_LOCK,
-                                fillHeight = !compactBottomRow
+                                fillHeight = !compactBottomRow,
+                                onSpaceSwipe = onCursorMove
                             )
                         }
                     }
