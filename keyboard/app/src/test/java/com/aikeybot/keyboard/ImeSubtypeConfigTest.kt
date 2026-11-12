@@ -35,9 +35,11 @@ class ImeSubtypeConfigTest {
 
     @Test
     fun hasExactlyOneNeutralSubtype() {
-        val document = DocumentBuilderFactory.newInstance()
-            .newDocumentBuilder()
-            .parse(methodXml())
+        // XML uses the android: namespace; without namespace-aware parsing
+        // getAttributeNS("...android", "label") returns an empty string.
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = true
+        val document = factory.newDocumentBuilder().parse(methodXml())
         val subtypes = document.getElementsByTagName("subtype")
         assertEquals("system IME picker must show one AiKeyBot entry", 1L, subtypes.length.toLong())
         val subtype = subtypes.item(0) as org.w3c.dom.Element
