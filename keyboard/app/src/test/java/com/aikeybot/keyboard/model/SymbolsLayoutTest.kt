@@ -11,7 +11,7 @@ class SymbolsLayoutTest {
             .mapNotNull { it.primaryText.takeIf { text -> text.length == 1 && text != " " } }
 
     private val first = symbols(KeyboardLayoutProvider.symbolsLayout)
-    private val second = symbols(KeyboardLayoutProvider.symbolsLayout2)
+    private val second = symbols(KeyboardLayoutProvider.symbols2Layout)
 
     @Test
     fun underscore_and_ruble_are_on_the_first_symbols_page() {
