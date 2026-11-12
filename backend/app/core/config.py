@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     WEBHOOK_URL: Optional[str] = None
     WEBHOOK_PATH: str = "/api/v1/bot/webhook"
     WEBHOOK_SECRET: str = "default_secret"
+    #: SOCKS5-прокси для трафика бота к api.telegram.org, напр.
+    #: ``socks5://host.docker.internal:18888``. Пусто — прямое соединение.
+    #: Нужен на RU-сервере, где Telegram API блокируется; ходит через
+    #: SSH-туннель на зарубежный VPS (см. tg-tunnel.service).
+    BOT_PROXY: str = ""
 
     # AI Configuration (OpenAI-compatible)
     AI_BASE_URL: str = "https://api.deepseek.com/v1"

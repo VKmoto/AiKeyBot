@@ -35,7 +35,18 @@ group_message_buffers = defaultdict(lambda: deque(maxlen=50))
 
 if settings.BOT_TOKEN:
     try:
-        bot = Bot(token=settings.BOT_TOKEN)
+        if settings.BOT_PROXY:
+            # RU-сервер не имеет прямого доступа к api.telegram.org: весь
+            # исходящий трафик бота идёт через локальный SOCKS5-туннель на
+            # UK/US VPS. Пустая BOT_PROXY = прямое соединение (старый сервер).
+            from aiogram.client.session.aiohttp import AiohttpSession
+
+            bot = Bot(
+                token=settings.BOT_TOKEN,
+                session=AiohttpSession(proxy=settings.BOT_PROXY),
+            )
+        else:
+            bot = Bot(token=settings.BOT_TOKEN)
     except Exception:
         # Для тестового окружения с фиктивным токеном
         bot = None

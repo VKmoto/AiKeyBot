@@ -10,6 +10,9 @@ services:
     container_name: aikeybot-backend
     restart: unless-stopped
     env_file: .env
+    # host.docker.internal → хост-машина VPS (для BOT_PROXY → SOCKS5-туннель :18888).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # Инструкция пользователя для страницы /manual: файл лежит в корне репозитория.
       - ./USER_GUIDE.md:/app/USER_GUIDE.md:ro
@@ -40,6 +43,9 @@ services:
     container_name: aikeybot-worker
     restart: unless-stopped
     env_file: .env
+    # См. backend: нужен для BOT_PROXY (SOCKS5-туннель на хосте).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: ["python", "-m", "app.worker"]
     depends_on:
       backend:

@@ -14,6 +14,11 @@ RUN if grep -qE '^[a-zA-Z0-9]' requirements.lock; then \
         pip install --no-cache-dir -r requirements.txt; \
     fi
 
+# SOCKS5-поддержка для aiogram (BOT_PROXY → AiohttpSession(proxy=...)).
+# Ставится отдельным слоем без --require-hashes: это инфраструктурная
+# зависимость туннеля, а не бизнес-стек, поэтому не держим её в lock-файле.
+RUN pip install --no-cache-dir "aiohttp-socks>=0.9"
+
 COPY app ./app
 COPY alembic.ini ./
 COPY migrations ./migrations
