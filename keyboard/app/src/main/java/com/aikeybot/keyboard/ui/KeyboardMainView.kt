@@ -83,6 +83,7 @@ fun KeyboardMainView(
     val rows = remember(layoutType) { KeyboardLayoutProvider.layoutFor(layoutType) }
     // След пальца во время свайпа: цвет как у подсказки-глобуса на пробеле.
     val swipeTrail = remember { SwipeTrailState() }
+    val suppressSwipeTrail = remember { mutableStateOf(false) }
     val swipeTrailColor = (if (isDark) AiAccentLight else SearchBlue).copy(alpha = 0.45f)
 
     Box(
@@ -177,7 +178,12 @@ fun KeyboardMainView(
                             )
                         )
                     }
-                    .swipeInput(swipeController, onSwipeDecoded, swipeTrail)
+                    .swipeInput(
+                        swipeController,
+                        onSwipeDecoded,
+                        swipeTrail,
+                        trailEnabled = { !suppressSwipeTrail.value }
+                    )
             ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 rows.forEach { rowKeys ->
@@ -208,7 +214,16 @@ fun KeyboardMainView(
                                 letterFontSize = if (layoutType == KeyboardLayoutType.RU) 23.sp else 22.sp,
                                 capsLock = shiftState == ShiftState.CAPS_LOCK,
                                 fillHeight = !compactBottomRow,
-                                onSpaceSwipe = onCursorMove
+                                onSpaceSwipe = onCursorMove,
+                                onSpaceSwipeStart = {
+                                    suppressSwipeTrail.value = true
+                                    swipeController?.cancel()
+                                    swipeTrail.clear()
+                                },
+                                onSpaceSwipeEnd = {
+                                    suppressSwipeTrail.value = false
+                                    swipeTrail.clear()
+                                }
                             )
                         }
                     }

@@ -15,7 +15,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 fun Modifier.swipeInput(
     controller: SwipeGestureController?,
     onDecoded: ((List<String>) -> Unit)?,
-    trail: SwipeTrailState? = null
+    trail: SwipeTrailState? = null,
+    trailEnabled: () -> Boolean = { true }
 ): Modifier {
     if (controller == null || onDecoded == null) return this
 
@@ -37,7 +38,7 @@ fun Modifier.swipeInput(
                     }
                     if (moved) controller.onMove(change.position.x, change.position.y)
                     // Трек рисуем сразу, ещё до преодоления порога: палец уже движется.
-                    trail?.add(change.position)
+                    if (trailEnabled()) trail?.add(change.position)
                 }
 
                 if (moved) {

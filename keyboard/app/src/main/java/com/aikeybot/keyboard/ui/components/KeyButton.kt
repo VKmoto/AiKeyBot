@@ -50,7 +50,9 @@ fun KeyButton(
     letterFontSize: TextUnit = 18.sp,
     capsLock: Boolean = false,
     fillHeight: Boolean = true,
-    onSpaceSwipe: ((Int) -> Unit)? = null
+    onSpaceSwipe: ((Int) -> Unit)? = null,
+    onSpaceSwipeStart: (() -> Unit)? = null,
+    onSpaceSwipeEnd: (() -> Unit)? = null
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
@@ -77,24 +79,29 @@ fun KeyButton(
     val spaceSwipeModifier = if (key.action == KeyAction.SPACE && onSpaceSwipe != null) {
         Modifier.pointerInput(key, onSpaceSwipe) {
             var accumulated = 0f
-            var moves = 0
-            // Полный проход по пробелу — около одного среднего слова (10 символов).
+            // 1/10 ширины пробела на символ, но без лимита на длину жеста:
+            // сколько ведёт палец, столько и едет курсор.
             val stepPx = (size.width.toFloat() / 10f).coerceAtLeast(1f)
             detectHorizontalDragGestures(
                 onDragStart = {
                     accumulated = 0f
-                    moves = 0
+                    onSpaceSwipeStart?.invoke()
                 },
                 onHorizontalDrag = { _, dragAmount ->
                     accumulated += dragAmount
-                    if (abs(accumulated) >= stepPx && moves < 10) {
+                    if (abs(accumulated) >= stepPx) {
                         onSpaceSwipe?.invoke(if (accumulated > 0) 1 else -1)
                         accumulated = 0f
-                        moves++
                     }
                 },
-                onDragEnd = { accumulated = 0f },
-                onDragCancel = { accumulated = 0f }
+                onDragEnd = {
+                    accumulated = 0f
+                    onSpaceSwipeEnd?.invoke()
+                },
+                onDragCancel = {
+                    accumulated = 0f
+                    onSpaceSwipeEnd?.invoke()
+                }
             )
         }
     } else {

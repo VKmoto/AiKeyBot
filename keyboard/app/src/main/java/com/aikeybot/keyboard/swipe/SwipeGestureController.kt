@@ -46,6 +46,14 @@ class SwipeGestureController(
         }
     }
 
+    /** Отменяет распознавание, не вставляя слово. */
+    fun cancel() {
+        engine.clearGesture()
+        active = false
+        points = 0
+        totalDistance = 0f
+    }
+
     fun onUp(): List<String> {
         val isSwipe = active && points >= minPoints && totalDistance >= minTotalDistancePx
         val result = if (isSwipe) engine.candidates(3) else emptyList()
