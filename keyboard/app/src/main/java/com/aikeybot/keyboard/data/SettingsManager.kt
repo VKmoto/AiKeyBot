@@ -36,6 +36,7 @@ class SettingsManager(context: Context) {
         private const val KEY_AUTOCORRECT = "autocorrect_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_TEXT_AUTOMATION = "text_automation_enabled"
+        private const val KEY_LEGAL_ACCEPTED = "legal_accepted"
         private const val KEY_SYSTEM_LANGUAGES_IMPORTED = "system_languages_imported"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
         private const val KEY_LAST_LANGUAGE = "last_language"
@@ -421,6 +422,11 @@ class SettingsManager(context: Context) {
             val safe = value.takeIf { it.isNotEmpty() } ?: DEFAULT_LANGUAGES
             prefs.edit().putStringSet(KEY_ENABLED_LANGUAGES, safe).apply()
         }
+
+    /** Пользователь принял юридические документы на первом экране. */
+    var isLegalAccepted: Boolean
+        get() = prefs.getBoolean(KEY_LEGAL_ACCEPTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LEGAL_ACCEPTED, value).apply()
 
     /** Тема: system | light | dark. */
     var themeMode: String

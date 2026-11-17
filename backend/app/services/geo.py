@@ -239,6 +239,7 @@ def sitemap_xml(site_url: str) -> str:
         ("/", "1.0", "weekly"),
         ("/manual", "0.8", "monthly"),
         ("/legal", "0.6", "monthly"),
+        ("/legal/requisites", "0.5", "monthly"),
         ("/legal/privacy-policy", "0.5", "yearly"),
         ("/legal/terms-of-use", "0.5", "yearly"),
         ("/legal/consent-personal-data", "0.5", "yearly"),

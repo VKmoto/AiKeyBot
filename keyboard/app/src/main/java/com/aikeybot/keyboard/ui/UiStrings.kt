@@ -118,6 +118,25 @@ object UiStrings {
         "Read incoming messages in Telegram, VK and other messengers to suggest replies. Turn off and the keyboard will not read your chats."
     )
 
+    // ---------- Правовой экран ----------
+    val legalTitle get() = tr("Правовая информация", "Legal information")
+    val legalLead get() = tr(
+        "Нажимая «Продолжить», вы принимаете и соглашаетесь с:",
+        "By tapping Continue, you accept and agree to:"
+    )
+    val legalContinue get() = tr("Продолжить", "Continue")
+    val legalSupport get() = tr(
+        "Поддержка: support@aikeybot.ru",
+        "Support: support@aikeybot.ru"
+    )
+    val legalTerms get() = tr("Пользовательское соглашение", "Terms of Use")
+    val legalPrivacy get() = tr("Политика обработки персональных данных", "Privacy Policy")
+    val legalConsent get() = tr("Согласие на обработку персональных данных", "Personal Data Consent")
+    val legalPayment get() = tr("Оплата, подписка и возврат", "Payment, Subscription and Refund")
+    val legalAi get() = tr("Использование искусственного интеллекта", "AI Notice")
+    val legalRequisites get() = tr("Реквизиты продавца", "Seller Details")
+    val legalLicenses get() = tr("Лицензии на словари", "Dictionary Licenses")
+
     // ---------- Тема ----------
     val themeTitle get() = tr("Тема оформления", "Appearance")
     val themeSystem get() = tr("Как в системе", "System")

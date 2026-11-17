@@ -108,9 +108,22 @@ class SettingsActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             ApplySystemBars(isDark)
+            var legalAccepted by remember { mutableStateOf(settingsManager.isLegalAccepted) }
 
-            // Разрешения запрашиваются по очереди: по одному на шаг.
-            if (onboardingStep < 2) {
+            if (!legalAccepted) {
+                LegalConsentScreen(
+                    isDark = isDark,
+                    onOpenLink = { url ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    },
+                    onAccept = {
+                        settingsManager.isLegalAccepted = true
+                        legalAccepted = true
+                    }
+                )
+            } else {
+                // Разрешения запрашиваются по очереди: по одному на шаг.
+                if (onboardingStep < 2) {
                 OnboardingStepDialog(
                     step = onboardingStep,
                     onGrantMic = {
@@ -135,15 +148,16 @@ class SettingsActivity : ComponentActivity() {
                 )
             }
 
-            AiKeySettingsScreen(
-                settingsManager = settingsManager,
-                isDark = isDark,
-                themeMode = themeMode,
-                onThemeModeChange = { mode ->
-                    themeMode = mode
-                    settingsManager.themeMode = mode
-                }
-            )
+                AiKeySettingsScreen(
+                    settingsManager = settingsManager,
+                    isDark = isDark,
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        themeMode = mode
+                        settingsManager.themeMode = mode
+                    }
+                )
+            }
         }
     }
 }

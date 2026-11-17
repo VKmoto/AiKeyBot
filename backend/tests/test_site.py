@@ -262,6 +262,9 @@ async def test_legal_index_lists_documents():
     assert "terms-of-use" in response.text
     assert "Языковые данные и лицензии" in response.text
     assert "/legal/dictionaries" in response.text
+    assert "Сухомлин Владимир Александрович" in response.text
+    assert "230402870440" in response.text
+    assert "/legal/requisites" in response.text
 
 
 @pytest.mark.asyncio
@@ -298,8 +301,21 @@ async def test_privacy_policy_is_served():
         response = await client.get("/legal/privacy-policy")
 
     assert response.status_code == 200
-    assert "Политика конфиденциальности" in response.text
+    assert "Политика обработки персональных данных" in response.text
     assert "152-ФЗ" in response.text
+
+
+@pytest.mark.asyncio
+async def test_seller_requisites_are_served():
+    async with _client() as client:
+        response = await client.get("/legal/requisites")
+
+    assert response.status_code == 200
+    assert "Сухомлин Владимир Александрович" in response.text
+    assert "230402870440" in response.text
+    assert "самозанятый" in response.text
+    assert "support@aikeybot.ru" in response.text
+    assert "100 ₽" in response.text
 
 
 @pytest.mark.asyncio

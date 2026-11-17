@@ -443,6 +443,8 @@ _LANDING = """<!doctype html>
     <span>
       <a href="__MANUAL_URL__">Инструкция</a> ·
       <a href="/legal">Документы</a> ·
+      <a href="/legal/requisites">Реквизиты</a> ·
+      <a href="mailto:support@aikeybot.ru">Поддержка</a> ·
       <a href="#faq">FAQ</a>
     </span>
   </div>

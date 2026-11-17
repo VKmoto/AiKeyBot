@@ -179,7 +179,8 @@ async def old_bot_page() -> RedirectResponse:
 
 #: Slug -> (файл, заголовок). Только эти документы отдаём на сайте.
 LEGAL_DOCS: dict[str, tuple[str, str]] = {
-    "privacy-policy": ("privacy-policy.md", "Политика конфиденциальности"),
+    "requisites": ("requisites.md", "Реквизиты продавца и информация об услуге"),
+    "privacy-policy": ("privacy-policy.md", "Политика обработки персональных данных"),
     "terms-of-use": ("terms-of-use.md", "Пользовательское соглашение"),
     "consent-personal-data": ("consent-personal-data.md", "Согласие на обработку персональных данных"),
     "payment-refund": ("payment-refund.md", "Оплата, подписка и возврат"),
@@ -251,6 +252,22 @@ def _human_size(size: int) -> str:
     if size >= 1024:
         return f"{size / 1024:.0f} КБ"
     return f"{size} Б"
+
+
+def _seller_block() -> str:
+    """Краткие реквизиты продавца на /legal — требование Robokassa."""
+    return (
+        '<h2>Продавец</h2>'
+        '<div class="card">'
+        '<p><strong>Сухомлин Владимир Александрович</strong><br>'
+        'Самозанятый (налог на профессиональный доход, НПД)<br>'
+        'ИНН 230402870440<br>'
+        'г. Геленджик, Российская Федерация<br>'
+        'E-mail: <a href="mailto:support@aikeybot.ru">support@aikeybot.ru</a><br>'
+        'Сайт: <a href="https://aikeybot.ru">aikeybot.ru</a></p>'
+        '<p><a href="/legal/requisites">Полные реквизиты и информация об услуге</a></p>'
+        '</div>'
+    )
 
 
 def _dictionary_block() -> str:
@@ -335,7 +352,7 @@ async def legal_index() -> HTMLResponse:
     return HTMLResponse(
         landing.render_legal_index(
             items,
-            extra_body=_dictionary_block(),
+            extra_body=_seller_block() + _dictionary_block(),
             canonical=_canonical("/legal"),
         )
     )
