@@ -133,6 +133,7 @@ async def test_landing_shows_download_only_when_apk_is_cached(monkeypatch):
     assert "/legal/consent-personal-data" in response.text
     assert "vkmoto@gmail.com" in response.text
     assert "+7 938 404-44-19" in response.text
+    assert "/legal/dictionaries" in response.text
 
 
 @pytest.mark.asyncio

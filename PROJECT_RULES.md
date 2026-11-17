@@ -24,6 +24,20 @@
 
 ---
 
+## 1.1. Деплой — только через GitHub Actions
+
+* **Штатный и единственный способ выкладки — GitHub.** Пуш в `main` запускает
+  `.github/workflows/deploy.yml`; ручной запуск — GitHub → **Actions → Deploy to VPS
+  → Run workflow**.
+* **Не предлагать и не выполнять `ssh`, `git pull` и `docker compose up` как способ
+  деплоя.** Это аварийный резерв только по отдельной прямой просьбе владельца.
+* Если выкладка не прошла — смотреть лог workflow в GitHub Actions; не заменять
+  деплой ручной командой на VPS.
+* Перед пушем проверить, что изменения закоммичены в `main`; тег `v*` запускает
+  сборку APK и публикацию GitHub Release.
+
+---
+
 ## 2. Архитектура и стек
 
 * **Репозиторий:** Монорепозиторий (`AiKeyBot`).
@@ -45,7 +59,7 @@
   `create_all` допустим лишь в `APP_ENV=development/testing`; в production
   `alembic upgrade head` выполняется перед стартом контейнера.
 * **Хостинг:**  
-  Бэкенд деплоится на **VPS в Docker**: образ из `backend/Dockerfile`, запуск через корневой `docker-compose.yml` (Docker Compose v2, контейнер `aikeybot-backend`, сети `internal` и `proxy`). Автоматическая выкладка — воркфлоу `.github/workflows/deploy.yml` по пушу в `main` (или вручную через Actions → **Deploy to VPS**). Инфраструктура: Postgres + Redis в `~/apps/infra`, Nginx Proxy Manager в `~/apps/proxy`, приложение в `~/apps/aikeybot` с файлом `.env` (в git не хранится). Подробности — [MANUAL.md](MANUAL.md), раздел 1.2.
+  Бэкенд деплоится на **VPS в Docker**: образ из `backend/Dockerfile`, запуск через корневой `docker-compose.yml` (Docker Compose v2, контейнер `aikeybot-backend`, сети `internal` и `proxy`). Автоматическая выкладка — воркфлоу `.github/workflows/deploy.yml` по пушу в `main` (или вручную через Actions → **Deploy to VPS**). Инфраструктура: Postgres + Redis в `~/apps/infra`, Nginx Proxy Manager в `~/apps/proxy`, приложение в `~/apps/aikeybot` с файлом `.env` (в git не хранится). **Выкладка — только через GitHub Actions, см. п. 1.1.** Подробности — [MANUAL.md](MANUAL.md), раздел 1.2.
 
 ---
 

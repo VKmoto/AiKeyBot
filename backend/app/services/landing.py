@@ -457,6 +457,7 @@ _LANDING = """<!doctype html>
       <a href="__MANUAL_URL__">Инструкция</a> ·
       <a href="/legal">Документы</a> ·
       <a href="/legal/public-offer">Оферта</a> ·
+      <a href="/legal/dictionaries">Лицензии и словари</a> ·
       <a href="mailto:vkmoto@gmail.com">vkmoto@gmail.com</a> ·
       <a href="tel:+79384044419">+7 938 404-44-19</a> ·
       <a href="#faq">FAQ</a>
