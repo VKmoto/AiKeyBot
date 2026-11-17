@@ -179,13 +179,22 @@ async def old_bot_page() -> RedirectResponse:
 
 #: Slug -> (файл, заголовок). Только эти документы отдаём на сайте.
 LEGAL_DOCS: dict[str, tuple[str, str]] = {
-    "requisites": ("requisites.md", "Реквизиты продавца и информация об услуге"),
+    "public-offer": ("public-offer.md", "Публичная оферта"),
     "privacy-policy": ("privacy-policy.md", "Политика обработки персональных данных"),
-    "terms-of-use": ("terms-of-use.md", "Пользовательское соглашение"),
     "consent-personal-data": ("consent-personal-data.md", "Согласие на обработку персональных данных"),
-    "payment-refund": ("payment-refund.md", "Оплата, подписка и возврат"),
-    "ai-notice": ("ai-notice.md", "Использование искусственного интеллекта"),
+}
+
+#: Служебные документы: доступны по прямой ссылке, но не выводятся в /legal.
+LEGAL_HIDDEN_DOCS: dict[str, tuple[str, str]] = {
     "third-party-notices": ("third-party-notices.md", "Языковые данные и лицензии"),
+}
+
+#: Старые адреса после объединения документов в публичную оферту.
+LEGAL_REDIRECTS: dict[str, str] = {
+    "terms-of-use": "/legal/public-offer",
+    "payment-refund": "/legal/public-offer",
+    "ai-notice": "/legal/public-offer",
+    "requisites": "/legal/public-offer",
 }
 
 #: Файлы словарей, которые можно скачать с /legal/dictionaries.
@@ -263,9 +272,10 @@ def _seller_block() -> str:
         'Самозанятый (налог на профессиональный доход, НПД)<br>'
         'ИНН 230402870440<br>'
         'г. Геленджик, Российская Федерация<br>'
-        'E-mail: <a href="mailto:support@aikeybot.ru">support@aikeybot.ru</a><br>'
+        'E-mail: <a href="mailto:vkmoto@gmail.com">vkmoto@gmail.com</a><br>'
+        'Телефон: <a href="tel:+79384044419">+7 938 404-44-19</a><br>'
         'Сайт: <a href="https://aikeybot.ru">aikeybot.ru</a></p>'
-        '<p><a href="/legal/requisites">Полные реквизиты и информация об услуге</a></p>'
+        '<p><a href="/legal/public-offer">Публичная оферта: условия, оплата, возврат</a></p>'
         '</div>'
     )
 
@@ -352,7 +362,7 @@ async def legal_index() -> HTMLResponse:
     return HTMLResponse(
         landing.render_legal_index(
             items,
-            extra_body=_seller_block() + _dictionary_block(),
+            extra_body=_seller_block(),
             canonical=_canonical("/legal"),
         )
     )
@@ -361,7 +371,10 @@ async def legal_index() -> HTMLResponse:
 @router.get("/legal/{slug}", response_class=HTMLResponse, include_in_schema=False)
 async def legal_document(slug: str) -> HTMLResponse:
     """Юридический документ из каталога legal/."""
-    entry = LEGAL_DOCS.get(slug)
+    redirect = LEGAL_REDIRECTS.get(slug)
+    if redirect is not None:
+        return RedirectResponse(url=redirect, status_code=status.HTTP_301_MOVED_PERMANENTLY)
+    entry = LEGAL_DOCS.get(slug) or LEGAL_HIDDEN_DOCS.get(slug)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Документ не найден")
     filename, title = entry

@@ -29,19 +29,16 @@ fun LegalConsentScreen(
     val textColor = if (isDark) DarkKeyText else LightKeyText
     val accent = if (isDark) AiAccentLight else AiAccent
     val links = listOf(
-        UiStrings.legalTerms to "https://aikeybot.ru/legal/terms-of-use",
+        UiStrings.legalOffer to "https://aikeybot.ru/legal/public-offer",
         UiStrings.legalPrivacy to "https://aikeybot.ru/legal/privacy-policy",
-        UiStrings.legalConsent to "https://aikeybot.ru/legal/consent-personal-data",
-        UiStrings.legalPayment to "https://aikeybot.ru/legal/payment-refund",
-        UiStrings.legalAi to "https://aikeybot.ru/legal/ai-notice",
-        UiStrings.legalRequisites to "https://aikeybot.ru/legal/requisites",
-        UiStrings.legalLicenses to "https://aikeybot.ru/legal/third-party-notices"
+        UiStrings.legalConsent to "https://aikeybot.ru/legal/consent-personal-data"
     )
 
     Surface(modifier = Modifier.fillMaxSize(), color = background) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

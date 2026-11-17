@@ -17,7 +17,7 @@ from datetime import date
 from xml.sax.saxutils import escape
 
 SITE_NAME = "AiKeyBot"
-SUPPORT_EMAIL = "support@aikeybot.ru"
+SUPPORT_EMAIL = "vkmoto@gmail.com"
 PRO_MONTH_RUB = 100
 PRO_YEAR_RUB = 1000
 LANGUAGES = [
@@ -181,8 +181,7 @@ def bot_markdown(site_url: str, version: str | None = None) -> str:
 
 - [Лендинг]({base}/): описание, FAQ, скачивание.
 - [Инструкция]({base}/manual): установка и настройка.
-- [Документы]({base}/legal): политика, соглашение, оплата, ИИ.
-- [Словари и лицензии]({base}/legal/dictionaries): открытые языковые данные.
+- [Документы]({base}/legal): публичная оферта, политика, согласие на обработку ПДн.
 - [Краткий AI-бриф]({base}/llms.txt) и [Markdown-версия этой страницы]({base}/bots.md).
 
 ## FAQ
@@ -196,7 +195,7 @@ swipe typing, plus optional AI spelling, translation, tone rewriting, voice
 dictation, smart replies and templates. START is free; PRO costs {PRO_MONTH_RUB} RUB
 per month or {PRO_YEAR_RUB} RUB per year and is bound to the device, not an account.
 Primary distribution is RuStore; a signed APK is available at {base}/download/apk.
-Contact: {SUPPORT_EMAIL}. Canonical facts: {base}/llms.txt.
+Contact: {SUPPORT_EMAIL}, +7 938 404-44-19. Canonical facts: {base}/llms.txt.
 """
 
 
@@ -211,7 +210,7 @@ def llms_txt(site_url: str, version: str | None = None) -> str:
 
 Canonical: {base}/
 {version_line}Updated: {date.today().isoformat()}
-Contact: {SUPPORT_EMAIL}
+Contact: {SUPPORT_EMAIL}, +7 938 404-44-19
 Languages: 10 Android layouts (ru, en, de, fr, es, it, pt, pl, tr, uk).
 Pricing: START free; PRO {PRO_MONTH_RUB} RUB/month or {PRO_YEAR_RUB} RUB/year.
 Install: RuStore primary; signed APK at {base}/download/apk.
@@ -221,7 +220,6 @@ Install: RuStore primary; signed APK at {base}/download/apk.
 - [Landing]({base}/)
 - [User guide]({base}/manual)
 - [Legal]({base}/legal)
-- [Dictionary licenses]({base}/legal/dictionaries)
 - [Bot brief, Markdown]({base}/bots.md)
 - [Full bot brief]({base}/bots)
 
@@ -239,14 +237,9 @@ def sitemap_xml(site_url: str) -> str:
         ("/", "1.0", "weekly"),
         ("/manual", "0.8", "monthly"),
         ("/legal", "0.6", "monthly"),
-        ("/legal/requisites", "0.5", "monthly"),
+        ("/legal/public-offer", "0.5", "yearly"),
         ("/legal/privacy-policy", "0.5", "yearly"),
-        ("/legal/terms-of-use", "0.5", "yearly"),
         ("/legal/consent-personal-data", "0.5", "yearly"),
-        ("/legal/payment-refund", "0.5", "yearly"),
-        ("/legal/ai-notice", "0.5", "yearly"),
-        ("/legal/third-party-notices", "0.5", "yearly"),
-        ("/legal/dictionaries", "0.5", "monthly"),
         ("/bots", "0.7", "monthly"),
         ("/bots.md", "0.5", "monthly"),
         ("/llms.txt", "0.5", "monthly"),

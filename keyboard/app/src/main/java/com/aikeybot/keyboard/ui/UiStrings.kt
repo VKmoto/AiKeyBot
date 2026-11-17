@@ -126,16 +126,12 @@ object UiStrings {
     )
     val legalContinue get() = tr("Продолжить", "Continue")
     val legalSupport get() = tr(
-        "Поддержка: support@aikeybot.ru",
-        "Support: support@aikeybot.ru"
+        "Поддержка: vkmoto@gmail.com · +7 938 404-44-19",
+        "Support: vkmoto@gmail.com · +7 938 404-44-19"
     )
-    val legalTerms get() = tr("Пользовательское соглашение", "Terms of Use")
+    val legalOffer get() = tr("Публичная оферта", "Public Offer")
     val legalPrivacy get() = tr("Политика обработки персональных данных", "Privacy Policy")
     val legalConsent get() = tr("Согласие на обработку персональных данных", "Personal Data Consent")
-    val legalPayment get() = tr("Оплата, подписка и возврат", "Payment, Subscription and Refund")
-    val legalAi get() = tr("Использование искусственного интеллекта", "AI Notice")
-    val legalRequisites get() = tr("Реквизиты продавца", "Seller Details")
-    val legalLicenses get() = tr("Лицензии на словари", "Dictionary Licenses")
 
     // ---------- Тема ----------
     val themeTitle get() = tr("Тема оформления", "Appearance")

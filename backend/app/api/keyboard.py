@@ -627,7 +627,7 @@ class PlacesResponse(BaseModel):
 
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-NOMINATIM_HEADERS = {"User-Agent": "AiKeyBot/0.2 (support@aikeybot.ru)"}
+NOMINATIM_HEADERS = {"User-Agent": "AiKeyBot/0.2 (vkmoto@gmail.com)"}
 
 
 async def _nominatim_search(query: str) -> list[PlaceOption]:

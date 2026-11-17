@@ -63,6 +63,11 @@ header.site .wrap { display: flex; align-items: center; justify-content: space-b
 nav.top { display: flex; gap: 18px; font-size: 14px; flex-wrap: wrap; }
 nav.top a { color: var(--muted); }
 nav.top a:hover { color: var(--text); text-decoration: none; }
+.legal-strip { background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 13px; }
+.legal-strip .wrap { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 0; }
+.legal-strip strong { font-weight: 700; }
+.legal-strip a { color: var(--accent); }
+footer.site .legal-seller { width: 100%; margin-top: 8px; font-size: 12px; }
 .hero { padding: 64px 0 36px; }
 .hero-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; }
 @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } .hero { padding-top: 36px; } }
@@ -298,6 +303,14 @@ _LANDING = """<!doctype html>
     </nav>
   </div>
 </header>
+<div class="legal-strip" aria-label="Правовые документы">
+  <div class="wrap">
+    <strong>Документы:</strong>
+    <a href="/legal/public-offer">Публичная оферта</a> ·
+    <a href="/legal/privacy-policy">Политика обработки ПДн</a> ·
+    <a href="/legal/consent-personal-data">Согласие на обработку ПДн</a>
+  </div>
+</div>
 
 <main>
   <section class="hero">
@@ -443,9 +456,14 @@ _LANDING = """<!doctype html>
     <span>
       <a href="__MANUAL_URL__">Инструкция</a> ·
       <a href="/legal">Документы</a> ·
-      <a href="/legal/requisites">Реквизиты</a> ·
-      <a href="mailto:support@aikeybot.ru">Поддержка</a> ·
+      <a href="/legal/public-offer">Оферта</a> ·
+      <a href="mailto:vkmoto@gmail.com">vkmoto@gmail.com</a> ·
+      <a href="tel:+79384044419">+7 938 404-44-19</a> ·
       <a href="#faq">FAQ</a>
+    </span>
+    <span class="legal-seller">
+      Продавец: Сухомлин Владимир Александрович, самозанятый (НПД), ИНН 230402870440,
+      г. Геленджик
     </span>
   </div>
 </footer>
@@ -566,6 +584,11 @@ _LEGAL_PAGE = """<!doctype html>
   <div class="wrap">
     <span>© __YEAR__ AiKeyBot</span>
     <span><a href="/">На главную</a> · <a href="/legal">Документы</a></span>
+    <span class="legal-seller">
+      Продавец: Сухомлин Владимир Александрович, самозанятый (НПД), ИНН 230402870440,
+      г. Геленджик · <a href="mailto:vkmoto@gmail.com">vkmoto@gmail.com</a> ·
+      <a href="tel:+79384044419">+7 938 404-44-19</a>
+    </span>
   </div>
 </footer>
 </body>

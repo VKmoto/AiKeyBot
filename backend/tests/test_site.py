@@ -127,6 +127,12 @@ async def test_landing_shows_download_only_when_apk_is_cached(monkeypatch):
     # На сайте не должно быть ни ссылок на GitHub, ни лишних кнопок.
     assert "github.com" not in response.text.lower()
     assert "Проверить" not in response.text
+    # Правовые ссылки должны быть на первом экране, а не только в подвале.
+    assert "/legal/public-offer" in response.text
+    assert "/legal/privacy-policy" in response.text
+    assert "/legal/consent-personal-data" in response.text
+    assert "vkmoto@gmail.com" in response.text
+    assert "+7 938 404-44-19" in response.text
 
 
 @pytest.mark.asyncio
@@ -258,13 +264,15 @@ async def test_legal_index_lists_documents():
 
     assert response.status_code == 200
     assert "Правовая информация" in response.text
+    assert "public-offer" in response.text
     assert "privacy-policy" in response.text
-    assert "terms-of-use" in response.text
-    assert "Языковые данные и лицензии" in response.text
-    assert "/legal/dictionaries" in response.text
+    assert "consent-personal-data" in response.text
+    assert "terms-of-use" not in response.text
+    assert "/legal/dictionaries" not in response.text
     assert "Сухомлин Владимир Александрович" in response.text
     assert "230402870440" in response.text
-    assert "/legal/requisites" in response.text
+    assert "vkmoto@gmail.com" in response.text
+    assert "+7 938 404-44-19" in response.text
 
 
 @pytest.mark.asyncio
@@ -306,16 +314,30 @@ async def test_privacy_policy_is_served():
 
 
 @pytest.mark.asyncio
-async def test_seller_requisites_are_served():
+async def test_public_offer_contains_requisites_and_refund():
     async with _client() as client:
-        response = await client.get("/legal/requisites")
+        response = await client.get("/legal/public-offer")
 
     assert response.status_code == 200
+    assert "Публичная оферта" in response.text
     assert "Сухомлин Владимир Александрович" in response.text
     assert "230402870440" in response.text
     assert "самозанятый" in response.text
-    assert "support@aikeybot.ru" in response.text
+    assert "vkmoto@gmail.com" in response.text
+    assert "+7 938 404-44-19" in response.text
     assert "100 ₽" in response.text
+    assert "Возврат" in response.text
+    assert "Robokassa" in response.text
+    assert "искусственного интеллекта" in response.text
+
+
+@pytest.mark.asyncio
+async def test_old_legal_urls_redirect_to_public_offer():
+    async with _client() as client:
+        for slug in ("terms-of-use", "payment-refund", "ai-notice", "requisites"):
+            response = await client.get(f"/legal/{slug}", follow_redirects=False)
+            assert response.status_code == 301
+            assert response.headers["location"] == "/legal/public-offer"
 
 
 @pytest.mark.asyncio
