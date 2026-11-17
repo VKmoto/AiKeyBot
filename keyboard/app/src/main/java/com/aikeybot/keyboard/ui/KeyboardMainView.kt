@@ -35,6 +35,9 @@ import com.aikeybot.keyboard.ui.theme.SearchBlue
 
 /** Высота ряда: видимая кнопка ~38dp, промежуток между рядами ~4dp. */
 private val KEY_ROW_HEIGHT = 42.dp
+// Нижний ряд с пробелом: чуть отступаем от букв и от края экрана.
+private val BOTTOM_ROW_TOP_GAP = 5.dp
+private val KEYBOARD_BOTTOM_GAP = 12.dp
 
 @Composable
 fun KeyboardMainView(
@@ -188,6 +191,9 @@ fun KeyboardMainView(
             Column(modifier = Modifier.fillMaxWidth()) {
                 rows.forEach { rowKeys ->
                     val compactBottomRow = rowKeys.any { it.action == KeyAction.SPACE }
+                    if (compactBottomRow) {
+                        Spacer(modifier = Modifier.height(BOTTOM_ROW_TOP_GAP))
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -237,7 +243,7 @@ fun KeyboardMainView(
             )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(KEYBOARD_BOTTOM_GAP))
         }
 
         // Всплывающая компактная модальная шторка (Tone, Translate, Smart Reply)
