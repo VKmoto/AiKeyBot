@@ -129,9 +129,20 @@ object UiStrings {
         "Поддержка: vkmoto@gmail.com · +7 938 404-44-19",
         "Support: vkmoto@gmail.com · +7 938 404-44-19"
     )
+    val legalSubtitle get() = tr(
+        "Перед началом работы примите документы AiKeyBot.",
+        "Before you start, please review the AiKeyBot documents."
+    )
     val legalOffer get() = tr("Публичная оферта", "Public Offer")
-    val legalPrivacy get() = tr("Политика обработки персональных данных", "Privacy Policy")
-    val legalConsent get() = tr("Согласие на обработку персональных данных", "Personal Data Consent")
+    val legalOfferHint get() = tr("Условия сервиса, оплата и возврат", "Service terms, payment and refunds")
+    val legalPrivacy get() = tr("Политика обработки данных", "Privacy Policy")
+    val legalPrivacyHint get() = tr("Какие данные и зачем мы обрабатываем", "What data we process and why")
+    val legalConsent get() = tr("Согласие на обработку данных", "Personal Data Consent")
+    val legalConsentHint get() = tr("Отдельное согласие на обработку", "Separate processing consent")
+    val legalBrowserHint get() = tr(
+        "Документы откроются в браузере.",
+        "Documents will open in your browser."
+    )
 
     // ---------- Тема ----------
     val themeTitle get() = tr("Тема оформления", "Appearance")
