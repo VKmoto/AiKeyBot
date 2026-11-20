@@ -218,9 +218,9 @@ async def latest_release(force: bool = False) -> ApkRelease | None:
             return cached
 
     release = await _fetch_release()
-    now = time.time()
     if release is not None:
-        _write_meta(release, now)
+        # Метаданные пишет только ensure_apk после успешного скачивания.
+        # Иначе упавший download оставляет новый version при старом файле.
         return release
 
     # GitHub недоступен — отдаём то, что уже знаем.
@@ -273,6 +273,7 @@ async def ensure_apk(force: bool = False) -> tuple[Path, ApkRelease] | None:
         meta = _read_meta() or {}
         up_to_date = (
             has_cached_apk()
+            and apk_path().stat().st_size == release.size
             and meta.get("version") == release.version
             and int(meta.get("size") or 0) == release.size
             and meta.get("updated_at") == release.updated_at
