@@ -246,6 +246,13 @@ p {{
   font-weight: 700;
 }}
 .button:active {{ transform: scale(.99); }}
+.fallback {{
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}}
+.fallback a {{ color: var(--accent); }}
 .support {{
   margin-top: 14px;
   color: var(--muted);
@@ -270,7 +277,14 @@ p {{
     <h1>{html.escape(title)}</h1>
     <p>{html.escape(message)}</p>
     <p class="invoice">Счёт № {safe_inv}</p>
-    <a class="button" href="https://aikeybot.ru/">Вернуться на сайт</a>
+    <a class="button"
+       href="intent://#Intent;package=com.aikeybot.keyboard;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Faikeybot.ru%2F;end">
+      Вернуться в приложение
+    </a>
+    <p class="fallback">
+      Приложение не открылось?
+      <a href="https://aikeybot.ru/">Открыть сайт</a>
+    </p>
   </section>
   <p class="support">
     Если PRO не активировался, вернитесь в приложение и нажмите
