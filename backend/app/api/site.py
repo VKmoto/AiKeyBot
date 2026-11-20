@@ -398,8 +398,8 @@ async def legal_document(slug: str) -> HTMLResponse:
     dependencies=[Depends(security.rate_limit("apk", 30))],
 )
 async def download_apk() -> FileResponse:
-    """Отдаёт последнюю сборку: сервер забирает и кэширует её у себя."""
-    resolved = await app_release.ensure_apk()
+    """Отдаёт самую свежую сборку: перед каждым скачиванием проверяем GitHub."""
+    resolved = await app_release.ensure_apk(force=True)
     if resolved is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -417,7 +417,7 @@ async def download_apk() -> FileResponse:
         media_type="application/vnd.android.package-archive",
         filename=filename,
         headers={
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "no-store",
             "X-Apk-Version": release.version,
         },
     )

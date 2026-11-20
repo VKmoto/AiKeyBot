@@ -261,7 +261,7 @@ async def _download(release: ApkRelease, target: Path) -> bool:
 
 
 async def ensure_apk(force: bool = False) -> tuple[Path, ApkRelease] | None:
-    """Гарантирует, что на диске лежит свежий APK. Возвращает путь и метаданные."""
+    """Гарантирует свежий APK; force проверяет GitHub, но не качает тот же файл."""
     async with _lock:
         release = await latest_release(force=force)
         if release is None:
@@ -279,7 +279,7 @@ async def ensure_apk(force: bool = False) -> tuple[Path, ApkRelease] | None:
             and meta.get("updated_at") == release.updated_at
         )
 
-        if not up_to_date or force:
+        if not up_to_date:
             target = apk_path()
             target.parent.mkdir(parents=True, exist_ok=True)
             if not await _download(release, target):

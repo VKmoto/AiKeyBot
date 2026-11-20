@@ -378,7 +378,10 @@ async def test_download_serves_cached_apk(monkeypatch):
     apk.write_bytes(b"APK-BYTES")
     release = _release()
 
+    seen_force = []
+
     async def fake_ensure(force: bool = False):
+        seen_force.append(force)
         return apk, release
 
     monkeypatch.setattr(app_release, "ensure_apk", fake_ensure)
@@ -395,6 +398,8 @@ async def test_download_serves_cached_apk(monkeypatch):
     assert "attachment" in response.headers["content-disposition"]
     assert "9.9.9" in response.headers["content-disposition"]
     assert response.content == b"APK-BYTES"
+    assert seen_force == [True]
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.asyncio
