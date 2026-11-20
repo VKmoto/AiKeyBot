@@ -4,7 +4,7 @@ import itertools
 import json
 import time
 from decimal import Decimal, InvalidOperation
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import urlencode
 
 from app.core.config import settings
 
@@ -125,8 +125,9 @@ class RobokassaService:
         signed_middle = ""
         if self.receipt_enabled:
             receipt_json = self._receipt_json(amount, receipt_item_name or description)
-            receipt_encoded = quote_plus(receipt_json, safe="")
-            signed_middle = f":{receipt_encoded}"
+            # Robokassa принимает в SignatureValue именно сырой JSON.
+            # URL-кодирование делает только urlencode при сборке ссылки.
+            signed_middle = f":{receipt_json}"
             params["Receipt"] = receipt_json
         signature = self._sign(
             f"{self.merchant_login}:{out_sum}:{invoice_id}{signed_middle}:{self.password_1}"

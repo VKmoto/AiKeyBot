@@ -1,6 +1,6 @@
 import hashlib
 import json
-from urllib.parse import parse_qs, quote_plus, urlparse
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -55,7 +55,7 @@ def test_robokassa_payment_link_includes_receipt(monkeypatch):
     assert item["payment_object"] == "service"
     assert item["payment_method"] == "full_payment"
 
-    signed = quote_plus(receipt_raw, safe="")
+    signed = receipt_raw
     raw = f"{robokassa.merchant_login}:390.00:123456790:{signed}:{robokassa.password_1}"
     assert query["SignatureValue"][0] == hashlib.md5(raw.encode("utf-8")).hexdigest()
     assert query["IsTest"][0] in ("0", "1")
