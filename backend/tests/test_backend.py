@@ -1,4 +1,6 @@
 import hashlib
+import json
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -19,17 +21,44 @@ async def test_health_endpoint():
 def test_robokassa_payment_link_generation():
     """Генерация ссылки на оплату с контрольной подписью и URL-кодированием."""
     link = robokassa.generate_payment_link(
-        invoice_id="inv_test_123",
+        invoice_id="123456789",
         amount=390.0,
         description="AiKeyBot Pro Subscription"
     )
     assert "https://auth.robokassa.ru/Merchant/Index.aspx" in link
-    assert "InvId=inv_test_123" in link
+    assert "InvId=123456789" in link
     assert "OutSum=390.00" in link
     assert "SignatureValue=" in link
     # Пробелы в Description должны быть URL-закодированы (item 9)
     assert "AiKeyBot+Pro+Subscription" in link
     assert "Encoding=utf-8" in link
+
+
+def test_robokassa_payment_link_includes_receipt(monkeypatch):
+    """Чек 54-ФЗ, если включён Receipt: услуга, полный расчёт, без НДС."""
+    monkeypatch.setattr(robokassa, "receipt_enabled", True)
+    link = robokassa.generate_payment_link(
+        invoice_id="123456790",
+        amount=390.0,
+        description="AiKeyBot PRO — 1 месяц",
+        receipt_item_name="Доступ к AiKeyBot PRO, 1 месяц",
+    )
+    query = parse_qs(urlparse(link).query)
+    receipt_raw = query["Receipt"][0]
+    receipt = json.loads(receipt_raw)
+    item = receipt["items"][0]
+
+    assert item["name"] == "Доступ к AiKeyBot PRO, 1 месяц"
+    assert item["quantity"] == 1
+    assert item["sum"] == 390.0
+    assert item["tax"] == "none"
+    assert item["payment_object"] == "service"
+    assert item["payment_method"] == "full_payment"
+
+    signed = quote(receipt_raw, safe="")
+    raw = f"{robokassa.merchant_login}:390.00:123456790:{signed}:{robokassa.password_1}"
+    assert query["SignatureValue"][0] == hashlib.md5(raw.encode("utf-8")).hexdigest()
+    assert query["IsTest"][0] in ("0", "1")
 
 
 def test_robokassa_signature_validation_rejects_invalid():

@@ -1,6 +1,8 @@
+import html
 import logging
 
-from fastapi import APIRouter, Form, Response
+from fastapi import APIRouter, Form, Request, Response
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
 from app.core.db import async_session
@@ -115,13 +117,81 @@ async def robokassa_result(
     return Response(content=f"OK{InvId}", media_type="text/plain")
 
 
-@router.get("/robokassa/success")
-async def robokassa_success(InvId: str):
-    """SuccessURL страница перенаправления клиента после оплаты"""
-    return {"status": "success", "message": f"Оплата счета {InvId} успешно завершена! Спасибо."}
+def _payment_page(title: str, message: str, inv_id: str, ok: bool) -> HTMLResponse:
+    """Простая страница возврата из Robokassa вместо JSON в браузере."""
+    accent = "#12a150" if ok else "#b45309"
+    safe_inv = html.escape(inv_id or "—")
+    body = f"""<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)} — AiKeyBot</title>
+<style>
+:root {{ color-scheme: dark light; }}
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center;
+  background: #f6f7fb; color: #101828;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
+.card {{ width: min(420px, calc(100% - 32px)); box-sizing: border-box;
+  background: #fff; border: 1px solid #e4e7ee; border-radius: 22px;
+  padding: 28px 24px; box-shadow: 0 18px 45px rgba(16,24,40,.10); }}
+.mark {{ width: 44px; height: 44px; border-radius: 13px; display: grid;
+  place-items: center; color: #fff; background: {accent}; font-weight: 800; }}
+h1 {{ font-size: 24px; line-height: 1.2; margin: 20px 0 10px; }}
+p {{ color: #5b6472; line-height: 1.55; margin: 0 0 14px; }}
+.inv {{ font-size: 12px; color: #5b6472; }}
+a.button {{ display: block; text-align: center; text-decoration: none; margin-top: 22px;
+  padding: 14px 18px; border-radius: 14px; color: #fff; background: #6366f1;
+  font-weight: 700; }}
+@media (prefers-color-scheme: dark) {{
+  body {{ background: #18181b; color: #fafafa; }}
+  .card {{ background: #232326; border-color: #3a3a40; }}
+  p, .inv {{ color: #a1a1aa; }}
+}}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="mark">A</div>
+  <h1>{html.escape(title)}</h1>
+  <p>{html.escape(message)}</p>
+  <p class="inv">Счёт № {safe_inv}</p>
+  <a class="button" href="https://aikeybot.ru/">Вернуться на сайт</a>
+</main>
+</body>
+</html>"""
+    return HTMLResponse(body)
 
 
-@router.get("/robokassa/fail")
-async def robokassa_fail(InvId: str):
-    """FailURL страница при отмене или ошибке оплаты"""
-    return {"status": "cancelled", "message": f"Оплата счета {InvId} была отменена."}
+async def _callback_inv_id(request: Request) -> str:
+    """Success/Fail могут прийти GET или POST — читаем InvId из обоих."""
+    value = request.query_params.get("InvId", "")
+    if not value and request.method == "POST":
+        form = await request.form()
+        value = str(form.get("InvId", ""))
+    return value
+
+
+@router.api_route("/robokassa/success", methods=["GET", "POST"])
+async def robokassa_success(request: Request):
+    """SuccessURL: показываем понятную страницу и просим вернуться в приложение."""
+    inv_id = await _callback_inv_id(request)
+    return _payment_page(
+        "Оплата прошла",
+        "Вернитесь в приложение AiKeyBot и нажмите «Я оплатил — проверить», "
+        "если PRO ещё не активировался.",
+        inv_id,
+        ok=True,
+    )
+
+
+@router.api_route("/robokassa/fail", methods=["GET", "POST"])
+async def robokassa_fail(request: Request):
+    """FailURL: оплата отменена или не завершена."""
+    inv_id = await _callback_inv_id(request)
+    return _payment_page(
+        "Оплата не завершена",
+        "Деньги не списаны. Можно вернуться в приложение и попробовать снова.",
+        inv_id,
+        ok=False,
+    )

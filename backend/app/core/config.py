@@ -74,6 +74,18 @@ class Settings(BaseSettings):
     # Алгоритм подписи должен совпадать с настройками магазина в ЛК Robokassa.
     # Поддерживаются "md5" (по умолчанию) и "sha256".
     ROBOKASSA_HASH_ALGORITHM: str = "md5"
+    #: Передавать ли Receipt в Robokassa. Для самозанятого с решением
+    #: «Самозанятые ФНС» чек формирует Robokassa — оставьте false.
+    #: Для облачной кассы/Робочеков включите true.
+    ROBOKASSA_RECEIPT_ENABLED: bool = False
+    #: Фискальный чек 54-ФЗ. Для самозанятого (НПД) НДС нет: tax=none.
+    #: Поля payment_method/payment_object можно переопределить в .env.
+    ROBOKASSA_RECEIPT_TAX: str = "none"
+    ROBOKASSA_RECEIPT_PAYMENT_METHOD: str = "full_payment"
+    ROBOKASSA_RECEIPT_PAYMENT_OBJECT: str = "service"
+    #: Пусто — СНО берётся из ЛК Robokassa (для НПД отдельной СНО нет).
+    ROBOKASSA_RECEIPT_SNO: str = ""
+    ROBOKASSA_RECEIPT_ITEM_NAME: str = "Доступ к AiKeyBot PRO"
 
     YOOKASSA_SHOP_ID: str = ""
     YOOKASSA_SECRET_KEY: str = ""

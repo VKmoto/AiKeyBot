@@ -126,7 +126,17 @@ Settings → **Secrets and variables** → **Actions**:
 * **PostgreSQL** (основная БД в проде): задайте готовую строку `DATABASE_URL` вида `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`, **либо** отдельные параметры `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` — они соберутся автоматически. Хост — имя контейнера Postgres в сети `internal`. Локально (без этих переменных) используется SQLite.
 * **Redis** (опционально): `REDIS_URL` либо `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`.
 * `WHISPER_BASE_URL`, `WHISPER_API_KEY`, `WHISPER_MODEL` — провайдер STT. Если `WHISPER_BASE_URL` пуст, используется адрес LLM-провайдера (`AI_BASE_URL`), поэтому можно держать одного провайдера (например, Groq с моделью `whisper-large-v3`).
-* *(опционально)* `ROBOKASSA_HASH_ALGORITHM` — `md5` (по умолчанию) или `sha256`; должен совпадать с настройкой магазина в ЛК Робокассы.
+* **Робокасса:** `ROBOKASSA_MERCHANT_LOGIN`, `ROBOKASSA_PASSWORD_1`, `ROBOKASSA_PASSWORD_2` — из «Технических настроек» магазина. Это секреты, только `.env` на сервере.
+* `ROBOKASSA_IS_TEST` — `true` для тестовых паролей, `false` для боевых.
+* `ROBOKASSA_HASH_ALGORITHM` — `md5` (по умолчанию) или `sha256`; должен совпадать с настройкой магазина.
+* `ROBOKASSA_RECEIPT_ENABLED` — `false` для самозанятого с решением «Самозанятые ФНС» (чек формирует Робокасса); `true`, если подключена облачная касса/Робочеки и нужен `Receipt`.
+* При включённом `Receipt`: `ROBOKASSA_RECEIPT_TAX=none` (НПД без НДС), `payment_method=full_payment`, `payment_object=service`; `ROBOKASSA_RECEIPT_SNO` оставить пустым.
+* **Callback URL в ЛК Робокассы:**
+  * `ResultURL` — `https://aikeybot.ru/api/v1/payments/robokassa/result`, метод **POST**;
+  * `SuccessURL` — `https://aikeybot.ru/api/v1/payments/robokassa/success`, метод **GET**;
+  * `FailURL` — `https://aikeybot.ru/api/v1/payments/robokassa/fail`, метод **GET**.
+
+  ResultURL отвечает `OK{InvId}`, проверяет подпись по `Паролю #2` и сумму; Success/Fail показывают человеческую страницу возврата. IP Робокассы: `185.59.216.65`, `185.59.217.65`.
 * *(опционально)* `OWNER_DEVICE_ID` — `device_id` вашего телефона: делает это устройство владельцем принудительно (переключатель PRO/START). `device_id` видно в настройках клавиатуры в карточке связи — «ID устройства». Пустое значение оставляет владельцем первое зарегистрировавшееся устройство.
 
 #### Как выкладывается код

@@ -1060,11 +1060,18 @@ async def subscribe(
         )
         await session.commit()
 
-    payment_url = robokassa.generate_payment_link(
-        invoice_id=invoice_id,
-        amount=float(plan.amount),
-        description=f"AiKeyBot PRO — {plan.title}",
-    )
+    try:
+        payment_url = robokassa.generate_payment_link(
+            invoice_id=invoice_id,
+            amount=float(plan.amount),
+            description=f"AiKeyBot PRO — {plan.title}",
+            receipt_item_name=f"Доступ к AiKeyBot PRO, {plan.title}",
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Платёжный шлюз временно не настроен.",
+        ) from exc
     return SubscribeResponse(
         payment_url=payment_url,
         claim_token=claim_token,
