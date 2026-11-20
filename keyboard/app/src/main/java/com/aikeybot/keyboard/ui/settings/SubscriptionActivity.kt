@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 /**
  * Экран подписки PRO.
  *
- * PRO привязан к устройству, а не к Telegram-аккаунту: покупка не требует
+ * PRO привязан к устройству, а не к аккаунту: покупка не требует
  * регистрации и почты. Оплата — Робокасса (100 ₽/мес или 1000 ₽/год), после неё
  * сервер выдаёт токен устройства и код восстановления. Код переносит подписку
  * на новый телефон, если старый сломался или система переустановлена.
@@ -63,7 +63,6 @@ private fun SubscriptionScreen(settingsManager: SettingsManager, isDark: Boolean
     var proUntil by remember { mutableStateOf(settingsManager.proUntil) }
     var recoveryCode by remember { mutableStateOf(settingsManager.recoveryCode) }
     var recoverInput by remember { mutableStateOf("") }
-    var ownerCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     val bg = if (isDark) DarkBackground else LightBackground
@@ -194,35 +193,6 @@ private fun SubscriptionScreen(settingsManager: SettingsManager, isDark: Boolean
         }
     }
 
-    /** Назначает это устройство устройством владельца по коду из бота (/owner). */
-    fun claimOwner() {
-        val code = ownerCode.trim()
-        if (code.isEmpty() || busy) return
-        busy = true
-        configureApi()
-        scope.launch {
-            ApiClient.claimOwner(code)
-                .onSuccess { result ->
-                    busy = false
-                    if (result.owner) {
-                        settingsManager.isOwnerDevice = true
-                        ownerCode = ""
-                        Toast.makeText(context, UiStrings.ownerClaimed, Toast.LENGTH_LONG).show()
-                    }
-                }
-                .onFailure { error ->
-                    busy = false
-                    val message = when {
-                        error is ApiException && error.code == 404 -> UiStrings.ownerCodeNotFound
-                        error is ApiException && error.code == 409 -> UiStrings.ownerCodeUsed
-                        error is ApiException && error.code == 410 -> UiStrings.ownerCodeExpired
-                        else -> UiStrings.subscriptionLinkError
-                    }
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                }
-        }
-    }
-
     LaunchedEffect(Unit) { refreshStatus() }
 
     Scaffold(
@@ -324,46 +294,6 @@ private fun SubscriptionScreen(settingsManager: SettingsManager, isDark: Boolean
                     TextButton(onClick = { recover() }, enabled = recoverInput.isNotBlank() && !busy) {
                         Text(UiStrings.subscriptionRecoverButton)
                     }
-                }
-            }
-
-            // Владелец: после переустановки или смены телефона можно вернуть себе переключатель.
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        UiStrings.ownerTitle,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textColor
-                    )
-                    Text(UiStrings.ownerHint, fontSize = 11.sp, color = textColor.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = ownerCode,
-                            onValueChange = { ownerCode = it.uppercase() },
-                            label = { Text(UiStrings.botLinkCodeLabel, fontSize = 11.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { claimOwner() })
-                        )
-                        Button(onClick = { claimOwner() }, enabled = ownerCode.isNotBlank() && !busy) {
-                            Text(UiStrings.ownerClaim, fontSize = 11.sp)
-                        }
-                    }
-                    Text(
-                        text = "${UiStrings.deviceIdLabel}: ${settingsManager.deviceId}",
-                        fontSize = 9.sp,
-                        color = textColor.copy(alpha = 0.45f)
-                    )
                 }
             }
 

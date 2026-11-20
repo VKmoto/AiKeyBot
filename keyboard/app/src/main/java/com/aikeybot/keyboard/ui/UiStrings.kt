@@ -38,8 +38,8 @@ object UiStrings {
     val goPro get() = tr("Перейти на PRO (100 ₽)", "Upgrade to PRO (100 ₽)")
     val activeUnlimited get() = tr("Активен безлимит", "Unlimited active")
     val proBenefits get() = tr(
-        "Вам доступно всё: Whisper STT без ограничений, Smart Reply, стили, шаблоны-промпты, поиск и AI-секретарь в Telegram.",
-        "Everything is included: unlimited Whisper STT, Smart Reply, styles, prompt templates, web search and the Telegram AI secretary."
+        "Вам доступно всё: Whisper STT без ограничений, Smart Reply, стили, шаблоны-промпты и поиск.",
+        "Everything is included: unlimited Whisper STT, Smart Reply, styles, prompt templates and web search."
     )
     val startBenefits get() = tr(
         "Вам доступны: проверка орфографии и пунктуации, перевод, быстрые ответы и шаблоны команд.",
@@ -258,8 +258,8 @@ object UiStrings {
     val subscriptionTitle get() = tr("Подписка PRO", "PRO subscription")
     val subscriptionOpen get() = tr("Открыть", "Open")
     val subscriptionHint get() = tr(
-        "PRO привязан к устройству: 100 ₽ в месяц или 1000 ₽ в год. Telegram не нужен.",
-        "PRO is bound to the device: 100 ₽/month or 1000 ₽/year. No Telegram needed."
+        "PRO привязан к устройству: 100 ₽ в месяц или 1000 ₽ в год.",
+        "PRO is bound to the device: 100 ₽/month or 1000 ₽/year."
     )
     val subscriptionActive get() = tr("PRO активен", "PRO active")
     val subscriptionInactive get() = tr("Тариф START", "START plan")
@@ -282,16 +282,6 @@ object UiStrings {
     val subscriptionRecoverCodeNotFound get() = tr("Код не найден — проверьте символы", "Code not found — check the characters")
     val subscriptionRecoverUsed get() = tr("Код уже использован. Новый выдаётся после следующего платежа.", "The code was already used. A new one is issued after the next payment.")
     val subscriptionRecoverInactive get() = tr("На устройстве, к которому привязан код, подписка не активна", "The subscription on the original device is not active")
-    val ownerTitle get() = tr("Устройство владельца", "Owner device")
-    val ownerHint get() = tr(
-        "Владелец — первое подключившееся устройство. После переустановки или смены телефона получите код в боте (/owner) и введите его здесь — переключатель PRO/START вернётся на это устройство.",
-        "The owner is the first registered device. After reinstall or a new phone, get a code in the bot (/owner) and enter it here to bring the PRO/START switch to this device."
-    )
-    val ownerClaim get() = tr("Стать владельцем", "Become owner")
-    val ownerClaimed get() = tr("Это устройство теперь устройство владельца", "This device is now the owner device")
-    val ownerCodeNotFound get() = tr("Код не найден — проверьте символы", "Code not found — check the characters")
-    val ownerCodeUsed get() = tr("Код уже использован — получите новый в боте", "Code already used — get a new one in the bot")
-    val ownerCodeExpired get() = tr("Код истёк — получите новый в боте", "Code expired — get a new one in the bot")
     val deviceIdLabel get() = tr("ID устройства", "Device ID")
 
     // ---------- Шаблоны ----------
@@ -303,19 +293,6 @@ object UiStrings {
         "Type a command in any chat and tap «Template» in the keyboard strip — the command is replaced by the result."
     )
     val templatesEmpty get() = tr("Своих шаблонов пока нет", "No custom templates yet")
-    val botLinkTitle get() = tr("Связь с ботом", "Bot connection")
-    val botLinkLinked get() = tr("Связано", "Linked")
-    val botLinkNotLinked get() = tr("Не связано", "Not linked")
-    val botLinkHint get() = tr(
-        "Код выдаёт бот: /start → 🔗 Связать клавиатуру. После привязки шаблоны этого устройства сможет использовать автоответчик.",
-        "The bot gives the code: /start → 🔗 Link keyboard. After that the auto-responder can use this device's templates."
-    )
-    val botLinkCodeLabel get() = tr("Код из бота", "Code from the bot")
-    val botLinkButton get() = tr("Связать", "Link")
-    val botLinkOk get() = tr("Клавиатура связана с ботом", "Keyboard linked to the bot")
-    val botLinkNotFound get() = tr("Код не найден — проверьте, что скопировали его из бота", "Code not found — check that you copied it from the bot")
-    val botLinkUsed get() = tr("Этот код уже использован — получите новый в боте", "This code was already used — get a new one in the bot")
-    val botLinkExpired get() = tr("Код истёк (15 минут) — получите новый в боте", "The code expired (15 minutes) — get a new one in the bot")
     val templateAdd get() = tr("Добавить шаблон", "Add template")
     val templateEditTitle get() = tr("Шаблон", "Template")
     val templateNewTitle get() = tr("Новый шаблон", "New template")
@@ -474,8 +451,8 @@ object UiStrings {
         "Смена тарифа доступна только по MASTER_DEV_KEY. Вставьте его в поле API-ключа.",
         "Plan change is only available with MASTER_DEV_KEY. Put it in the API key field."
     )
-    val tierError400 get() = tr("На сервере не задан MASTER_TELEGRAM_ID.", "MASTER_TELEGRAM_ID is not set on the server.")
-    val tierError404 get() = tr("Владелец не найден: отправьте /start боту.", "Owner not found: send /start to the bot.")
+    val tierError400 get() = tr("Смена тарифа недоступна на сервере.", "Plan change is unavailable on the server.")
+    val tierError404 get() = tr("Владелец не найден.", "Owner not found.")
     val tierError401 get() = tr("Неверный API-ключ.", "Invalid API key.")
     val tierErrorCode get() = tr("Сервер вернул код.", "Server returned a code.")
     val tierNoNetwork get() = tr("Нет связи с сервером.", "No connection to the server.")
