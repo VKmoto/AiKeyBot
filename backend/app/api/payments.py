@@ -118,45 +118,166 @@ async def robokassa_result(
 
 
 def _payment_page(title: str, message: str, inv_id: str, ok: bool) -> HTMLResponse:
-    """Простая страница возврата из Robokassa вместо JSON в браузере."""
+    """Страница возврата из Robokassa в стиле legal-экрана клавиатуры."""
     accent = "#12a150" if ok else "#b45309"
     safe_inv = html.escape(inv_id or "—")
+    status = "Готово" if ok else "Не завершено"
     body = f"""<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f6">
 <title>{html.escape(title)} — AiKeyBot</title>
 <style>
-:root {{ color-scheme: dark light; }}
-body {{ margin: 0; min-height: 100vh; display: grid; place-items: center;
-  background: #f6f7fb; color: #101828;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
-.card {{ width: min(420px, calc(100% - 32px)); box-sizing: border-box;
-  background: #fff; border: 1px solid #e4e7ee; border-radius: 22px;
-  padding: 28px 24px; box-shadow: 0 18px 45px rgba(16,24,40,.10); }}
-.mark {{ width: 44px; height: 44px; border-radius: 13px; display: grid;
-  place-items: center; color: #fff; background: {accent}; font-weight: 800; }}
-h1 {{ font-size: 24px; line-height: 1.2; margin: 20px 0 10px; }}
-p {{ color: #5b6472; line-height: 1.55; margin: 0 0 14px; }}
-.inv {{ font-size: 12px; color: #5b6472; }}
-a.button {{ display: block; text-align: center; text-decoration: none; margin-top: 22px;
-  padding: 14px 18px; border-radius: 14px; color: #fff; background: #6366f1;
-  font-weight: 700; }}
+:root {{
+  color-scheme: light dark;
+  --bg: #f3f4f6;
+  --card: #ffffff;
+  --text: #111827;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --accent: #6366f1;
+  --button-text: #ffffff;
+  --mark: {accent};
+}}
 @media (prefers-color-scheme: dark) {{
-  body {{ background: #18181b; color: #fafafa; }}
-  .card {{ background: #232326; border-color: #3a3a40; }}
-  p, .inv {{ color: #a1a1aa; }}
+  :root {{
+    --bg: #18181b;
+    --card: #232326;
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --border: #3a3a40;
+    --accent: #818cf8;
+    --button-text: #111827;
+  }}
+}}
+* {{ box-sizing: border-box; }}
+body {{
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}}
+.page {{
+  width: min(420px, 100%);
+  margin: 0 auto;
+  padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+}}
+.brand {{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+}}
+.mark {{
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--button-text);
+  font-size: 20px;
+  font-weight: 800;
+}}
+.brand-name {{
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}}
+.card {{
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 24px;
+  box-shadow: 0 18px 45px rgba(16, 24, 40, .08);
+}}
+.status {{
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: {accent};
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}}
+.status::before {{
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}}
+h1 {{
+  font-size: 27px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  margin: 0 0 10px;
+}}
+p {{
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 16px;
+}}
+.invoice {{
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  padding-top: 4px;
+}}
+.button {{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  margin-top: 22px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--button-text);
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 700;
+}}
+.button:active {{ transform: scale(.99); }}
+.support {{
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}}
+.support a {{ color: inherit; }}
+@media (prefers-reduced-motion: reduce) {{
+  .button {{ transition: none; }}
 }}
 </style>
 </head>
 <body>
-<main class="card">
-  <div class="mark">A</div>
-  <h1>{html.escape(title)}</h1>
-  <p>{html.escape(message)}</p>
-  <p class="inv">Счёт № {safe_inv}</p>
-  <a class="button" href="https://aikeybot.ru/">Вернуться на сайт</a>
+<main class="page">
+  <div class="brand">
+    <div class="mark" aria-hidden="true">A</div>
+    <div class="brand-name">AiKeyBot</div>
+  </div>
+  <section class="card">
+    <div class="status">{status}</div>
+    <h1>{html.escape(title)}</h1>
+    <p>{html.escape(message)}</p>
+    <p class="invoice">Счёт № {safe_inv}</p>
+    <a class="button" href="https://aikeybot.ru/">Вернуться на сайт</a>
+  </section>
+  <p class="support">
+    Если PRO не активировался, вернитесь в приложение и нажмите
+    «Я оплатил — проверить». Поддержка:
+    <a href="mailto:vkmoto@gmail.com">vkmoto@gmail.com</a> ·
+    <a href="tel:+79384044419">+7 938 404-44-19</a>
+  </p>
 </main>
 </body>
 </html>"""
