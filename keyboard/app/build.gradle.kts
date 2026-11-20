@@ -17,8 +17,8 @@ android {
         applicationId = "com.aikeybot.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "0.20.4"
+        versionCode = 59
+        versionName = "0.20.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

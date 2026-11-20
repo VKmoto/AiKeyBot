@@ -4,7 +4,7 @@ import itertools
 import json
 import time
 from decimal import Decimal, InvalidOperation
-from urllib.parse import quote, urlencode
+from urllib.parse import quote_plus, urlencode
 
 from app.core.config import settings
 
@@ -125,7 +125,7 @@ class RobokassaService:
         signed_middle = ""
         if self.receipt_enabled:
             receipt_json = self._receipt_json(amount, receipt_item_name or description)
-            receipt_encoded = quote(receipt_json, safe="")
+            receipt_encoded = quote_plus(receipt_json, safe="")
             signed_middle = f":{receipt_encoded}"
             params["Receipt"] = receipt_json
         signature = self._sign(

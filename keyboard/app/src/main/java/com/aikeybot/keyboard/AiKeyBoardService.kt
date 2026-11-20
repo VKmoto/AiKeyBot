@@ -214,6 +214,9 @@ class AiKeyBoardService : InputMethodService(),
         // занимает процессор разбором 70k слов.
     }
 
+    /** Не чаще раза в 10 секунд напоминаем принять legal-документы. */
+    private var lastLegalPromptAt = 0L
+
     /**
      * Ленивая загрузка словаря/предиктора. В своих настройках не вызывается вовсе,
      * в остальных приложениях стартует в фоне с низким приоритетом потока.
@@ -250,6 +253,15 @@ class AiKeyBoardService : InputMethodService(),
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Новое устройство может включить клавиатуру, ни разу не открыв приложение.
+        // В этом случае обязательно показываем legal-экран, иначе согласие не собрано.
+        if (!settingsManager.isLegalAccepted) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastLegalPromptAt > 10_000L) {
+                lastLegalPromptAt = now
+                openSettingsScreen()
+            }
+        }
         // Обновляем настройки перед показом клавиатуры
         themeModeState.value = settingsManager.themeMode
         ensureApiKey()
