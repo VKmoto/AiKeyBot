@@ -122,6 +122,8 @@ async def test_success_and_fail_pages():
         fail = await client.get("/api/v1/payments/robokassa/fail", params={"InvId": "42"})
     assert success.status_code == 200 and "42" in success.text
     assert fail.status_code == 200 and "42" in fail.text
+    assert "aikeybot://open" in success.text
+    assert "aikeybot://open" in fail.text
 
 
 async def _add_device_order(inv_id: str, days: int = 30) -> None:

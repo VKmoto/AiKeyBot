@@ -277,10 +277,7 @@ p {{
     <h1>{html.escape(title)}</h1>
     <p>{html.escape(message)}</p>
     <p class="invoice">Счёт № {safe_inv}</p>
-    <a class="button"
-       href="intent://#Intent;package=com.aikeybot.keyboard;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Faikeybot.ru%2F;end">
-      Вернуться в приложение
-    </a>
+    <a class="button" href="aikeybot://open">Вернуться в приложение</a>
     <p class="fallback">
       Приложение не открылось?
       <a href="https://aikeybot.ru/">Открыть сайт</a>
