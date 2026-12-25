@@ -113,7 +113,7 @@ fun KeyButton(
             // Обычные ряды заполняют высоту, нижний ряд с пробелом остаётся компактным.
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             // Пробел выше остальных клавиш: на нём смайлик-подсказка долгого нажатия.
-            .padding(horizontal = 1.5.dp, vertical = if (key.action == KeyAction.SPACE) 1.5.dp else 2.dp)
+            .padding(horizontal = 1.5.dp, vertical = if (key.action == KeyAction.SPACE) 1.5.dp else 2.5.dp)
             .scale(scale)
             .shadow(
                 elevation = if (isPressed) 0.5.dp else 2.dp,

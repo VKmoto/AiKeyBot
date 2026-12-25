@@ -7,7 +7,7 @@ package com.aikeybot.keyboard.model
 object KeyboardTextRules {
 
     /** Закрывающая пунктуация, которую прижимаем к предыдущему слову. */
-    val attachedPunctuation = setOf('.', ',', '!', '?', ';', ':', ')', ']', '}', '»', '"', '\'')
+    val attachedPunctuation = setOf('.', ',', '!', '?', ';', ':', ')', ']', '}')
 
     /** Редкие варианты символов для долгого нажатия. */
     val symbolVariants = mapOf(
